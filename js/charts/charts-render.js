@@ -75,12 +75,13 @@
     // 依目前區間兩端的索引，算出漲跌金額／百分比，更新對應圖表（桌機／手機各自獨立）的浮動標籤位置與內容
     function updateChartIntervalLabel() {
         if (!chartIntervalSel.active) return;
+        const isChDayChart = chartIntervalSel.canvasId === 'cardHistoryDayChart';
         const isMobileChart = chartIntervalSel.canvasId === 'mobileStockChart';
-        const chart = isMobileChart ? mobileChart : navChart;
+        const chart = isChDayChart ? window.cardHistoryDayChart : (isMobileChart ? mobileChart : navChart);
         const canvas = document.getElementById(chartIntervalSel.canvasId);
-        const labelEl = document.getElementById(isMobileChart ? 'chart-interval-label-mobile' : 'chart-interval-label');
+        const labelEl = document.getElementById(isChDayChart ? 'ch-day-interval-label' : (isMobileChart ? 'chart-interval-label-mobile' : 'chart-interval-label'));
         if (!chart || !canvas || !labelEl) return;
-        const prices = stockHistData.prices || [];
+        const prices = isChDayChart ? ((window.chDayChartData && window.chDayChartData.prices) || []) : (stockHistData.prices || []);
         const i1 = chartIntervalSel.i1, i2 = chartIntervalSel.i2;
         if (i1 === null || i2 === null || !prices.length || i1 >= prices.length || i2 >= prices.length) { labelEl.style.display = 'none'; return; }
         const loIdx = Math.min(i1, i2), hiIdx = Math.max(i1, i2);
@@ -97,9 +98,10 @@
         } catch (e) { labelEl.style.display = 'none'; }
     }
     function hideChartIntervalLabel() {
-        const a = document.getElementById('chart-interval-label'), b = document.getElementById('chart-interval-label-mobile');
+        const a = document.getElementById('chart-interval-label'), b = document.getElementById('chart-interval-label-mobile'), c = document.getElementById('ch-day-interval-label');
         if (a) a.style.display = 'none';
         if (b) b.style.display = 'none';
+        if (c) c.style.display = 'none';
     }
 
     function getStockDatasets(data, showNodes, densityVal, canvasId) {
@@ -534,4 +536,11 @@
         
 
         mobileChart.update();
+
+        if (typeof window.renderCardHistoryDayChart === 'function') {
+            const chDayView = document.getElementById('view-card-history-day');
+            if (chDayView && chDayView.classList.contains('active')) {
+                window.renderCardHistoryDayChart(animate);
+            }
+        }
     }

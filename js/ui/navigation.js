@@ -36,7 +36,7 @@
 
         if(window.innerWidth <= 768 && sidebarEl.classList.contains('open')) toggleSidebar();
         
-        if(id === 'view-cards') { renderCards(); }
+        if(id === 'view-cards') { renderCards(); if (typeof window.onEnterCardsView === 'function') window.onEnterCardsView(); }
         if(id === 'view-dashboard' || id === 'view-mobile-trade') { fetchStockHistoryData(currentTicker, true); }
         if(id === 'view-achievements') { renderAchievementsPage(); }
         if(id === 'view-fees') { refreshFeeSettingsUI(); }
@@ -88,7 +88,7 @@
 
     /* =========================================
        ⌨️ 電腦版快捷鍵：Alt+1~4 切換左側選單四個主要頁面，Alt+I 切換到系統設定
-       ⌨️ Esc：直接回到主頁（指揮操盤中心）
+       ⌨️ Esc：直接回到主頁（指揮操盤中心）；若在當日歷史大圖頁則退回歷史清單
        ========================================= */
     const SIDEBAR_SHORTCUT_MAP = {
         'Digit1': { view: 'view-dashboard', menuId: 'menu-item-dashboard' },
@@ -100,6 +100,11 @@
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+            const daySec = document.getElementById('view-card-history-day');
+            if (daySec && daySec.classList.contains('active') && typeof window.backToCardHistoryList === 'function') {
+                window.backToCardHistoryList();
+                return;
+            }
             switchView('view-dashboard', document.getElementById('menu-item-dashboard'));
             return;
         }

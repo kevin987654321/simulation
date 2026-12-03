@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v3：index.html 拆分為 css/*.css 與 js/**/*.js 多個模組檔，清單變動故升版。
-const CACHE_VERSION = 'v3';
+// v4：新增自選資產卡片「歷史」分頁與單日大圖模組 js/features/card-history.js，清單變動故升版。
+const CACHE_VERSION = 'v4';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -77,6 +77,7 @@ const NETWORK_FIRST = [
     './js/features/ledger.js',
     './js/charts/charts-core.js',
     './js/charts/charts-render.js',
+    './js/features/card-history.js',
     './js/ui/settings-bindings.js',
     './js/ai/gemini-advisor.js',
     './js/ui/numpad.js',

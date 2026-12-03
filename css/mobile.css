@@ -106,6 +106,23 @@
                單靠 flex-grow 撐滿剩餘空間並不保證换行，遇到窄螢幕仍可能被「時間」欄位擠上同一行。
                這裡插入一個寬度 100% 的隱形斷行元素，確保日期區塊之後一定會另起一行。 */
             #tm-row-break { display: block; flex: 1 1 100%; width: 100%; height: 0; margin: 0; padding: 0; }
+
+            /* 📱 手機版「自選資產卡片 → 歷史」：隱藏捲軸並微調欄位間距，確保窄螢幕依舊整齊對齊不換行 */
+            .ch-list-wrap::-webkit-scrollbar { display: none !important; width: 0 !important; }
+            .ch-list-wrap { scrollbar-width: none !important; }
+            .ch-jump-date-wrap { flex: 0 0 124px; width: 124px; }
+            .ch-jump-date-wrap .dp-fake { padding-left: 7px; font-size: 11px; }
+            .ch-row { padding: 0 2px; gap: 6px; height: var(--ch-row-h, clamp(58px, calc((100dvh - 175px) / 10), 68px)); }
+            .ch-row-left { gap: 10px; }
+            .ch-date-col { width: 44px; }
+            .ch-date-md { font-size: 15px; }
+            .ch-row-right { gap: 7px; }
+            .ch-mini-chart-box { width: 56px; height: 42px; flex: 0 0 56px; }
+            .ch-kbar-box { width: 14px; height: 42px; flex: 0 0 14px; }
+            .ch-price-col { width: 72px; flex: 0 0 72px; }
+            .ch-close-price { font-size: 14.5px; }
+            .ch-pct-pill { width: 64px; height: 20px; font-size: 10.5px; }
+            #ch-day-chart-container { padding: 10px 8px; }
         }
         /* 🩹 頁面初次繪製階段（body.boot-no-blur）整批停用所有 backdrop-filter，避免手機版載入時頂部出現霧化殘影。
            詳細原因見上方 <body> 標籤旁的註解。等 JS 開機流程跑完、畫面穩定後會移除 body 上的這個 class。 */

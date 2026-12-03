@@ -236,16 +236,93 @@
     </main>
 
     <main id="view-cards" class="view-section">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 4px; padding:0 4px;">
-            <span style="font-size:16px; font-weight:bold;"></span>
+        <div class="cards-top-bar">
+            <div class="cards-sub-tabs" id="cards-sub-tabs">
+                <div class="cards-sub-ind" id="cards-sub-ind"></div>
+                <button type="button" class="cards-sub-tab on" id="cards-sub-tab-cards" onclick="switchCardsSubTab('cards')">卡片</button>
+                <button type="button" class="cards-sub-tab" id="cards-sub-tab-history" onclick="switchCardsSubTab('history')">歷史</button>
+            </div>
             <button id="edit-cards-btn" onclick="toggleCardEditMode()" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s;">
                 編輯
             </button>
         </div>
-        <!-- 🏷️ 分類標籤篩選列：依目前所有卡片實際掛有的標籤動態產生，點選可篩選看板只顯示該標籤的卡片；
-             沒有任何卡片掛有標籤時，這一列不會出現（見 renderCardTagFilterBar 邏輯）。 -->
-        <div id="card-tag-filter-bar" style="display:none; gap:6px; overflow-x:auto; scrollbar-width:none; padding:0 4px 4px; margin-bottom:4px;"></div>
-        <div id="cards-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; position:relative;">
+
+        <div id="cards-pane-list">
+            <!-- 🏷️ 分類標籤篩選列：依目前所有卡片實際掛有的標籤動態產生，點選可篩選看板只顯示該標籤的卡片；
+                 沒有任何卡片掛有標籤時，這一列不會出現（見 renderCardTagFilterBar 邏輯）。 -->
+            <div id="card-tag-filter-bar" style="display:none; gap:6px; overflow-x:auto; scrollbar-width:none; padding:0 4px 4px; margin-bottom:4px;"></div>
+            <div id="cards-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; position:relative;">
+            </div>
+        </div>
+
+        <!-- 📜 自選資產卡片 →「歷史」分頁：頂端為與下單區同款的標的選取器＋日期跳轉器，下方為一屏約 10 條的條狀堆疊 -->
+        <div id="cards-pane-history">
+            <div class="ch-toolbar" id="ch-toolbar">
+                <div class="custom-select-wrapper ch-ticker-select" id="ch-ticker-wrapper">
+                    <div class="select-input-box">
+                        <i class="fa-solid fa-magnifying-glass" style="color:#666; font-size:12px; margin-right:8px; flex-shrink:0;"></i>
+                        <input type="text" id="ch-ticker-input" value="NVDA" autocomplete="off" placeholder="搜尋代號">
+                        <button type="button" class="select-dropdown-btn" onclick="toggleChTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
+                    </div>
+                    <div class="opaque-dropdown-list" id="ch-ticker-dropdown">
+                        <div class="dropdown-group-title" id="ch-recent-group-title" style="color:var(--color-buy)">★ 最近選過</div>
+                        <div id="ch-recent-tickers-list"></div>
+                        <div class="dropdown-group-title" id="ch-pinned-group-title" style="color:var(--color-acc); border-top:1px solid rgba(255,255,255,0.05);">📌 已釘選</div>
+                        <div id="ch-pinned-tickers-list"></div>
+                        <div class="dropdown-group-title" style="border-top:1px solid rgba(255,255,255,0.05);">即時搜尋結果</div>
+                        <div id="ch-live-search-list">
+                            <div style="padding:10px 12px; font-size:11px; color:#666;">輸入代號以搜尋全球市場...</div>
+                        </div>
+                    </div>
+                </div>
+                <span class="ledger-jump-date-wrap ch-jump-date-wrap" id="ch-jump-date-wrap">
+                    <span class="dp-wrap" id="ch-jump-date-inner-wrap">
+                        <input type="date" id="ch-jump-date" onchange="jumpCardHistoryToDate(this.value)" title="跳轉至指定日期的歷史紀錄">
+                        <span class="dp-fake" id="ch-jump-date-fake"></span>
+                    </span>
+                </span>
+            </div>
+            <div class="ch-list-wrap" id="ch-list-wrap"></div>
+        </div>
+    </main>
+
+    <!-- 🔍 自選資產卡片「歷史」分頁點擊單日後的當日大頁面（圖表與下單區的圖表完全一致） -->
+    <main id="view-card-history-day" class="view-section">
+        <div style="display:flex; align-items:center; gap:10px; padding:0 4px; flex-wrap:wrap; flex-shrink:0;">
+            <button type="button" onclick="backToCardHistoryList()" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#fff; width:34px; height:34px; border-radius:8px; cursor:pointer; flex-shrink:0;" title="返回歷史清單"><i class="fa-solid fa-arrow-left"></i></button>
+            <div style="display:flex; flex-direction:column; line-height:1.25;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:17px; font-weight:900; color:var(--color-acc); letter-spacing:0.5px;" id="ch-day-symbol">--</span>
+                    <span style="font-size:13px; font-weight:bold; color:#eee; font-family:monospace;" id="ch-day-date-label">----/--/--</span>
+                </div>
+                <div id="ch-day-ohlc-summary" style="font-size:11px; color:#888; font-family:monospace; margin-top:2px;"></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:5px;">
+                <button type="button" class="ch-day-nav-btn" id="ch-day-prev-btn" onclick="chStepDay(1)" title="前一交易日"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" class="ch-day-nav-btn" id="ch-day-next-btn" onclick="chStepDay(-1)" title="下一交易日"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
+                <span id="ch-day-close-val" style="font-size:18px; font-weight:800; font-family:monospace; color:#fff;">--</span>
+                <span id="ch-day-pct-pill" class="ch-pct-pill up">--</span>
+            </div>
+        </div>
+
+        <div class="glass-panel" id="ch-day-chart-container">
+            <div class="chart-header">
+                <span style="font-weight: bold; font-size: 13px; cursor: pointer;" id="ch-day-chart-title" onclick="chDayQuickToggleChartType()" title="點擊切換 K線圖／折線圖"></span>
+                <div class="header-controls" style="position:relative;">
+                    <div class="timeframe-selector chart-glow-btn" id="ch-day-tf-group"></div>
+                    <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="ch-day-benchmark-btn" onclick="toggleChDayBenchmarkDropdown()" title="對標基準指數" style="display:flex;">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </button>
+                    <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="ch-day-trade-marker-btn" onclick="toggleChDayTradeMarkers()" title="標記歷史買賣點" style="display:flex;">
+                        <i class="fa-regular fa-eye" id="ch-day-trade-marker-icon"></i>
+                    </button>
+                    <div class="opaque-dropdown-list" id="ch-day-benchmark-dropdown" style="top: calc(100% + 6px); right:0; left:auto; width:150px; max-height:180px;"></div>
+                </div>
+            </div>
+            <div id="ch-day-benchmark-bar" style="display:none; align-items:center; gap:8px; padding:0 2px 8px 2px; font-size:11px; font-family:monospace; flex-wrap:wrap;"></div>
+            <div class="chart-wrapper"><canvas id="cardHistoryDayChart"></canvas><div id="ch-day-interval-label" class="chart-interval-label"></div></div>
         </div>
     </main>
 
@@ -1704,6 +1781,7 @@
 <script src="js/features/ledger.js"></script>
 <script src="js/charts/charts-core.js"></script>
 <script src="js/charts/charts-render.js"></script>
+<script src="js/features/card-history.js"></script>
 <script src="js/ui/settings-bindings.js"></script>
 <script src="js/ai/gemini-advisor.js"></script>
 <script src="js/ui/numpad.js"></script>

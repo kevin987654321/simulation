@@ -417,3 +417,71 @@
         #mobile-header { display: none; }
         #sidebar-overlay { display: none; }
 
+        /* 🗂️ 自選資產卡片：頂端「卡片｜歷史」切換分頁（比照「開盤方向」.hub-tabs 底線滑動樣式，靠最左側對齊） */
+        .cards-top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; padding: 0 4px; min-height: 34px; flex-shrink: 0; }
+        .cards-sub-tabs { position: relative; display: inline-grid; grid-template-columns: repeat(2, 1fr); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .cards-sub-tab { background: none; border: none; color: #777; padding: 7px 16px; font-size: 13px; font-weight: bold; cursor: pointer; font-family: inherit; transition: color .2s; white-space: nowrap; text-align: center; }
+        .cards-sub-tab:focus { outline: none; }
+        .cards-sub-tab.on { color: #fff; }
+        .cards-sub-ind { position: absolute; bottom: -1px; left: 0; width: 50%; height: 2px; background: var(--color-acc); transition: transform .3s cubic-bezier(.22,1,.36,1); pointer-events: none; }
+
+        #view-cards.history-mode { overflow: hidden; gap: 8px; }
+        #cards-pane-list { display: flex; flex-direction: column; gap: 14px; }
+        #cards-pane-history { display: none; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+        #cards-pane-history.on { display: flex; animation: hubPane .22s ease; }
+
+        /* 🔎📅 歷史頁頂端控制列：與下單區同款標的選取器 ＋ 與歷史帳本同款日期跳轉器（單行不換行、等高 38px） */
+        .ch-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex-shrink: 0; position: relative; z-index: 30; padding: 0 2px; }
+        .ch-ticker-select { flex: 1 1 auto; min-width: 0; width: auto; }
+        .ch-ticker-select .select-input-box { height: 38px; min-height: 38px; max-height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; }
+        .ch-ticker-select .select-input-box input { min-width: 0; width: 100%; height: 100%; padding: 0; font-size: 14px; text-transform: uppercase; }
+        .ch-ticker-select .select-dropdown-btn { height: 100%; display: flex; align-items: center; justify-content: center; padding: 0 4px 0 8px; flex-shrink: 0; }
+        .ch-jump-date-wrap { flex: 0 0 134px; width: 134px; height: 38px; min-height: 38px; max-height: 38px; box-sizing: border-box; display: inline-flex; align-items: center; }
+        .ch-jump-date-wrap .dp-wrap { width: 100%; height: 38px; display: block; }
+        .ch-jump-date-wrap input[type="date"] { width: 100%; height: 38px; min-height: 38px; max-height: 38px; box-sizing: border-box; padding: 0 8px; margin: 0; border-radius: 8px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.16); font-size: 12px; line-height: 36px; display: block; -webkit-appearance: none; appearance: none; }
+        .ch-jump-date-wrap input[type="date"]:focus { border-color: var(--color-acc); }
+        .ch-jump-date-wrap input[type="date"]::-webkit-datetime-edit,
+        .ch-jump-date-wrap input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+        .ch-jump-date-wrap input[type="date"]::-webkit-date-and-time-value { padding: 0; margin: 0; line-height: 36px; }
+        .ch-jump-date-wrap .dp-fake { padding-left: 9px; padding-right: 26px; font-size: 12px; color: #ccc; }
+
+        /* 📊 細長條狀歷史清單：一屏約 10 條，灰色細線分隔 */
+        .ch-list-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding: 0 2px; }
+        .ch-row { display: flex; align-items: center; justify-content: space-between; height: var(--ch-row-h, clamp(58px, calc((100dvh - 150px) / 10), 72px)); min-height: 58px; flex-shrink: 0; padding: 0 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; transition: background-color 0.15s ease; gap: 8px; }
+        .ch-row:last-child { border-bottom: none; }
+        @media (hover: hover) and (pointer: fine) {
+            .ch-row:hover { background: rgba(255, 255, 255, 0.04); }
+        }
+        .ch-row:active { background: rgba(255, 255, 255, 0.07); }
+        .ch-row.ch-row-flash { animation: ledgerRowFlash 1.8s ease-out; }
+
+        /* 靠左區塊：日期（yyyy 灰小字 + mm/dd 白粗大字）＋ 單欄四行 開/收/高/低 */
+        .ch-row-left { display: flex; align-items: center; justify-content: flex-start; gap: 14px; flex-shrink: 0; min-width: 0; }
+        .ch-date-col { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 48px; flex-shrink: 0; gap: 2px; }
+        .ch-date-year { font-size: 10.5px; color: #888; font-family: monospace; line-height: 1.1; font-weight: 500; }
+        .ch-date-md { font-size: 16px; color: #fff; font-weight: 800; font-family: monospace; line-height: 1.1; letter-spacing: -0.3px; }
+        .ch-ohlc-col { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; font-size: 10px; line-height: 1.18; white-space: nowrap; }
+        .ch-ohlc-line { display: flex; align-items: baseline; gap: 4px; }
+        .ch-ohlc-lbl { color: #777; font-weight: 600; }
+        .ch-ohlc-val { color: #ccc; font-family: monospace; }
+
+        /* 靠右區塊：4:3 迷你折線圖 ＋ 固定尺寸日K棒 ＋ 收盤價純數字 / 等尺寸圓角漲跌%底色 */
+        .ch-row-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-shrink: 0; margin-left: auto; }
+        .ch-mini-chart-box { width: 64px; height: 48px; aspect-ratio: 4 / 3; flex: 0 0 64px; display: flex; align-items: center; justify-content: center; }
+        .ch-mini-chart-box svg { width: 100%; height: 100%; display: block; overflow: visible; }
+        .ch-kbar-box { width: 16px; height: 48px; flex: 0 0 16px; display: flex; align-items: center; justify-content: center; }
+        .ch-kbar-box svg { width: 100%; height: 100%; display: block; }
+        .ch-price-col { width: 76px; flex: 0 0 76px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; }
+        .ch-close-price { font-size: 15.5px; font-weight: 800; color: #fff; font-family: monospace; line-height: 1.1; white-space: nowrap; text-align: right; }
+        .ch-pct-pill { width: 68px; height: 21px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; font-family: monospace; color: #fff; line-height: 1; white-space: nowrap; box-sizing: border-box; letter-spacing: -0.2px; }
+        .ch-pct-pill.up { background: #00bf80; background: color-mix(in srgb, var(--color-up) 76%, #000); }
+        .ch-pct-pill.down { background: #d93b52; background: color-mix(in srgb, var(--color-down) 84%, #000); }
+
+        /* 🔍 當日歷史大頁面（圖表與下單區一致） */
+        #ch-day-chart-container { flex: 1; min-height: 280px; display: flex; flex-direction: column; padding: 14px 18px; position: relative; background: transparent; border-color: transparent; box-shadow: none; }
+        body.chart-classic-style #ch-day-chart-container { background: rgba(18, 18, 18, 0.45); border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7); }
+        .ch-day-nav-btn { background: transparent; border: 1px solid rgba(255,255,255,0.18); color: #ccc; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 12px; transition: all 0.2s; }
+        .ch-day-nav-btn:hover:not(:disabled) { border-color: var(--color-acc); color: var(--color-acc); }
+        .ch-day-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+
