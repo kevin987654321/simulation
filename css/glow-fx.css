@@ -1,0 +1,91 @@
+/* AcornTrade｜流光特效：卡片邊框流光、流光分隔線（自 index.html 拆出，依 index.html 中的 <link> 順序載入） */
+        /* =========================================
+           ✨ 流光特效（Glow Border FX）
+           套用於所有 .glass-panel 區塊與子區塊（含 Gemini 顧問室）。
+           採用 mask-composite 技巧，只讓「邊框」發光，游標/光源正下方
+           的卡片內容不會出現光暈色塊。
+           桌機：滑鼠移動時，離游標最近的邊框會亮起（:hover 觸發，跟參考版本行為一致）。
+           手機：改由陀螺儀（裝置傾斜）驅動虛擬光源位置，效果會自動減弱。
+           ========================================= */
+        .glass-panel { --gx: 50%; --gy: 50%; }
+        .glass-panel::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 0.4px;
+            background: radial-gradient(var(--glow-radius) circle at var(--gx) var(--gy), var(--glow-color), transparent 45%);
+            filter: brightness(var(--glow-brightness));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            z-index: 6;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .glass-panel:hover::after {
+                opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+            }
+        }
+        .glass-panel.glow-gyro-active::after, .glass-panel.glow-touch-active::after {
+            opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+        }
+
+        /* =========================================
+           ✨ 流光特效分隔線（Glow Divider Line）
+           外觀與運作方式跟上方卡片邊框的流光特效完全相同：由一條暗色的線為基底，
+           桌機滑鼠移到附近、手機透過陀螺儀，會沿線呈現流光光暈。
+           用於取代區塊底色，改以一條線作為區隔。
+
+           .glow-line-h / .glow-line-v：獨立的分隔線元件（用於首頁上方四個區塊）。
+           .glow-divide-top：內嵌在區塊自身上緣的分隔線（用於直向堆疊的區塊，
+                              會隨區塊一起顯示/隱藏，不會產生多餘的孤立線條）。
+           ========================================= */
+        .glow-line { position: relative; flex-shrink: 0; }
+        .glow-line-h { width: 100%; height: 21px; }
+        .glow-line-h::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: var(--border-color); }
+        .glow-line-h::after {
+            content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%);
+            background: radial-gradient(var(--glow-radius) circle at var(--gx) 50%, var(--glow-color), transparent 45%);
+            filter: brightness(var(--glow-brightness)); box-shadow: 0 0 6px var(--glow-color);
+            opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+        }
+        .glow-line-v { height: 100%; width: 21px; }
+        .glow-line-v::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); background: var(--border-color); }
+        .glow-line-v::after {
+            content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%);
+            background: radial-gradient(var(--glow-radius) circle at 50% var(--gy), var(--glow-color), transparent 45%);
+            filter: brightness(var(--glow-brightness)); box-shadow: 0 0 6px var(--glow-color);
+            opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+        }
+
+        .glow-divide-top { position: relative; }
+        .glow-divide-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--border-color); }
+        .glow-divide-top::after {
+            content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px;
+            background: radial-gradient(var(--glow-radius) circle at var(--gx) 0%, var(--glow-color), transparent 45%);
+            filter: brightness(var(--glow-brightness)); box-shadow: 0 0 6px var(--glow-color);
+            opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            .glow-line:hover::after, .glow-divide-top:hover::after {
+                opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+            }
+        }
+        .glow-line.glow-gyro-active::after, .glow-divide-top.glow-gyro-active::after,
+        .glow-line.glow-touch-active::after, .glow-divide-top.glow-touch-active::after {
+            opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+        }
+
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+        .toast { position: relative; overflow: hidden; background: rgba(15, 15, 18, 0.92); border: 1px solid rgba(255,255,255,0.12); padding: 14px 20px; border-radius: 10px; font-size: 13px; font-weight: bold; box-shadow: 0 15px 35px rgba(0,0,0,0.8); display: flex; align-items: center; gap: 12px; backdrop-filter: blur(15px); pointer-events: auto; animation: toastEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .toast.buy { border-color: rgba(0,255,170,0.4); color: var(--color-buy); }
+        .toast.sell { border-color: rgba(255,69,96,0.4); color: var(--color-sell); }
+        .toast.gray { border-color: rgba(255,255,255,0.15); color: #ccc; background: rgba(30, 30, 30, 0.95); }
+        .toast-progress { position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; animation: toastBar 3s linear forwards; }
+        .toast.buy .toast-progress { background: var(--color-buy); box-shadow: 0 0 10px var(--color-buy); }
+        .toast.sell .toast-progress { background: var(--color-sell); box-shadow: 0 0 10px var(--color-sell); }
+        .toast.gray .toast-progress { background: #888; box-shadow: 0 0 10px rgba(255,255,255,0.3); }

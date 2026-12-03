@@ -1,0 +1,130 @@
+/* AcornTrade｜手機版（≤768px）覆寫與共用 keyframes（自 index.html 拆出，依 index.html 中的 <link> 順序載入） */
+        /* 卡片拖曳時的佔位符樣式 */
+        .is-dragging-placeholder { opacity: 0; pointer-events: none; }
+
+        /* 🚀 控制手機版圖表標題與細節配置 */
+        @media (max-width: 768px) {
+            .hide-on-mobile { display: none !important; }
+            .mobile-only { display: flex !important; }
+            #mobile-header { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: rgba(10, 10, 10, 0.95); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 50; position: absolute; top: 0; left: 0; width: 100%; }
+            .mobile-menu-btn { background: transparent; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 10px; margin-left: -10px; z-index: 2; }
+            .mobile-header-title { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 900; letter-spacing: 3px; font-size: 16px; color: #fff; cursor: pointer; white-space: nowrap; z-index: 1; }
+            /* 個股詳情頁的價格顯示區塊：手機版改為靠左對齊；換行由 .detail-header-break 負責，
+               這裡不再對價格區塊本身設 flex-basis:100%，讓「前往下單」按鈕能繼續跟價格同一行、排在右邊 */
+            .detail-price-block { margin-left: 0; text-align: left; }
+            .detail-header-break { display: block; flex-basis: 100%; width: 0; height: 0; }
+            /* ✨ 手機版頂端標題「長按手動同步」：長按後標題文字會被下面這個畫線＋填色的進度動畫取代，
+               同步進行中持續循環播放，同步結束後才換回原本的標題文字。線寬刻意加粗許多，
+               是因為圖案原本是以 496x496 的 viewBox 畫給 350px 大圖顯示用，縮小到頂端標題這種小尺寸
+               (約 32px) 後，若沿用原本的線寬（相對 viewBox 單位）會細到幾乎看不見。 */
+            .header-sync-svg { display: block; height: 32px; width: 32px; }
+            .header-sync-path {
+                fill: transparent;
+                stroke: #fff;
+                stroke-width: 22;
+                /* 🩹 原本 fill 動畫有 2s 起始延遲：CSS 的 animation-delay 只作用在「第一次」播放前，
+                   之後每次循環不會再重複延遲，導致 draw（週期2s）跟 fill（週期1s）從第二輪開始才對齊，
+                   變成「邊畫線邊閃爍填色兩次」的效果——這正是使用者覺得好看、想要從第一次播放就出現的效果。
+                   拿掉延遲後兩者從一開始就同步，第一次播放就會是這個效果。 */
+                animation:
+                    header-sync-draw 2s ease-in-out infinite,
+                    header-sync-fill 1s ease-in-out infinite;
+            }
+            .mobile-reload-btn { width: 50px; height: 100%; cursor: pointer; z-index: 2; margin-right: -10px; position: absolute; right: 0; top: 0; }
+            
+            #sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 900; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+            #sidebar-overlay.active { opacity: 1; pointer-events: auto; }
+            #sidebar-overlay.dragging { transition: none; }
+            #sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 5px 0 20px rgba(0,0,0,0.5); background: rgba(10, 10, 10, 0.95); backdrop-filter: blur(20px); }
+            #sidebar.open { transform: translateX(0); }
+            #sidebar.dragging { transition: none; }
+            
+            .view-section::-webkit-scrollbar, .trade-panel::-webkit-scrollbar { display: none !important; width: 0 !important; }
+            .view-section, .trade-panel { scrollbar-width: none !important; }
+
+            /* 📍 手機版側邊選單：僅顯示當前選中項目的線條指示器，其餘未選中項目的線條隱藏 */
+            .menu-item .nav-line { opacity: 0; }
+            .menu-item.active .nav-line { opacity: 1; }
+
+            .view-section { top: 60px; height: calc(100dvh - 60px); padding: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+            /* 🎮 手機版是用 top+height 決定範圍（不是 inset:0），所以演練期間要縮的是 height，
+               單獨改 bottom 在這裡不會有作用——高度要扣掉的量跟桌機共用同一個 --drill-bar-h 變數 */
+            body.drilling .view-section.active { height: calc(100dvh - 60px - var(--drill-bar-h) - env(safe-area-inset-bottom)); }
+
+            /* 📱 手機版換頁滑動動畫：實際位移改用 JS 的 Web Animations API（element.animate）直接播放，
+               不透過這裡的 CSS transition 觸發（transition 搭配「先瞬間定位、強制 reflow、再改值」的寫法在部分手機瀏覽器上
+               容易把起始畫面吃掉，導致新頁面像是「快到終點才突然出現」，改用 WAAPI 明確指定起訖 keyframe 可以避免這個問題）。
+               這裡只需確保切換動畫進行中兩個 .view-section 能同時以 opacity:1 疊圖顯示，opacity 淡入淡出動畫仍照舊維持。 */
+            .stat-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "c1 c2" "hl hl" "c3 c4"; column-gap: 12px; row-gap: 0; height: auto; margin-bottom: 5px; }
+            .stat-grid .glow-line-v { display: none; }
+            .stat-grid .stat-grid-hline { display: block; }
+            .stat-card { padding: 12px; }
+            .stat-value { font-size: 16px; }
+            
+            .dashboard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
+            .dashboard-left-col { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
+            #desktop-trade-col { display: none; }
+            
+            /* 手機版同樣顯示圖表切換按鈕並進行尺寸調整 */
+            .standalone-mode-btn { display: flex; width: 28px; height: 28px; font-size: 12px; }
+            .chart-marker-eye-btn { top: calc(100% + 4px); }
+            /* 📊 手機版首頁圖表的基準指數對標選單改為4個選項高度 */
+            #benchmark-dropdown { max-height: 144px; }
+            
+            #shared-trade-panel { height: auto !important; overflow-y: visible !important; padding: 12px !important; gap: 10px !important; }
+
+            .mobile-stock-chart-box { display: flex; }
+            #chart-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+            #ai-commander { height: 260px; flex-shrink: 0; }
+
+            /* 歷史帳本選擇器：手機空間較小，縮減間距避免溢出 */
+            .ledger-range-picker { padding: 10px 12px; gap: 6px; }
+            .lr-preset-btn { padding: 5px 0; font-size: 10.5px; }
+            .lr-date-box input[type="date"] { padding: 6px 4px; font-size: 11px; }
+            .lr-date-box .dp-fake { padding-left: 4px; font-size: 11px; }
+            .lr-hint { font-size: 9.5px; padding-top: 6px; }
+
+            /* 🩹 手機版「補登歷史交易」日期輸入框：iOS Safari 等行動瀏覽器的 input[type=date]
+               內部元件有自己的預設留白，無法完全靠外層 height 校正、與同列其他欄位等高對齊，
+               因此改讓「日期」整塊獨立一行、放在標題文字右側並拉長寬度（見下方 #tm-date-field 規則），
+               不再與時間／代號／動作…等欄位同列比高度。這裡保留基本留白清除，讓輸入框本身視覺仍舊工整。 */
+            #tm-date { padding: 0 6px; line-height: 28px; }
+            #tm-date::-webkit-datetime-edit { padding: 0; line-height: 28px; }
+            #tm-date::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+            #tm-date::-webkit-date-and-time-value { padding: 0; margin: 0; text-align: left; }
+            #tm-date-wrap { width: 100%; }
+
+            /* 📱 手機版：「日期」欄位獨立成一行，放在「補登歷史交易」文字右側並拉長整體寬度 */
+            #tm-form-wrap { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 10px; }
+            #tm-title { margin-bottom: 0 !important; flex: 0 0 auto; }
+            #tm-fields-row { display: contents !important; }
+            #tm-date-field { flex: 1 1 140px; min-width: 120px; }
+            #tm-date-field input#tm-date { width: 100%; }
+            /* 📱 手機版隱藏「日期」這兩個字的標題列，只保留日期選擇器本身，並讓它與左側「補登歷史交易」文字同一水平線 */
+            #tm-date-label { display: none; }
+            /* 🩹 強制在「日期」區塊後方換行：flexbox 換行是依 flex-basis（成長前的基準寬度）決定哪些項目落在同一行，
+               單靠 flex-grow 撐滿剩餘空間並不保證换行，遇到窄螢幕仍可能被「時間」欄位擠上同一行。
+               這裡插入一個寬度 100% 的隱形斷行元素，確保日期區塊之後一定會另起一行。 */
+            #tm-row-break { display: block; flex: 1 1 100%; width: 100%; height: 0; margin: 0; padding: 0; }
+        }
+        /* 🩹 頁面初次繪製階段（body.boot-no-blur）整批停用所有 backdrop-filter，避免手機版載入時頂部出現霧化殘影。
+           詳細原因見上方 <body> 標籤旁的註解。等 JS 開機流程跑完、畫面穩定後會移除 body 上的這個 class。 */
+        body.boot-no-blur .glass-panel,
+        body.boot-no-blur #sidebar,
+        body.boot-no-blur #sidebar-overlay,
+        body.boot-no-blur .glass-numpad,
+        body.boot-no-blur .modal-overlay,
+        body.boot-no-blur .toast,
+        body.boot-no-blur .ledger-range-picker {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+
+        /* ✨ 畫線＋填色的進度動畫 keyframes（手機版頂端標題長按同步 / 電腦版左側選單 logo 手動同步共用）：
+           🩹 原本這兩個 @keyframes 定義在手機版專用的 @media (max-width: 768px) 區塊內，導致在該媒體查詢
+           條件不成立的桌面寬度下，這兩個動畫名稱根本沒有被註冊，套用 animation:header-sync-draw/-fill 的
+           元素完全不會動，stroke-dashoffset 會停在初始值（等於整條路徑長度＝完全不繪製），畫面上就變成
+           一片空白——這正是電腦版左側選單 logo 手動同步時「直接變空白」的成因。移到全域（不受任何
+           @media 限制）後，桌面與手機都能正常撥放。 */
+        @keyframes header-sync-draw { to { stroke-dashoffset: 0; } }
+        @keyframes header-sync-fill { to { fill: #fff; stroke: transparent; } }

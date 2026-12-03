@@ -24,13 +24,68 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-const CACHE_VERSION = 'v2';
+// v3：index.html 拆分為 css/*.css 與 js/**/*.js 多個模組檔，清單變動故升版。
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
-// 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身）
+// 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
+// 這些模組跟 index.html 一樣會經常修改，因此同樣採 Network First；新增／刪除／更名模組檔時，
+// 記得同步更新這份清單（需與 index.html 內的 <link>／<script> 一致）並升級 CACHE_VERSION。
 const NETWORK_FIRST = [
     './',
-    './index.html'
+    './index.html',
+    './css/base.css',
+    './css/glow-fx.css',
+    './css/layout.css',
+    './css/chart-buttons.css',
+    './css/components.css',
+    './css/mobile.css',
+    './js/ui/mobile-num-input.js',
+    './js/core/fx-currency.js',
+    './js/ui/layout-sidebar.js',
+    './js/features/achievements.js',
+    './js/drill/drill-state.js',
+    './js/sim/open-simulator.js',
+    './js/sim/relay-optimizer.js',
+    './js/sim/sim-intraday-data.js',
+    './js/sim/open-optimizer.js',
+    './js/sim/regime-engine.js',
+    './js/sim/swing-module.js',
+    './js/sim/text-export.js',
+    './js/drill/practice-drill.js',
+    './js/features/friends.js',
+    './js/ui/navigation.js',
+    './js/charts/chart-plugins.js',
+    './js/core/state-storage.js',
+    './js/account/cloud-sync.js',
+    './js/account/qr-login.js',
+    './js/account/accounts.js',
+    './js/core/app-data.js',
+    './js/features/reports.js',
+    './js/core/ledger-recalc.js',
+    './js/features/dividends-splits.js',
+    './js/ui/watchlist-cards.js',
+    './js/features/ticker-detail.js',
+    './js/features/order-flow.js',
+    './js/features/news.js',
+    './js/trade/ticker-search.js',
+    './js/trade/price-history.js',
+    './js/trade/fees-settlement.js',
+    './js/trade/orders.js',
+    './js/trade/dca.js',
+    './js/ui/views.js',
+    './js/features/ledger.js',
+    './js/charts/charts-core.js',
+    './js/charts/charts-render.js',
+    './js/ui/settings-bindings.js',
+    './js/ai/gemini-advisor.js',
+    './js/ui/numpad.js',
+    './js/boot/boot.js',
+    './js/ui/glow-fx.js',
+    './js/main.js',
+    './js/sim/sim-hub.js',
+    './js/sim/alpaca-key-panel.js',
+    './js/sim/live-intraday-monitor.js'
 ];
 
 // 其餘維持「快取優先＋背景更新」的固定資源

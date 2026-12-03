@@ -1,0 +1,177 @@
+/* AcornTrade｜基礎樣式：費率工作室、整體版面、手機／桌機背景（自 index.html 拆出，依 index.html 中的 <link> 順序載入） */
+        /* 桌機版：手機專用的斷行輔助元素預設隱藏，避免在桌機版 flex 列中多出空隙 */
+        #tm-row-break { display: none; }
+
+        /* 🧾 費率工作室 */
+        .fx-wrap { max-width: 980px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 0; padding-bottom: 40px; }
+        .fx-tabs { display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; flex-shrink: 0; }
+        .fx-tabs::-webkit-scrollbar { display: none; }
+        .fx-tabs .glow-line-v { height: auto; align-self: stretch; }
+        .fx-tab { flex: 1 0 auto; min-width: 104px; text-align: left; background: none; border: none; color: #888; padding: 12px 18px; cursor: pointer; transition: color .2s; position: relative; }
+        .fx-tab .t1 { font-weight: 800; font-size: 14px; white-space: nowrap; }
+        .fx-tab .t2 { font-size: 11px; color: #666; margin-top: 4px; white-space: nowrap; font-family: monospace; }
+        .fx-tab:hover { color: #ccc; }
+        .fx-tab.active { color: #fff; }
+        .fx-tab.active .t2 { color: var(--color-acc); }
+        .fx-tab.active::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; background: var(--color-acc); box-shadow: 0 0 8px var(--color-acc); border-radius: 2px; }
+        .fx-hero { padding: 22px 6px 10px; position: relative; }
+        .fx-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+        .fx-hero-label { font-size: 11px; color: #888; letter-spacing: 1px; }
+        .fx-hero-broker { font-size: 20px; font-weight: bold; margin-top: 2px; }
+        .fx-big { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 46px; font-weight: 800; line-height: 1; background: linear-gradient(90deg, var(--color-acc), var(--color-buy)); -webkit-background-clip: text; background-clip: text; color: transparent; text-align: right; }
+        .fx-big small { font-size: 16px; -webkit-text-fill-color: #8bd; margin-left: 2px; }
+        .fx-big-cap { font-size: 11px; color: #888; text-align: right; margin-top: 4px; }
+        .fx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+        .fx-chip { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 5px 12px; font-size: 11.5px; color: #cfd; }
+        .fx-chip b { color: #fff; margin-left: 4px; }
+        .fx-hero-note { margin-top: 12px; font-size: 11.5px; color: #8aa; line-height: 1.6; }
+        .fx-stack { display: flex; flex-direction: column; gap: 0; }
+        .fx-card { padding: 22px 6px 20px; }
+        .fx-card-title { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 14px; margin-bottom: 12px; }
+        .fx-card-title i:first-child { color: var(--color-acc); }
+        .fx-sub-title { font-size: 11px; color: #777; margin: 12px 0 6px; }
+        .fx-search, .fx-sim-inputs input { width: 100%; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+        .fx-broker-grid { margin-top: 10px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+        .fx-group-title { font-size: 11px; color: #777; margin-bottom: 6px; }
+        .fx-chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+        .fx-broker { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: #ddd; border-radius: 10px; padding: 7px 10px; font-size: 12px; cursor: pointer; transition: all .15s; }
+        .fx-broker:hover { background: rgba(255,255,255,0.10); transform: translateY(-1px); }
+        .fx-broker .tag { font-size: 10px; background: rgba(0,212,255,0.18); color: var(--color-acc); border-radius: 6px; padding: 1px 6px; font-weight: bold; }
+        .fx-broker.active { border-color: var(--color-buy); background: rgba(0,255,170,0.12); color: #fff; box-shadow: 0 0 12px rgba(0,255,170,0.18); }
+        .fx-sim-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .fx-sim-inputs label { font-size: 11px; color: #888; display: flex; flex-direction: column; gap: 4px; }
+        .fx-sim-result { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+        .fx-sim-box { border-left: 2px solid rgba(255,255,255,0.12); padding: 2px 12px; font-size: 12px; line-height: 1.7; color: #aaa; }
+        .fx-sim-box .h { font-weight: bold; color: #fff; margin-bottom: 2px; }
+        .fx-sim-box .v { font-family: monospace; color: #fff; float: right; }
+        .fx-rank { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+        .fx-rank-row { flex-shrink: 0; position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; overflow: hidden; }
+        .fx-rank-row .bar { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(0,212,255,0.25), rgba(0,212,255,0.04)); transition: width .4s; }
+        .fx-rank-row span { position: relative; }
+        .fx-rank-row:hover { background: rgba(255,255,255,0.08); }
+        .fx-rank-row.active { outline: 1px solid var(--color-buy); }
+        .fx-rank-row.best .nm::before { content: '🏆 '; }
+        .fx-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: rgba(0,0,0,0.4); padding: 4px; border-radius: 12px; }
+        .fx-seg button { background: transparent; border: none; color: #999; padding: 10px 4px; border-radius: 9px; font-weight: bold; cursor: pointer; font-size: 13px; transition: all .2s; }
+        .fx-seg button.active { background: var(--color-acc); color: #000; box-shadow: 0 0 14px rgba(0,212,255,0.4); }
+        .fx-tl { position: relative; margin: 26px 18px 56px; height: 14px; }
+        .fx-tl-line { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.28) 0 6px, transparent 6px 12px); background-size: 12px 2px; animation: fx-dash 0.9s linear infinite; }
+        .fx-tl-line.hot { background: repeating-linear-gradient(90deg, var(--color-acc) 0 6px, transparent 6px 12px); background-size: 12px 2px; filter: drop-shadow(0 0 4px var(--color-acc)); -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 40%, #000 50%, transparent 60%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, transparent 40%, #000 50%, transparent 60%, transparent 100%); -webkit-mask-size: 200% 100%; mask-size: 200% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: fx-dash 0.9s linear infinite, fx-wave var(--tot) linear infinite; }
+        .fx-tl.instant .fx-tl-line { background: var(--color-buy); animation: none; opacity: .6; }
+        @keyframes fx-dash { to { background-position: 12px 0; } }
+        .fx-tl-node { position: absolute; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #555; border: 2px solid #030303; box-shadow: 0 0 0 1px rgba(255,255,255,0.18); }
+        .fx-tl-node.mid { animation: fx-pass var(--tot) linear infinite; animation-delay: var(--dl); }
+        .fx-tl-node.start { background: var(--color-acc); box-shadow: 0 0 10px var(--color-acc); }
+        .fx-tl-node.end { background: var(--color-buy); box-shadow: 0 0 10px var(--color-buy); }
+        @keyframes fx-pass { 0% { background: var(--color-acc); box-shadow: 0 0 14px var(--color-acc); transform: scale(1.35); } 9% { background: #555; box-shadow: 0 0 0 1px rgba(255,255,255,0.18); transform: scale(1); } 100% { background: #555; box-shadow: 0 0 0 1px rgba(255,255,255,0.18); transform: scale(1); } }
+        .fx-tl-lbl { position: absolute; top: 22px; transform: translateX(-50%); text-align: center; font-size: 10.5px; color: #777; line-height: 1.4; white-space: nowrap; }
+        .fx-tl-lbl b { display: block; font-size: 12px; color: #aaa; }
+        .fx-tl-lbl.edge b { color: #fff; font-size: 13px; }
+        .fx-tl-lbl.first { transform: translateX(-7px); text-align: left; }
+        .fx-tl-lbl.last { transform: translateX(calc(-100% + 7px)); text-align: right; }
+        .fx-pending { font-size: 12px; color: #999; display: flex; flex-direction: column; gap: 4px; }
+        .fx-pending-row { display: flex; justify-content: space-between; padding: 6px 2px; border-bottom: 1px solid var(--border-color); }
+        .fx-fine { display: none; }
+        .fx-fine.open { display: block; }
+        .fx-fine .fx-row { border-top: 1px solid rgba(255,255,255,0.06); }
+        .fx-note { font-size: 11px; color: #666; line-height: 1.7; padding: 0 6px; white-space: pre-line; }
+        @media (max-width: 768px) {
+            .fx-big { font-size: 36px; }
+            .fx-hero-top { flex-direction: column; }
+            .fx-big, .fx-big-cap { text-align: left; }
+        }
+        :root {
+            --bg-color: #030303;
+            --bg-gradient: radial-gradient(circle at 50% 0%, #121212 0%, #030303 85%);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #e6e6e6;
+            --text-sub: #666;
+            --color-buy: #00ffaa;
+            --color-sell: #ff4560;
+            /* 📈📉 專用於「顯示漲跌／損益」色彩的變數，與 --color-buy/--color-sell（下單按鈕、警示、危險動作等通用色）分開，
+               這樣「紅綠反轉」設定只會影響漲跌顏色本身，不會波及其他無關的紅／綠色 UI */
+            --color-up: #00ffaa;
+            --color-down: #ff4560;
+            --color-acc: #00d4ff;
+            --color-warn: #feb019;
+
+            /* ✨ 流光特效（Glow Border FX）相關變數 */
+            --glow-color: rgba(255, 255, 255, 0.25);
+            --glow-radius: 300px;
+            --glow-brightness: 1;
+            --glow-user-strength: 0.9;   /* 由設定頁滑桿控制，0 ~ 2 */
+            --glow-platform-scale: 0.9;  /* 桌機與手機強度一致 */
+        }
+
+        /* 📱 觸控/手機裝置：流光特效強度改為與電腦版一致（不再自動減弱） */
+
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+        /* 🩹 修復：手機版（iOS/Android）瀏覽器會依 color-scheme 決定 input[type="date"] 內建文字／圖示的顏色，
+           本站為深色主題但未宣告 color-scheme，行動瀏覽器預設以淺色配色渲染，導致深色底、淺色字近乎「看不見」
+           （桌機版 Chrome 對此較不敏感故未察覺此問題）。這裡明確宣告深色配色，讓日期輸入框的文字在深色底上正常可見。 */
+        input[type="date"] { color-scheme: dark; }
+        /* 🩹 修復：手機瀏覽器（依裝置系統地區設定）與桌機瀏覽器對「未選擇日期」的預留文字／已選日期的顯示順序
+           不一致（例如手機可能顯示 mm/dd/yyyy，桌機顯示 年/月/日），造成兩邊看起來不一樣。
+           這裡讓原生 input[type="date"] 的文字本身透明，改由自訂的 .dp-fake 覆蓋層統一顯示固定格式
+           （未選擇時顯示「年/月/日」，已選擇時顯示「YYYY/MM/DD」），確保手機與桌機顯示完全一致；
+           .dp-fake 使用 pointer-events:none，點擊仍會穿透到底下的原生 input 開啟日期選擇器。 */
+        .dp-wrap { position: relative; display: inline-block; }
+        .dp-wrap input[type="date"] { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+        .dp-wrap input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+        .dp-wrap input[type="date"]::-webkit-datetime-edit-text,
+        .dp-wrap input[type="date"]::-webkit-datetime-edit-month-field,
+        .dp-wrap input[type="date"]::-webkit-datetime-edit-day-field,
+        .dp-wrap input[type="date"]::-webkit-datetime-edit-year-field { color: transparent !important; -webkit-text-fill-color: transparent !important; }
+        .dp-fake { position: absolute; inset: 0; display: flex; align-items: center; pointer-events: none; font-family: monospace; white-space: nowrap; overflow: hidden; }
+        #tm-date-fake { padding-left: 6px; color: #fff; }
+        /* 🩹 修復：輸入框文字選取（讓 onfocus="this.select()" 與手動選取範圍對玻璃數字鍵盤生效） */
+        input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 10px; }
+
+        html, body {
+            /* 1. 新增這行：給 iOS 狀態列和鍵盤彈出時抓取的「純色底色」 */
+            background-color: #181818 !important; 
+            
+            /* 2. 把原本的 background 改成 background-image，讓漸層疊在純色之上（手機版維持這個漸層背景） */
+            background-image: var(--bg-gradient); 
+            
+            color: var(--text-main);
+            font-family: "Inter", "Microsoft JhengHei", sans-serif;
+            margin: 0; padding: 0; height: 100dvh; width: 100vw;
+            overflow: hidden; overscroll-behavior: none; display: flex;
+            
+            /* 3. 建議補上這行：避免透明狀態列的時間/電量與你的網頁內容重疊 */
+            padding-top: env(safe-area-inset-top);
+        }
+
+        /* 🖥️ 電腦版背景：改為純色 #0B0B0B（不使用漸層），手機版（≤768px）維持上方的漸層背景不變 */
+        @media (min-width: 769px) {
+            html, body {
+                background-color: #0B0B0B !important;
+                background-image: none;
+            }
+        }
+
+        .glass-title-text {
+            font-size: 20px; font-weight: 900; letter-spacing: 4px; text-align: center;
+            margin: 15px 0 30px 0; padding: 10px;
+            background: linear-gradient(135deg, #ffffff 0%, rgba(255,255,255,0.45) 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            cursor: default; display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+
+        .glass-panel {
+            position: relative; background: rgba(18, 18, 18, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 12px;
+            backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7); transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }
+        .panel-flash-buy { border-color: var(--color-buy) !important; box-shadow: 0 0 25px rgba(0, 255, 170, 0.3) !important; }
+        .panel-flash-sell { border-color: var(--color-sell) !important; box-shadow: 0 0 25px rgba(255, 69, 96, 0.3) !important; }
+
