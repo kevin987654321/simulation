@@ -1,0 +1,63 @@
+/* AcornTrade｜主頁圖表按鈕流光細框線、經典樣式還原（自 index.html 拆出，依 index.html 中的 <link> 順序載入） */
+        /* =========================================
+           ✨ 主頁圖表按鈕流光細框線（Chart Button Glow FX）
+           與 .glass-panel 的流光特效採用完全相同的 mask-composite 技法，
+           只在 hover（桌機）／陀螺儀（手機）觸發時，沿按鈕邊緣呈現一圈極細的流光邊框，
+           平時完全沒有底色也沒有邊框。套用於：時間區段選單、模式切換鈕、對標指數／買賣點標記開關鈕。
+           ========================================= */
+        .chart-glow-btn { position: relative; --gx: 50%; --gy: 50%; }
+        .chart-glow-btn::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 0.4px;
+            background: radial-gradient(var(--glow-radius) circle at var(--gx) var(--gy), var(--glow-color), transparent 45%);
+            filter: brightness(var(--glow-brightness));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            z-index: 3;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .chart-glow-btn:hover::after {
+                opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+            }
+        }
+        .chart-glow-btn.glow-gyro-active::after, .chart-glow-btn.glow-touch-active::after {
+            opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
+        }
+
+        /* =========================================
+           🕹️ 設定選項：還原主頁圖表卡片／按鈕為原本的玻璃底色＋框線樣式
+           開啟後（body.chart-classic-style），蓋回原本的底色與框線，
+           並關閉新版的按鈕流光細框線效果，讓畫面回到修改前的樣子。
+           ========================================= */
+        body.chart-classic-style #chart-container {
+            background: rgba(18, 18, 18, 0.45);
+            border-color: rgba(255, 255, 255, 0.06);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7);
+        }
+        body.chart-classic-style #ai-commander {
+            background: rgba(12, 12, 12, 0.7);
+            border-color: rgba(255, 255, 255, 0.06);
+        }
+        body.chart-classic-style .ai-header { background: rgba(255,255,255,0.02); }
+        body.chart-classic-style .chat-input-area { background: rgba(0,0,0,0.3); }
+        body.chart-classic-style .ai-quick-buttons-wrap { background: rgba(0,0,0,0.2); }
+        body.chart-classic-style .timeframe-selector {
+            background: rgba(0,0,0,0.6);
+            border-color: rgba(255,255,255,0.04);
+        }
+        body.chart-classic-style .standalone-mode-btn {
+            background: rgba(0,0,0,0.6);
+            border-color: rgba(255,255,255,0.12);
+        }
+        body.chart-classic-style .chart-glow-btn::after { display: none; }
+
+        .trade-panel { display: flex; flex-direction: column; padding: 14px; gap: 10px; height: 100%; overflow-y: auto; }
+        .panel-header { font-size: 13px; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px; padding-right: 28px; display: flex; justify-content: space-between; align-items: center; position: relative; }
+

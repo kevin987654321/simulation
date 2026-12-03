@@ -1,0 +1,419 @@
+/* AcornTrade｜功能元件：限價單、帳本、自選看板、個股詳情、新聞、帳號、成就、數字鍵盤等（自 index.html 拆出，依 index.html 中的 <link> 順序載入） */
+        /* ⏰ 模擬限價單：面板標題右上角的時鐘切換按鈕。
+           改用 position:absolute 疊加在標題列上（不佔用 flex 版面空間），
+           確保無論按鈕本身大小為何，都「完全不會」讓面板整體變高。
+           👉 top 特別減去 5px 校正：因為 .panel-header 只有 padding-bottom（無 padding-top），
+           若單純以 50% 定位會偏向整個含 padding 的區塊置中，比文字實際的垂直中心更靠下，
+           扣除後可與「即時報價與下單」文字對齊。 */
+        .limit-order-toggle-btn { position: absolute; top: calc(50% - 5px); right: 0; transform: translateY(-50%); width: 22px; height: 22px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: #888; border-radius: 5px; cursor: pointer; font-size: 10.5px; transition: all 0.2s ease; -webkit-tap-highlight-color: transparent; }
+        @media (hover: hover) and (pointer: fine) {
+            .limit-order-toggle-btn:hover { color: #ccc; background: rgba(255,255,255,0.08); }
+            .limit-order-toggle-btn.active:hover { color: var(--color-acc); background: rgba(0,212,255,0.18); }
+        }
+        .limit-order-toggle-btn.active { color: var(--color-acc); border-color: var(--color-acc); background: rgba(0,212,255,0.12); }
+
+        /* ⏰ 限價輸入框：外觀與現價顯示區一致（monospace、粗體），聚焦時邊框亮起提示可編輯 */
+        .limit-price-input { font-size: 20px; font-weight: 800; font-family: monospace; color: #fff; background: rgba(0,212,255,0.06); border: 1px solid rgba(0,212,255,0.35); border-radius: 6px; padding: 2px 8px; width: 130px; outline: none; transition: border-color 0.2s ease, background 0.2s ease; }
+        .limit-price-input:focus { border-color: var(--color-acc); background: rgba(0,212,255,0.1); }
+
+        /* ⏰ 待成交限價單清單 */
+        .limit-order-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; background: rgba(255,255,255,0.02); }
+        .limit-order-item + .limit-order-item { margin-top: 6px; }
+        /* 🔀 歷史帳本「操作」按鈕展開選單：固定在按鈕右側／下方彈出，不佔用表格版面 */
+        .ledger-action-panel { position: absolute; top: 100%; right: 0; margin-top: 4px; z-index: 50; flex-direction: column; background: rgba(17,17,17,0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); min-width: 150px; }
+        .sltp-mode-btn.active { outline: 2px solid currentColor; outline-offset: -2px; }
+        
+        .mode-toggle-group { display: flex; gap: 8px; background: rgba(0,0,0,0.5); padding: 5px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); }
+        .mode-toggle-btn { flex: 1; padding: 8px; border-radius: 6px; border: none; background: transparent; color: #888; font-weight: bold; cursor: pointer; transition: all 0.2s; font-size: 12px; }
+        .mode-toggle-btn.buy.active { background: rgba(0,255,170,0.15); color: var(--color-buy); box-shadow: 0 0 10px rgba(0,255,170,0.2); }
+        .mode-toggle-btn.sell.active { background: rgba(255,69,96,0.15); color: var(--color-sell); box-shadow: 0 0 10px rgba(255,69,96,0.2); }
+
+        .custom-select-wrapper { position: relative; width: 100%; }
+        .select-input-box { display: flex; align-items: center; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0 12px; transition: border-color 0.2s; }
+        .select-input-box:focus-within { border-color: var(--color-acc); }
+        .select-input-box input { flex: 1; background: transparent; border: none; color: #fff; padding: 10px 0; font-size: 14px; font-weight: bold; font-family: monospace; outline: none; }
+        .select-dropdown-btn { background: transparent; border: none; color: #888; cursor: pointer; padding: 8px; font-size: 14px; }
+        
+        .opaque-dropdown-list { position: absolute; top: calc(100% + 5px); left: 0; width: 100%; background: rgba(13,13,13,0.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; box-shadow: 0 15px 40px rgba(0,0,0,0.95); z-index: 9999; max-height: 240px; overflow-y: auto; display: none; }
+        .opaque-dropdown-list.show { display: block; }
+        .dropdown-group-title { font-size: 10px; color: #666; padding: 8px 12px 4px 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        .dropdown-item { padding: 9px 12px; font-size: 13px; font-family: monospace; color: #ccc; cursor: pointer; display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.03); }
+        .dropdown-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+        /* 📊 基準指數對標選單高度：主頁圖表(桌面)5個選項高度，超過可捲動；手機下單櫃檯圖表3個選項高度（每項約36px） */
+        #benchmark-dropdown { max-height: 180px; }
+        #benchmark-dropdown-mobile { max-height: 108px; }
+
+        .price-rsi-container { background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+        .rsi-badge { font-size: 11px; font-family: monospace; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+
+        .mobile-stock-chart-box { display: none; flex-direction: column; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 10px 12px; -webkit-touch-callout: none !important; -webkit-user-select: none !important; user-select: none !important; touch-action: none !important; }
+        .mobile-chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 4px; }
+
+        /* ✨ 下單股數增減列：「－ / 數量輸入框 / ＋」原本是三個獨立方塊，改成同一個外框內的一個整體區塊，
+           中間以 1px 分隔線區隔，只在最外層畫框線與圓角。 */
+        .stepper-row { display: flex; align-items: stretch; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; overflow: hidden; background: rgba(0,0,0,0.25); }
+        .stepper-btn { width: 38px; height: 38px; border-radius: 0; background: transparent; border: none; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .stepper-input { flex: 1; height: 38px; background: transparent; border: none; border-radius: 0; text-align: center; color: #fff; font-size: 15px; font-weight: bold; font-family: monospace; outline: none; }
+
+        /* ✨ 下單股數輸入框：輸入自訂百分比（如「15%」）換算為股數時的轉場動畫 */
+        @keyframes pctConvertPop {
+            0% { transform: scale(1); color: #fff; text-shadow: 0 0 0 rgba(0,212,255,0); }
+            35% { transform: scale(1.14); color: var(--color-acc); text-shadow: 0 0 10px rgba(0,212,255,0.65); }
+            100% { transform: scale(1); color: #fff; text-shadow: 0 0 0 rgba(0,212,255,0); }
+        }
+        .shares-pct-convert { animation: pctConvertPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        
+        /* ✨ 下單快捷比例列（25%／50%／75%／MAX）：同一個外框內的一個整體區塊，選項之間不加分隔線，
+           僅作用於 .quick-percent-grid 內的 .qp-btn，不影響 Gemini 快捷提問列共用的 .qp-btn 基底樣式。 */
+        .quick-percent-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid rgba(255,255,255,0.07); border-radius: 6px; overflow: hidden; background: rgba(255,255,255,0.04); }
+        .quick-percent-grid .qp-btn { background: transparent; border: none; border-radius: 0; }
+        .qp-btn { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); color: #888; border-radius: 6px; padding: 5px 0; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+
+        /* 🏷️ 自選監控看板：分類標籤篩選 pill（頂部篩選列）與卡片上顯示的小標籤 */
+        .card-tag-filter-pill { flex-shrink: 0; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #aaa; border-radius: 999px; padding: 5px 12px; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+        .card-tag-filter-pill.active { background: rgba(0,212,255,0.18); border-color: var(--color-acc); color: var(--color-acc); }
+        .card-tag-badge { display: inline-flex; align-items: center; background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.25); color: var(--color-acc); border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: bold; white-space: nowrap; }
+        .card-tag-edit-btn { position: absolute; top: -8px; left: -8px; background: rgba(255,255,255,0.15); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 10; box-shadow: 0 0 10px rgba(0,0,0,0.5); font-size: 11px; }
+        
+        .qp-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+
+        .fee-breakdown { background: rgba(0,0,0,0.4); border-radius: 8px; padding: 10px 12px; font-size: 11px; display: flex; flex-direction: column; gap: 6px; }
+        .fee-row { display: flex; justify-content: space-between; color: #fff; }
+        .fee-row.total { border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; font-size: 13px; font-weight: bold; }
+
+        .exec-btn { margin-top: auto; padding: 14px; border-radius: 8px; font-weight: 900; font-size: 15px; cursor: pointer; transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s, box-shadow 0.2s; }
+        .exec-btn.buy { background: var(--color-buy); border: none; color: #000; box-shadow: 0 0 15px rgba(0,255,170,0.3); }
+        .exec-btn.buy:hover:not(:disabled) { box-shadow: 0 0 25px rgba(0,255,170,0.6); }
+        .exec-btn.sell { background: var(--color-sell); border: none; color: #fff; box-shadow: 0 0 15px rgba(255,69,96,0.3); }
+        .exec-btn.sell:hover:not(:disabled) { box-shadow: 0 0 25px rgba(255,69,96,0.6); }
+        .exec-btn:active:not(:disabled) { transform: scale(0.95); }
+        .exec-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: rgba(255,255,255,0.1) !important; color: #666 !important; background: rgba(255,255,255,0.05) !important; box-shadow: none !important; }
+
+        #ai-commander { height: 230px; flex-shrink: 0; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid transparent; overflow: hidden; position: relative; }
+        .ai-header { padding: 8px 16px; background: transparent; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: bold; }
+        .chat-output-wrapper { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        .chat-display { flex: 1; padding: 10px 16px; font-size: 12.5px; color: #aaa; overflow-y: auto; line-height: 1.6; font-family: monospace; }
+        /* ✨ Gemini 輸入框與發送鍵：同一個外框內的一個整體區塊，中間不加分隔線，
+           外層 .chat-input-area 仍維持無底色、僅作外距與上緣分隔線；合併後的區塊本身才有邊框。 */
+        .chat-input-area { padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; background: transparent; position: relative; }
+        .chat-input-group { flex: 1; display: flex; align-items: stretch; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; overflow: hidden; background: rgba(0,0,0,0.2); }
+        .chat-input-area input { flex: 1; background: transparent; border: none; border-radius: 0; padding: 8px 12px; color: #fff; font-size: 12px; outline: none; transition: opacity 0.2s; }
+        .chat-input-area input:disabled { opacity: 0.4; cursor: not-allowed; }
+        .send-btn { background: transparent; border: none; border-radius: 0; color: #fff; padding: 0 16px; cursor: pointer; font-size: 11px; font-weight: bold; flex-shrink: 0; }
+        .send-btn.pending-confirm { background: rgba(0,212,255,0.18); color: var(--color-acc); animation: pendingPulse 1.6s ease-in-out infinite; }
+        @keyframes pendingPulse { 0%, 100% { box-shadow: 0 0 0px rgba(0,212,255,0); } 50% { box-shadow: 0 0 12px rgba(0,212,255,0.5); } }
+
+        /* 📒 歷史帳本時間範圍選擇器 */
+        .ledger-range-picker { position: absolute; inset: 0; z-index: 20; background: rgba(18,18,18,0.55); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto; animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes lrFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        .lr-header { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .lr-title { font-size: 12px; font-weight: bold; color: #fff; display: flex; align-items: center; gap: 6px; }
+        .lr-close-btn { color: #888; cursor: pointer; padding: 4px 6px; border-radius: 4px; transition: all 0.2s; }
+        .lr-close-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+        .lr-preset-row { display: flex; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+        .lr-preset-btn { flex: 1; min-width: 56px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); color: #888; border-radius: 6px; padding: 6px 0; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .lr-preset-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .lr-preset-btn.active { background: rgba(0,212,255,0.15); border-color: var(--color-acc); color: var(--color-acc); }
+
+        /* 🔍 個股詳情頁：資訊格與新聞列表 */
+        /* 🧪 開盤方向策略模擬器：手機版一律用 grid + min-width:0，避免輸入框撐破容器 */
+        .sim-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .sim-grid2 > *, .sim-cards > *, .sim-stats > * { min-width:0; }
+        .sim-cards { display:grid; grid-template-columns:1fr; gap:10px; }
+        .sim-stats { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+        @media (min-width:640px) { .sim-cards { grid-template-columns:1fr 1fr; } .sim-stats { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+        .sim-lbl { font-size:11px; color:#888; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .sim-in { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; height:40px; margin:0; padding:0 8px; font-size:14px; text-align:center; color:#fff; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.2); border-radius:8px; -webkit-appearance:none; appearance:none; font-family:inherit; }
+        .sim-in:focus { outline:none; border-color:var(--color-acc); }
+        .sim-in::-webkit-date-and-time-value { text-align:center; min-height:1.2em; }
+        .sim-card { box-sizing:border-box; border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:10px; }
+        .sim-clock { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:4px; color:#888; }
+        .sim-offset { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto; align-items:center; gap:4px; font-size:11px; color:#888; }
+        .detail-info-cell { display:flex; flex-direction:column; gap:4px; }
+        .detail-info-label { color:#777; }
+        .detail-info-value { font-family:monospace; font-weight:bold; font-size:13px; }
+        /* 🩹 攔截 iOS Safari 對 <a> 連結的原生長按預覽（Peek 小卡＋開啟/複製/分享選單），
+           否則會蓋掉我們自訂的長按選單（Ask Gemini）。-webkit-touch-callout:none 專門用來關掉這個行為。 */
+        .detail-news-item { display:flex; flex-direction:column; gap:3px; padding:10px 8px; border-radius:8px; text-decoration:none; color:inherit; border-bottom:1px solid rgba(255,255,255,0.05); transition: background 0.15s; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+        .detail-news-item:last-child { border-bottom:none; }
+        .detail-news-item:hover { background:rgba(255,255,255,0.05); }
+        .detail-news-title { font-size:13px; color:#eee; line-height:1.4; }
+        .detail-news-meta { font-size:11px; color:#777; }
+        /* 個股詳情頁頂端的價格顯示區塊：電腦版靠右對齊（維持原樣），手機版改為靠左對齊（見手機版 media query 覆寫） */
+        .detail-price-block { margin-left: auto; text-align: right; }
+        /* 手機版強制換行用的空白區塊：flex-basis:100% 是讓 flex-wrap 容器裡的項目強制換行的常見寫法——
+           自己佔滿一整行寬度，後面的項目（價格、前往下單按鈕）就會被推到下一行、但彼此仍同一行並排，
+           不會像直接把 flex-basis:100% 設在價格區塊本身那樣，連下單按鈕也被拆到第三行。電腦版預設隱藏。 */
+        .detail-header-break { display: none; }
+        /* 📰 相關新聞「長按 → Ask Gemini」快捷選單 */
+        .news-action-popup {
+            position: fixed; z-index: 20000; display: none;
+            background: rgba(17,17,17,0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 6px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5); max-width: 240px;
+            animation: modalPopIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .news-action-popup-title { padding: 6px 10px 4px 10px; font-size: 11px; color: #888; line-height: 1.4; }
+        .news-action-popup button {
+            display: flex; align-items: center; gap: 6px; width: 100%;
+            background: none; border: none; color: #eee; font-size: 12px; font-weight: bold;
+            padding: 9px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+        }
+        .news-action-popup button:hover, .news-action-popup button:active { background: rgba(0,212,255,0.12); color: var(--color-acc); }
+        /* 📰 Gemini 提問框上方的「已附上新聞」提示標籤：用提示取代直接把整段 prompt 塞進輸入框 */
+        /* 📰 Gemini 提問框上方的「已附上新聞」提示標籤：用提示取代直接把整段 prompt 塞進輸入框。
+           改為 position:absolute 懸浮在輸入框正上方，不佔用版面空間，才不會把輸入框往下擠壓變窄。 */
+        .news-context-chip { position:absolute; left:16px; right:16px; bottom:100%; margin-bottom:8px; display:flex; align-items:center; gap:6px; background: rgba(17,17,17,0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border:1px solid rgba(0,212,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #9be8ff; box-shadow: 0 4px 16px rgba(0,0,0,0.4); animation: modalPopIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .news-context-chip span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .news-context-chip button { background:none; border:none; color:#9be8ff; font-size:15px; cursor:pointer; line-height:1; padding:0 2px; }
+        .draggable-card.clickable-card { cursor: pointer; }
+        /* 🩹 修復手機版藍色邊框殘留：:hover 在觸控裝置上是由「點一下」模擬觸發，
+           且往往要等使用者點別的地方才會解除，導致手指點過的卡片邊框卡住不消失。
+           改用 @media (hover: hover) and (pointer: fine) 限定只有滑鼠等真正具備懸停能力的裝置才套用，
+           觸控裝置點擊時只會走 onclick 邏輯，不會再有殘留的 hover 邊框。 */
+        @media (hover: hover) and (pointer: fine) {
+            .draggable-card.clickable-card:hover { border-color: rgba(0,212,255,0.35); }
+        }
+        .lr-date-row { display: flex; gap: 10px; align-items: flex-end; flex-shrink: 0; }
+        .lr-date-box { flex: 1; }
+        .lr-date-box label { display: block; font-size: 10px; color: #888; margin-bottom: 4px; }
+        .lr-date-box input[type="date"] { width: 100%; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 6px; border-radius: 6px; font-family: monospace; font-size: 12px; }
+        .lr-date-box input[type="date"]:focus { outline: none; border-color: var(--color-acc); }
+        .lr-date-box .dp-fake { padding-left: 6px; font-size: 12px; color: #fff; }
+        .lr-arrow { color: #555; padding-bottom: 8px; font-size: 12px; }
+        .lr-match-count { font-size: 11px; color: var(--color-acc); font-family: monospace; flex-shrink: 0; }
+        .lr-hint { margin-top: auto; font-size: 10.5px; color: #666; text-align: center; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.05); flex-shrink: 0; }
+
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        .table-responsive::-webkit-scrollbar { display: none; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12.5px; font-family: monospace; min-width: 680px; }
+        th { color: #777; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); background: #0c0c0c; font-weight: 600; white-space: nowrap; }
+        td { padding: 12px 14px; color: #ddd; border-bottom: 1px solid rgba(255,255,255,0.03); white-space: nowrap; }
+        .badge { padding: 3px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; }
+        .badge-buy { background: rgba(0,255,170,0.12); color: var(--color-buy); border: 1px solid rgba(0,255,170,0.3); }
+        .badge-sell { background: rgba(255,69,96,0.12); color: var(--color-sell); border: 1px solid rgba(255,69,96,0.3); }
+
+        .settings-list { max-width: 650px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; width: 100%; }
+        /* 🩹 分類標題原本上方留白太小（僅 list gap 12px + padding-top 14px），文字顏色又偏暗，
+           容易與上一個分類最後一項的內容混在一起、看起來雜亂。除了加大上方留白，另外加一條細分隔線
+           清楚標示「上一分類結束」的位置，兩者搭配比單純加大留白更能讓分類分界一眼可辨。 */
+        .settings-category-title { position: relative; font-size: 11px; color: #666; padding: 28px 6px 4px 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; }
+        .settings-category-title::before { content: ""; position: absolute; left: 6px; right: 6px; top: 9px; height: 1px; background: var(--border-color); }
+        .settings-category-title:first-child { padding-top: 2px; }
+        .settings-category-title:first-child::before { content: none; }
+        .setting-item { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; }
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: rgba(255,255,255,0.1); transition: .4s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: #aaa; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--color-buy); box-shadow: 0 0 10px var(--color-buy); }
+        input:checked + .slider:before { transform: translateX(20px); background-color: #000; }
+
+        .jelly-slider-container { position: relative; width: 180px; height: 24px; display: flex; align-items: center; }
+        .jelly-slider-track { position: absolute; left: 0; right: 0; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.08); }
+        .jelly-slider-thumb { position: absolute; top: 50%; left: 0; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.4); pointer-events: none; z-index: 2; transition: transform 0.5s cubic-bezier(0.4, 2.5, 0.4, 0.9); }
+        .jelly-slider-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 10; margin: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
+        .jelly-input { width: 48px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 4px; border-radius: 6px; text-align: center; font-family: monospace; font-size: 12px; }
+        .setting-item.disabled { opacity: 0.3; pointer-events: none; }
+
+        /* 👤 帳號管理 & 🔐 密碼彈窗 / 開機鎖定畫面 */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(8,8,10,0.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 20000; align-items: center; justify-content: center; animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+        /* 🔒 啟動 App 時的輸入密碼鎖定畫面：改為黑色背景填滿整個畫面（不使用其他彈窗共用的半透明模糊背景） */
+        #boot-lock-overlay { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; }
+        @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        /* ✨ Gemini 回覆逐漸出現效果：改成一小段一小段地淡入（透明漸層），取代原本逐字蹦出的打字機效果，視覺上更絲滑 */
+        .gemini-fade-chunk { opacity: 0; animation: gemini-fade-chunk-in 0.5s ease forwards; }
+        @keyframes gemini-fade-chunk-in { to { opacity: 1; } }
+        @keyframes achvIconPop { 0% { transform: scale(0); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+        /* 🎊 拉炮式彩帶：以訊息卡為噴發源頭，先向外噴射再受重力墜落 */
+        @keyframes achvConfettiFall {
+            0%   { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+            14%  { transform: translate(calc(var(--tx) * 0.4), -16px) rotate(calc(var(--rot) * 0.3)); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)); opacity: 0; }
+        }
+        .achv-confetti-piece { position:fixed; top: var(--origin-y, 78px); left: var(--origin-x, calc(100% - 90px)); width:7px; height:12px; opacity:0; animation-name: achvConfettiFall; animation-timing-function: cubic-bezier(0.2, 0.55, 0.35, 1); animation-fill-mode: forwards; will-change: transform, opacity; }
+        .achv-card { padding:14px; display:flex; gap:12px; align-items:flex-start; transition: all 0.2s; }
+        .achv-card.locked { opacity:0.45; filter:grayscale(0.6); }
+        .achv-card .achv-icon { font-size:26px; width:44px; height:44px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:10px; background:rgba(255,212,71,0.1); }
+        .achv-card.locked .achv-icon { background:rgba(255,255,255,0.05); }
+        .achv-card .achv-title { font-weight:bold; font-size:13.5px; color:#fff; }
+        .achv-card .achv-desc { font-size:11px; color:#888; margin-top:3px; line-height:1.5; }
+        .achv-card .achv-date { font-size:10px; color:#ffd447; margin-top:5px; }
+        .modal-box { width: 90%; max-width: 320px; padding: 22px; display: flex; flex-direction: column; gap: 12px; animation: modalPopIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+        /* 📲 iOS Safari「加入主畫面」引導彈窗：刻意全灰階（不使用任何彩色變數），僅以粗細/大小/底線強調 Safari 字樣 */
+        .ios-a2hs-box { padding: 26px 24px; gap: 10px; max-height: 85vh; overflow-y: auto; }
+        .ios-a2hs-icon { font-size: 30px; color: #e6e6e6; margin: 2px 0 4px 0; }
+        .ios-a2hs-title { font-weight: 900; font-size: 16px; color: #f2f2f2; line-height: 1.5; }
+        .ios-a2hs-desc { font-size: 12.5px; color: #999; line-height: 1.7; }
+        .ios-a2hs-safari { font-weight: 900; color: #ffffff; text-decoration: underline; text-underline-offset: 2px; padding: 0 1px; }
+        .ios-a2hs-steps { text-align: left; margin: 4px 0 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; color: #ccc; line-height: 1.6; }
+        .ios-a2hs-steps li { padding-left: 2px; }
+        .ios-a2hs-steps i { color: #aaa; margin: 0 1px; }
+        .ios-a2hs-footer { font-size: 12px; color: #888; margin-top: 2px; }
+        .ios-a2hs-dontshow { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; color: #888; margin-top: 6px; cursor: pointer; user-select: none; }
+        .ios-a2hs-dontshow input { width: 15px; height: 15px; accent-color: #888; cursor: pointer; }
+        .ios-a2hs-close-btn { width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: #eee; padding: 11px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 4px; transition: background 0.2s; }
+        .ios-a2hs-close-btn:hover { background: rgba(255,255,255,0.18); }
+        @keyframes modalPopIn { from { opacity:0; transform: scale(0.92) translateY(10px); } to { opacity:1; transform: scale(1) translateY(0); } }
+        .modal-input { background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 11px 12px; border-radius: 8px; font-family: monospace; font-size: 14px; outline: none; width: 100%; text-align: center; letter-spacing: 2px; transition: border-color 0.2s; }
+        .modal-input:focus { border-color: var(--color-acc); }
+        .pwd-mask { -webkit-text-security: disc; -moz-text-security: disc; text-security: disc; }
+
+        /* 🏆 成就系統圖示特效：銅/銀/金為星星＋對應金屬色澤 drop-shadow；白金為皇冠珍珠幻彩跑馬燈；隱藏成就為鑽石呼吸燈 */
+        .achv-star-bronze { color:#cd7f32; filter: drop-shadow(0 0 4px rgba(205,127,50,0.7)); }
+        .achv-star-silver { color:#dfe3e8; filter: drop-shadow(0 0 5px rgba(223,227,232,0.85)); }
+        .achv-star-gold   { color:#ffd447; filter: drop-shadow(0 0 6px rgba(255,212,71,0.9)); }
+
+        /* 白金：漸層跑馬燈文字必須靠 background-clip:text 呈現，若把 drop-shadow 直接寫在同一個 class 上，
+           在部分瀏覽器會被文字裁切範圍吃掉導致光暈消失，因此發光效果改寫在外層 .achv-platinum-wrapper 上 */
+        .platinum-crown {
+            background: linear-gradient(to right, #ffffff, #fbc2eb, #a18cd1, #8ec5fc, #ffffff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: platinumShine 3s linear infinite;
+        }
+        @keyframes platinumShine {
+            from { background-position: 0% center; }
+            to   { background-position: -200% center; }
+        }
+        .achv-platinum-wrapper { display:inline-flex; filter: drop-shadow(0 0 8px rgba(161,140,253,0.75)); }
+
+        /* 隱藏/惡搞成就：鑽石圖示，青藍色呼吸燈效果（drop-shadow 範圍隨 keyframes 放大縮小） */
+        .diamond-gem {
+            color: var(--color-acc);
+            animation: diamondBreathe 2.4s ease-in-out infinite;
+        }
+        @keyframes diamondBreathe {
+            0%, 100% { filter: drop-shadow(0 0 3px var(--color-acc)); }
+            50%      { filter: drop-shadow(0 0 11px var(--color-acc)); }
+        }
+
+        /* 🎮 娛樂中心：成就殿堂 / 好友 分頁按鈕 */
+        .ent-tab-btn { display:flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; font-size:13px; font-weight:bold; color:#888; cursor:pointer; transition:all 0.2s; border:1px solid transparent; }
+        .ent-tab-btn:hover { color:#ccc; }
+        .ent-tab-btn.active { color:var(--color-acc); background:rgba(0,212,255,0.1); border-color:rgba(0,212,255,0.3); }
+
+        /* 🎉 成就解鎖：右上角限時訊息卡（取代原本的置中慶祝彈窗） */
+        .achv-toast { position: fixed; top: 20px; right: 20px; z-index: 30000; width: 300px; max-width: calc(100vw - 32px); cursor: pointer; opacity: 0; pointer-events: none; transform: translateX(40px) scale(0.9); transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        .achv-toast.show { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); }
+        .achv-toast.hide { opacity: 0; transform: translateX(30px) scale(0.94); }
+        .achv-toast-inner { padding: 12px 14px; }
+        @media (max-width: 768px) {
+            .achv-toast { top: calc(70px + env(safe-area-inset-top)); right: 12px; width: 260px; }
+        }
+
+        /* 🔒 已鎖定成就卡片樣式 */
+        .achv-card { position:relative; }
+        .achv-card.locked { opacity:0.35; filter:grayscale(1); }
+        .account-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; gap: 10px; flex-wrap: wrap; transition: border-color 0.3s, box-shadow 0.3s; }
+        .account-row.active-account { border-color: var(--color-acc); box-shadow: 0 0 20px rgba(0,212,255,0.12); }
+        .account-action-btn { border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: bold; padding: 6px 10px; transition: all 0.2s; white-space: nowrap; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.08); color: #fff; }
+        .account-action-btn:hover { background: rgba(255,255,255,0.16); }
+        .account-action-btn.danger { background: rgba(255,69,96,0.15); border-color: rgba(255,69,96,0.4); color: var(--color-sell); }
+        .account-action-btn.danger:hover { background: rgba(255,69,96,0.28); }
+        .account-action-btn.accent { background: rgba(0,255,170,0.15); border-color: rgba(0,255,170,0.4); color: var(--color-buy); }
+        .account-action-btn.accent:hover { background: rgba(0,255,170,0.28); }
+
+        /* 📌 設定頁置頂展開式快速切換帳戶元件 */
+        .qas-panel { border-color: rgba(0,212,255,0.3); overflow: hidden; }
+        .qas-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; cursor: pointer; gap: 10px; }
+        .qas-header-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .qas-header-icon { width: 34px; height: 34px; border-radius: 8px; background: rgba(0,212,255,0.12); border: 1px solid rgba(0,212,255,0.3); color: var(--color-acc); display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+        .qas-chevron { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); color: #888; flex-shrink: 0; }
+        .qas-panel.expanded .qas-chevron { transform: rotate(180deg); }
+        .qas-body { max-height: 0; overflow: hidden; transition: max-height 0.32s cubic-bezier(0.4, 0, 0.2, 1); }
+        .qas-panel.expanded .qas-body { max-height: 420px; overflow-y: auto; }
+        .qas-list { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px 16px; }
+        .qas-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); cursor: pointer; transition: all 0.2s; }
+        .qas-item:hover { background: rgba(255,255,255,0.07); }
+        .qas-item.qas-active { border-color: var(--color-acc); background: rgba(0,212,255,0.08); cursor: default; }
+        .qas-item-name { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: bold; color: #ddd; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .qas-item.qas-active .qas-item-name { color: var(--color-acc); }
+        .qas-manage-link { margin: 0 16px 16px 16px; text-align: center; font-size: 11px; color: #666; padding: 8px; border-radius: 6px; border: 1px dashed rgba(255,255,255,0.15); cursor: pointer; transition: all 0.2s; }
+        .qas-manage-link:hover { color: var(--color-acc); border-color: var(--color-acc); }
+
+        /* 📒 歷史帳本 / 股息紀錄 切換鍵 */
+        .ledger-tab-toggle { display: flex; gap: 4px; background: rgba(0,0,0,0.5); padding: 3px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
+        .ledger-tab-btn { background: transparent; border: none; color: #777; padding: 6px 13px; border-radius: 5px; cursor: pointer; font-size: 11.5px; font-weight: bold; transition: all 0.2s; white-space: nowrap; }
+        .ledger-tab-btn.active { background: rgba(0,212,255,0.15); color: var(--color-acc); box-shadow: 0 0 10px rgba(0,212,255,0.15); }
+
+        /* 📅 歷史帳本：日期跳轉選擇器 */
+        .ledger-jump-date-wrap { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; touch-action: manipulation; }
+        .ledger-jump-date-wrap input[type="date"] { background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: #ccc; padding: 5px 7px; border-radius: 6px; font-family: monospace; font-size: 11.5px; outline: none; min-width: 122px; flex-shrink: 0; touch-action: manipulation; -webkit-text-fill-color: #ccc; }
+        .ledger-jump-date-wrap input[type="date"]:focus { border-color: var(--color-acc); }
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit,
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit-text,
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit-month-field,
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit-day-field,
+        .ledger-jump-date-wrap input[type="date"]::-webkit-datetime-edit-year-field { color: #ccc; -webkit-text-fill-color: #ccc; opacity: 1; }
+        .ledger-jump-date-wrap input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); opacity: 0.8; }
+        .ledger-jump-date-wrap .dp-fake { padding-left: 7px; font-size: 11.5px; color: #ccc; }
+
+        /* 📄 歷史帳本：分頁控制列 */
+        .ledger-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 0 2px 0; }
+        .ledger-page-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #ccc; padding: 6px 13px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: bold; transition: all 0.2s; }
+        .ledger-page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.16); color: #fff; }
+        .ledger-page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .ledger-page-info { font-size: 12px; color: #888; font-family: monospace; min-width: 76px; text-align: center; }
+        @keyframes ledgerRowFlash { 0% { background: rgba(0,212,255,0.35); } 100% { background: transparent; } }
+        .ledger-row-flash { animation: ledgerRowFlash 1.8s ease-out; }
+
+        /* 💹 現價區塊：每次 WebSocket／輪詢抓到「有變動」的新報價時，整塊背景瞬間閃過極微弱的紅／綠光後於 0.5 秒內淡出，
+           讓使用者能用餘光察覺報價跳動，不必緊盯數字本身。漲用 --color-buy（綠），跌用 --color-sell（紅）。 */
+        @keyframes priceBlockFlashUp { 0% { background: rgba(0, 255, 170, 0.16); } 100% { background: transparent; } }
+        @keyframes priceBlockFlashDown { 0% { background: rgba(255, 69, 96, 0.16); } 100% { background: transparent; } }
+        .price-rsi-container.price-flash-up { animation: priceBlockFlashUp 0.5s ease-out; }
+        .price-rsi-container.price-flash-down { animation: priceBlockFlashDown 0.5s ease-out; }
+
+        /* AI Mini Ticker 手機專屬外觀 */
+        .ai-mini-ticker .select-input-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; min-height: 26px; padding: 0 4px; background: rgba(0,0,0,0.5); }
+        .ai-mini-ticker .select-input-box:focus-within { border-color: var(--color-acc); }
+        .ai-mini-ticker input { flex: 1; background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-weight: bold; font-size: 11px; padding: 4px 0; text-align: center; width: 100%; }
+        .ai-mini-ticker .select-dropdown-btn { padding: 0 0 0 2px; font-size: 10px; background: transparent; border: none; color: #888; }
+
+        /* 📱 手機端極簡玻璃數字小鍵盤專屬樣式 */
+        .glass-numpad {
+            position: fixed;
+            width: 40vw; 
+            max-width: 160px;
+            min-width: 140px;
+            aspect-ratio: 1 / 1.25; 
+            background: rgba(30, 30, 30, 0.6);
+            backdrop-filter: blur(25px) saturate(120%);
+            -webkit-backdrop-filter: blur(25px) saturate(120%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-top: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 16px;
+            display: none; /* 預設隱藏 */
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 8px;
+            padding: 10px;
+            z-index: 100000;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+        .numpad-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            color: #eaeaea;
+            font-size: 20px;
+            font-weight: 300;
+            font-family: "Inter", sans-serif;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .numpad-btn:active { background: rgba(255, 255, 255, 0.15); }
+        .numpad-btn.empty { background: transparent !important; border: none !important; box-shadow: none !important; pointer-events: none; }
+
+        #mobile-header { display: none; }
+        #sidebar-overlay { display: none; }
+

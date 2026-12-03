@@ -1,0 +1,320 @@
+// AcornTrade｜歷史價格／匯率自動帶入、觸覺回饋、下單區版面、圖表高度鎖定、側邊選單手勢
+// 自 index.html 拆出的傳統 <script>（非 ES module），與其他檔案共用全域作用域；載入順序見 index.html。
+
+    let fetchPriceTimer = null;
+    function autoFetchHistoricalPrice() {
+        autoFetchHistoricalFxRate();
+        clearTimeout(fetchPriceTimer);
+        fetchPriceTimer = setTimeout(async () => {
+            const dateVal = document.getElementById("tm-date").value, hVal = document.getElementById("tm-hour").value, mVal = document.getElementById("tm-minute").value;
+            const ticker = document.getElementById("tm-ticker").value.trim().toUpperCase(), priceInput = document.getElementById("tm-price");
+
+            if (!dateVal || !ticker || hVal.length !== 2 || mVal.length !== 2) return;
+
+            const timeVal = `${hVal}:${mVal}`, targetTime = new Date(`${dateVal}T${timeVal}`).getTime();
+            if(isNaN(targetTime)) return;
+            const targetSec = Math.floor(targetTime / 1000);
+
+            priceInput.placeholder = "查詢中..."; priceInput.value = ""; 
+            const nowSec = Math.floor(Date.now() / 1000), daysDiff = (nowSec - targetSec) / 86400;
+            let interval = '1m'; if (daysDiff > 59) interval = '1d'; else if (daysDiff > 6) interval = '5m'; 
+
+            try {
+                const p1 = targetSec - (86400 * 4), p2 = targetSec + (86400 * 4); 
+                const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?period1=${p1}&period2=${p2}&interval=${interval}`)}`;
+                const res = await fetch(proxyUrl, { cache: "no-store" }), json = await res.json();
+                
+                if(json.chart && json.chart.result && json.chart.result[0]) {
+                    const result = json.chart.result[0], timestamps = result.timestamp || [], closes = result.indicators.quote[0].close || [];
+                    if (timestamps.length > 0) {
+                        let closestIdx = -1, minDiff = Infinity;
+                        for(let i = 0; i < timestamps.length; i++) {
+                            if(closes[i] === null || closes[i] === undefined) continue;
+                            const diff = Math.abs(timestamps[i] - targetSec); if (diff < minDiff) { minDiff = diff; closestIdx = i; }
+                        }
+                        if(closestIdx !== -1) {
+                            priceInput.value = closes[closestIdx].toFixed(2); priceInput.placeholder = "";
+                            const fetchedDate = new Date(timestamps[closestIdx] * 1000), tStr = `${fetchedDate.getMonth()+1}/${fetchedDate.getDate()} ${String(fetchedDate.getHours()).padStart(2, '0')}:${String(fetchedDate.getMinutes()).padStart(2, '0')}`;
+                            triggerDynamicFeedback(`精準撈取 ${tStr} 報價`, 'gray', priceInput, closes[closestIdx].toFixed(2));
+                            return;
+                        }
+                    }
+                }
+                priceInput.placeholder = "查無此時段報價";
+            } catch(e) { priceInput.placeholder = "查詢失敗"; }
+        }, 600);
+    }
+
+    // ============================================================
+    // 💱 時光機歷史匯率精準補登 (Historical FX Rate Accuracy)
+    // 補登歷史交易時，自動查詢「交易當下那天」的實際結匯匯率並填入
+    // 「結匯匯率」欄位（可手動覆寫），讓歷史對帳單的台幣成本被凍結在
+    // 交易當下的匯率，而不是隨著之後即時匯率浮動。
+    // ============================================================
+    let fetchFxTimer = null;
+    function autoFetchHistoricalFxRate() {
+        const fxInput = document.getElementById("tm-fxrate");
+        if (!fxInput) return;
+        clearTimeout(fetchFxTimer);
+
+        const dateVal = document.getElementById("tm-date").value, hVal = document.getElementById("tm-hour").value, mVal = document.getElementById("tm-minute").value;
+        const ticker = document.getElementById("tm-ticker").value.trim().toUpperCase();
+        if (!dateVal || !ticker || hVal.length !== 2 || mVal.length !== 2) return;
+
+        const currency = getCurrencyForTicker(ticker);
+        if (currency === 'TWD') { fxInput.value = '1'; fxInput.placeholder = ''; fxInput.disabled = true; return; }
+        fxInput.disabled = false;
+
+        const targetTime = new Date(`${dateVal}T${hVal}:${mVal}`).getTime();
+        if (isNaN(targetTime)) return;
+        const targetSec = Math.floor(targetTime / 1000);
+
+        const symbol = getCurrencyFxSymbol(currency);
+
+        fxInput.placeholder = "查詢歷史匯率中...";
+        fetchFxTimer = setTimeout(async () => {
+            try {
+                const p1 = targetSec - (86400 * 5), p2 = targetSec + (86400 * 5);
+                const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${p1}&period2=${p2}&interval=1d`)}`;
+                const res = await fetch(proxyUrl, { cache: "no-store" }), json = await res.json();
+
+                if (json.chart && json.chart.result && json.chart.result[0]) {
+                    const result = json.chart.result[0], timestamps = result.timestamp || [], closes = result.indicators.quote[0].close || [];
+                    let closestIdx = -1, minDiff = Infinity;
+                    for (let i = 0; i < timestamps.length; i++) {
+                        if (closes[i] === null || closes[i] === undefined) continue;
+                        const diff = Math.abs(timestamps[i] - targetSec); if (diff < minDiff) { minDiff = diff; closestIdx = i; }
+                    }
+                    if (closestIdx !== -1) {
+                        fxInput.value = closes[closestIdx].toFixed(4); fxInput.placeholder = '';
+                        triggerDynamicFeedback(`已鎖定當日結匯匯率 ${closes[closestIdx].toFixed(4)}`, 'gray', fxInput, closes[closestIdx].toFixed(4));
+                        return;
+                    }
+                }
+                fxInput.placeholder = "查無歷史匯率，請手動輸入";
+            } catch (e) { fxInput.placeholder = "查詢失敗，請手動輸入"; }
+        }, 600);
+    }
+
+    function triggerDynamicFeedback(msg, type, targetBtn, valueText) {
+        const container = document.getElementById('toast-container'), toast = document.createElement('div');
+        
+        let iconClass = 'fa-circle-check';
+        if (type === 'buy') iconClass = 'fa-circle-arrow-up';
+        else if (type === 'sell') iconClass = 'fa-circle-arrow-down';
+        else if (type === 'gray') iconClass = 'fa-clock-rotate-left'; 
+
+        toast.className = `toast ${type}`; 
+        toast.innerHTML = `<i class="fa-solid ${iconClass}" style="font-size:18px;"></i> <span>${msg}</span> <div class="toast-progress"></div>`;
+        container.appendChild(toast); 
+        setTimeout(() => { toast.classList.add('leaving'); setTimeout(() => toast.remove(), 350); }, 3000);
+
+        if (targetBtn && valueText) {
+            const rect = targetBtn.getBoundingClientRect(), floatEl = document.createElement('div'); floatEl.className = 'float-popup';
+            
+            if (type === 'buy') floatEl.style.color = 'var(--color-buy)';
+            else if (type === 'sell') floatEl.style.color = 'var(--color-sell)';
+            else if (type === 'gray') floatEl.style.color = '#ccc';
+
+            floatEl.style.left = `${rect.left + rect.width / 2 - 40}px`; floatEl.style.top = `${rect.top - 10}px`;
+            floatEl.innerText = valueText; document.body.appendChild(floatEl); setTimeout(() => floatEl.remove(), 1200);
+        }
+        const navEl = document.getElementById('nav-total'); navEl.classList.remove('value-pulse'); void navEl.offsetWidth; navEl.classList.add('value-pulse');
+    }
+
+    function adaptTradeLayout() { const panel = document.getElementById("shared-trade-panel"); if (window.innerWidth <= 768) document.getElementById("mobile-trade-col").appendChild(panel); else document.getElementById("desktop-trade-col").appendChild(panel); }
+
+    // ✨ 下單區收合／展開：僅桌機版適用。改用 requestAnimationFrame 每一影格直接指定明確的 px
+    // 寬度到 grid-template-columns，完全不依賴 CSS 對這個屬性做轉場動畫（詳見上方 CSS 註解），
+    // 徹底避開「動畫卡在中間值」「重複點擊狀態打架」的問題。
+    let tradeColRAF = null;
+    function toggleTradeColumn() {
+        if (window.innerWidth <= 768) return;
+        const body = document.querySelector('.dashboard-body');
+        const col = document.getElementById('desktop-trade-col');
+        const panel = document.getElementById('shared-trade-panel');
+        if (!body || !col || !panel) return;
+
+        // 若上一個收合／展開動畫還在跑，先取消，並以「目前畫面上實際的寬度」作為新動畫的起點，
+        // 這樣快速重複點擊也只會平順地接續播放，不會卡住或跳動。
+        if (tradeColRAF) { cancelAnimationFrame(tradeColRAF); tradeColRAF = null; }
+
+        const collapsing = !body.classList.contains('trade-col-collapsed');
+        const gap = 14; // 對應 .dashboard-body 的 gap
+        const naturalWidth = Math.max(0, (body.clientWidth - gap) / 4); // 3fr:1fr → 下單區固定佔可用寬度的 1/4
+        const startWidth = col.getBoundingClientRect().width;
+        const endWidth = collapsing ? 0 : naturalWidth;
+
+        // 動畫全程用明確 px 鎖定欄寬，欄寬不會受內容大小影響，因此淡出/淡入可以跟欄寬動畫同步進行，
+        // 不需要再分成「先淡出/後收欄寬」兩個階段。
+        col.style.overflow = 'hidden';
+        body.style.gridTemplateColumns = `1fr ${startWidth}px`;
+        void body.offsetWidth; // 強制 reflow，確保起始寬度先套用，動畫才會從正確的起點開始
+
+        body.classList.toggle('trade-col-collapsed', collapsing);
+        document.body.classList.toggle('trade-col-collapsed', collapsing);
+        panel.classList.toggle('trade-panel-fading', collapsing);
+
+        const duration = 350;
+        const startTime = performance.now();
+        const ease = (t) => 1 - Math.pow(1 - t, 3); // cubic ease-out
+
+        function step(now) {
+            const t = Math.min(1, (now - startTime) / duration);
+            const w = startWidth + (endWidth - startWidth) * ease(t);
+            body.style.gridTemplateColumns = `1fr ${w}px`;
+            if (t < 1) {
+                tradeColRAF = requestAnimationFrame(step);
+            } else {
+                tradeColRAF = null;
+                // 動畫結束，清空 inline style，交還給 CSS 規則（收合：.trade-col-collapsed{1fr 0fr}；
+                // 展開：最上方原本的 3fr 1fr），確保靜止時的響應式行為與修改前完全一致。
+                body.style.gridTemplateColumns = '';
+                col.style.overflow = collapsing ? 'hidden' : '';
+            }
+        }
+        tradeColRAF = requestAnimationFrame(step);
+    }
+
+    // 🩹 圖表區高度「隨視窗高度鎖定」：問題不只發生在動畫過程中，收合／展開「定型」後的
+    // 靜止狀態，圖表區高度也可能出現些微落差（寬度改變連帶讓 Chart.js 響應式重繪，重繪結果
+    // 偶爾跟純 CSS flex 算出來的高度差個幾 px），導致下方 Gemini 區塊的位置在兩種狀態下
+    // 「定型」後仍有落差。做法：只要視窗高度沒變，就把圖表區高度明確鎖死在目前量到的實際高度，
+    // 不論收合、展開、或任何跟寬度有關的版面調整都不會牽動它；只有當視窗高度真的改變時，
+    // 才重新解鎖、量測一次「彈性狀態下應有的高度」、再鎖回新的高度，維持原本的響應式行為。
+    // 手機版（<=768px）維持原本彈性版面，不套用鎖定。
+    let chartHeightLockedForViewportH = null;
+    function relockChartHeight() {
+        const chartContainer = document.getElementById('chart-container');
+        if (!chartContainer) return;
+        if (window.innerWidth <= 768) {
+            chartContainer.style.flex = '';
+            chartContainer.style.height = '';
+            chartHeightLockedForViewportH = null;
+            return;
+        }
+        chartContainer.style.flex = '';
+        chartContainer.style.height = '';
+        void chartContainer.offsetHeight; // 強制 reflow，量出「彈性狀態下」應有的自然高度
+        const naturalHeight = chartContainer.getBoundingClientRect().height;
+        if (naturalHeight > 0) {
+            chartContainer.style.flex = 'none';
+            chartContainer.style.height = `${naturalHeight}px`;
+        }
+        chartHeightLockedForViewportH = window.innerHeight;
+    }
+    // 🩹 初次鎖定的時機很重要：此時開機流程（帳號資料、主題／設定 class）都還沒跑完，
+    // 這裡量到的高度可能是「還沒套用完整設定」前的暫時值，鎖錯了會導致初始高度跟開機完成後
+    // 應有的樣子對不上（要手動縮放視窗觸發一次重新量測才會恢復正常）。真正的初次鎖定改成在
+    // startApp() 完全跑完、畫面確定穩定繪製過後才執行（見檔案最下方 startApp().then() 區塊），
+    // 這裡先只註冊 resize 監聽，不在此時鎖定。
+    window.addEventListener('resize', () => {
+        if (window.innerWidth <= 768) { relockChartHeight(); return; }
+        if (window.innerHeight !== chartHeightLockedForViewportH) relockChartHeight();
+    });
+
+    adaptTradeLayout(); window.addEventListener("resize", adaptTradeLayout);
+
+    const sidebarEl = document.getElementById('sidebar'), overlayEl = document.getElementById('sidebar-overlay');
+    let sStartX = 0, sStartY = 0, sCurrentX = 0, sIsDragging = false, sIsDetermined = false;
+    const SIDEBAR_WIDTH = 260, SWIPE_THRESHOLD = SIDEBAR_WIDTH * 0.25;
+
+    function toggleSidebar() { sidebarEl.classList.toggle('open'); overlayEl.classList.toggle('active'); sidebarEl.style.transform = ''; }
+
+    // 🖱️ 游標停留在左側選單範圍內時，可用滑鼠滾輪上下切換選單項目（依目前畫面上實際可見的項目切換，
+    // 略過因裝置類型被 CSS 隱藏的項目，例如手機版限定的「下單櫃檯」）。
+    // 切換節流依「設定」頁的 cfg-sidebar-wheel-mode 決定：
+    //   'dynamic'（預設）：依滾動速度動態調整節流間隔，滾越快切換越快、滾越慢切換越慢；
+    //   'fixed'：維持固定節流間隔，滾動速度不影響切換快慢。
+    let sidebarWheelMode = 'dynamic';
+    let sidebarWheelLocked = false;
+    const SIDEBAR_WHEEL_FIXED_COOLDOWN = 100;
+    const SIDEBAR_WHEEL_MIN_COOLDOWN = 60, SIDEBAR_WHEEL_MAX_COOLDOWN = 100;
+    const SIDEBAR_WHEEL_MIN_SPEED = 25, SIDEBAR_WHEEL_MAX_SPEED = 40;
+    sidebarEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (sidebarWheelLocked) return;
+        const items = Array.from(sidebarEl.querySelectorAll('.menu-item[data-view]')).filter(el => el.offsetParent !== null);
+        if (!items.length) return;
+        let idx = items.findIndex(el => el.classList.contains('active'));
+        if (idx === -1) idx = 0;
+        const dir = e.deltaY > 0 ? 1 : -1;
+        const nextIdx = Math.max(0, Math.min(items.length - 1, idx + dir));
+        if (nextIdx === idx) return;
+
+        let cooldown = SIDEBAR_WHEEL_FIXED_COOLDOWN;
+        if (sidebarWheelMode === 'dynamic') {
+            // 滾動速度以單次滾輪事件的 |deltaY| 估算：速度越快（數值越大）節流間隔越短，速度越慢節流間隔越長
+            const speed = Math.max(SIDEBAR_WHEEL_MIN_SPEED, Math.min(SIDEBAR_WHEEL_MAX_SPEED, Math.abs(e.deltaY)));
+            const speedPct = (speed - SIDEBAR_WHEEL_MIN_SPEED) / (SIDEBAR_WHEEL_MAX_SPEED - SIDEBAR_WHEEL_MIN_SPEED);
+            cooldown = SIDEBAR_WHEEL_MAX_COOLDOWN - speedPct * (SIDEBAR_WHEEL_MAX_COOLDOWN - SIDEBAR_WHEEL_MIN_COOLDOWN);
+        }
+
+        sidebarWheelLocked = true;
+        setTimeout(() => { sidebarWheelLocked = false; }, cooldown);
+        const target = items[nextIdx];
+        switchView(target.dataset.view, target);
+    }, { passive: false });
+    
+    let activeTouches = 0;
+    document.addEventListener('touchstart', (e) => {
+        activeTouches = e.touches.length;
+        if (window.innerWidth > 768) return;
+        if (isCardEditMode) { sIsDragging = false; return; }
+        if (e.target.closest('canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, .table-responsive, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs')) { sIsDragging = false; return; }
+        
+        sStartX = e.touches[0].clientX; sStartY = e.touches[0].clientY; sIsDragging = true; sIsDetermined = false;
+        if (!sidebarEl.classList.contains('open') && sStartX > window.innerWidth * 0.66) sIsDragging = false;
+    }, {passive: true});
+    
+    document.addEventListener('touchmove', (e) => {
+        if (!sIsDragging || window.innerWidth > 768 || isCardEditMode) return;
+        sCurrentX = e.touches[0].clientX; const diffX = sCurrentX - sStartX, diffY = e.touches[0].clientY - sStartY;
+        if (!sIsDetermined) { if (Math.abs(diffX) > Math.abs(diffY)) sIsDetermined = true; else { sIsDragging = false; return; } }
+        const isOpen = sidebarEl.classList.contains('open');
+        let progress = isOpen ? (1 + diffX / SIDEBAR_WIDTH) : (diffX / SIDEBAR_WIDTH);
+        progress = Math.max(0, Math.min(1, progress));
+        if (!isOpen && diffX > 0) {
+            if (e.cancelable) e.preventDefault();
+            sidebarEl.classList.add('dragging'); overlayEl.classList.add('dragging');
+            sidebarEl.style.transform = `translateX(${Math.min(diffX - SIDEBAR_WIDTH, 0)}px)`;
+            overlayEl.style.opacity = progress;
+        }
+        else if (isOpen && diffX < 0) {
+            if (e.cancelable) e.preventDefault();
+            sidebarEl.classList.add('dragging'); overlayEl.classList.add('dragging');
+            sidebarEl.style.transform = `translateX(${Math.max(diffX, -SIDEBAR_WIDTH)}px)`;
+            overlayEl.style.opacity = progress;
+        }
+    }, {passive: false});
+    
+    function snapSidebar() {
+        if (sidebarEl.style.transform === '') return; 
+        
+        const diffX = sCurrentX - sStartX;
+        const isOpen = sidebarEl.classList.contains('open');
+        
+        sidebarEl.classList.remove('dragging'); overlayEl.classList.remove('dragging');
+        overlayEl.style.opacity = '';
+        
+        if (sIsDragging) {
+            if (!isOpen && diffX > 40) { 
+                sidebarEl.classList.add('open'); overlayEl.classList.add('active'); 
+            } else if (isOpen && diffX < -40) { 
+                sidebarEl.classList.remove('open'); overlayEl.classList.remove('active'); 
+            }
+        }
+        
+        sidebarEl.style.transform = ''; 
+        sIsDragging = false; 
+        sStartX = 0; sCurrentX = 0;
+    }
+    
+    document.addEventListener('touchend', e => { activeTouches = e.touches.length; if(activeTouches === 0) snapSidebar(); });
+    document.addEventListener('touchcancel', e => { activeTouches = e.touches.length; snapSidebar(); }); 
+    window.addEventListener('blur', () => { activeTouches = 0; snapSidebar(); }); 
+    document.addEventListener('visibilitychange', () => { if(document.hidden) { activeTouches = 0; snapSidebar(); } });
+
+    setInterval(() => {
+        if (activeTouches === 0 && sidebarEl.style.transform !== '') snapSidebar();
+    }, 150);
