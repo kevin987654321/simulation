@@ -110,9 +110,13 @@
             /* 📱 手機版「自選資產卡片 → 歷史」：隱藏捲軸並微調欄位間距，確保窄螢幕依舊整齊對齊不換行 */
             .ch-list-wrap::-webkit-scrollbar { display: none !important; width: 0 !important; }
             .ch-list-wrap { scrollbar-width: none !important; }
-            .ch-jump-date-wrap { flex: 0 0 124px; width: 124px; }
+            .ch-toolbar { gap: 6px; }
+            .ch-jump-date-wrap { flex: 0 0 118px; width: 118px; }
             .ch-jump-date-wrap .dp-fake { padding-left: 7px; font-size: 11px; }
-            .ch-row { padding: 0 2px; gap: 6px; height: var(--ch-row-h, clamp(58px, calc((100dvh - 175px) / 10), 68px)); }
+            .ch-filter-toggle-btn { padding: 0 9px; font-size: 11.5px; }
+            .ch-filter-panel { padding: 8px 10px; gap: 6px; }
+            .ch-filter-grid { grid-template-columns: 1fr; gap: 6px; }
+            .ch-row { padding: 0 2px; gap: 6px; height: 62px; min-height: 62px; }
             .ch-row-left { gap: 10px; }
             .ch-date-col { width: 44px; }
             .ch-date-md { font-size: 15px; }

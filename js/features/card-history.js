@@ -1,4 +1,4 @@
-// AcornTrade｜自選資產卡片「歷史」分頁：Alpaca/Yahoo 優先級單次載入、迷你折線圖＋日K棒條狀堆疊、當日大頁面圖表
+// AcornTrade｜自選資產卡片「歷史」分頁：整頁暫存（盤中僅更新當日）、K棒影線/實體佔比篩選、條狀清單、當日大頁面圖表
 // 與其他檔案共用全域作用域；載入順序見 index.html（位於 charts-render.js 之後）。
 
 (function initCardHistoryFeature() {
@@ -6,11 +6,11 @@
     let chCurrentTicker = '';
     let chLoadToken = 0;
     let chSearchDebounceTimer = null;
+    let chRenderedTicker = ''; // 追蹤目前 DOM 清單已渲染的代號，避免切頁回來無謂重繪重置捲軸
 
-    // 記憶體快取：ticker -> { loadedAt, symbol, exchangeTz, days: [...], earliestSec }
-    // days 由新到舊排序（days[0] 為最新一個交易日）
+    // 整頁連線期暫存（重開網頁前不重新讀取歷史資料；僅在當下處於交易時段時單獨更新「今天」那一筆）
+    // ticker -> { loadedAt, symbol, exchangeTz, marketState, days: [...], earliestSec, _refreshingToday, _lastTodayRefreshAt }
     const chDataCache = new Map();
-    const CH_CACHE_TTL_MS = 120 * 1000; // 2 分鐘內同代號切換免重抓
 
     // 當日大頁面狀態
     let chDayState = {
@@ -45,25 +45,8 @@
     })();
 
     // ============================================================
-    // 1. 頂端「卡片｜歷史」分頁切換 ＆ 一屏約 10 列動態高度計算
+    // 1. 頂端「卡片｜歷史」分頁切換
     // ============================================================
-    function updateChRowHeight() {
-        const listEl = document.getElementById('ch-list-wrap');
-        if (!listEl) return;
-        const h = listEl.clientHeight;
-        if (h > 180) {
-            const rowH = Math.max(58, Math.min(76, h / 10));
-            listEl.style.setProperty('--ch-row-h', rowH.toFixed(2) + 'px');
-        }
-    }
-
-    const listWrapEl = document.getElementById('ch-list-wrap');
-    if (listWrapEl && typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => updateChRowHeight());
-        ro.observe(listWrapEl);
-    }
-    window.addEventListener('resize', updateChRowHeight);
-
     function switchCardsSubTab(tab) {
         if (tab !== 'history') tab = 'cards';
         cardsCurrentSubTab = tab;
@@ -91,7 +74,6 @@
         if (paneHist) paneHist.classList.toggle('on', tab === 'history');
 
         if (tab === 'history') {
-            requestAnimationFrame(() => updateChRowHeight());
             ensureChInitializedAndLoaded();
         } else {
             renderCards();
@@ -103,7 +85,6 @@
         if (cardsCurrentSubTab === 'history') {
             const editBtn = document.getElementById('edit-cards-btn');
             if (editBtn) editBtn.style.display = 'none';
-            requestAnimationFrame(() => updateChRowHeight());
             ensureChInitializedAndLoaded();
         }
     };
@@ -116,11 +97,15 @@
         }
         const inp = document.getElementById('ch-ticker-input');
         if (inp && !inp.matches(':focus')) inp.value = chCurrentTicker;
+
         const cached = chDataCache.get(chCurrentTicker);
-        if (cached && (Date.now() - cached.loadedAt < CH_CACHE_TTL_MS)) {
+        if (cached) {
             const listEl = document.getElementById('ch-list-wrap');
-            if (listEl && !listEl.querySelector('.ch-row')) {
+            if (chRenderedTicker !== cached.symbol || (listEl && !listEl.children.length)) {
                 renderCardHistoryRows(cached);
+            }
+            if (shouldRefreshTodayOnly(cached)) {
+                refreshTodayOnly(cached);
             }
             return;
         }
@@ -186,7 +171,8 @@
         const listEl = document.getElementById('ch-list-wrap');
         if (listEl) listEl.scrollTop = 0;
 
-        loadCardHistoryData(t, true);
+        // 已載入過的標的直接讀取暫存（若處於盤中交易時間則僅更新今天），不重新讀取整份歷史
+        loadCardHistoryData(t, false);
     }
     window.selectChTicker = selectChTicker;
 
@@ -260,7 +246,99 @@
     })();
 
     // ============================================================
-    // 3. 時區轉換快取（以每小時桶快取交易所時區偏移，避免對十萬筆 K 棒重複呼叫 Intl）
+    // 3. K 棒影線／實體佔比計算與篩選器（上影線佔比、下影線佔比、實體佔比 大於或小於）
+    // ============================================================
+    function computeCandleRatios(open, high, low, close) {
+        const range = high - low;
+        if (!(range > 1e-9)) {
+            return { upperShadowPct: 0, lowerShadowPct: 0, bodyPct: 0 };
+        }
+        const top = Math.max(open, close);
+        const bot = Math.min(open, close);
+        return {
+            upperShadowPct: Math.max(0, ((high - top) / range) * 100),
+            lowerShadowPct: Math.max(0, ((bot - low) / range) * 100),
+            bodyPct: Math.max(0, ((top - bot) / range) * 100)
+        };
+    }
+
+    function readChFilterConfig() {
+        const readOne = (prefix, prop) => {
+            const opEl = document.getElementById(`ch-flt-${prefix}-op`);
+            const valEl = document.getElementById(`ch-flt-${prefix}-val`);
+            const raw = valEl ? valEl.value.replace(/%/g, '').trim() : '';
+            if (raw === '') return null;
+            const num = parseFloat(raw);
+            if (!Number.isFinite(num)) return null;
+            return { prop, op: (opEl && opEl.value === 'lt') ? 'lt' : 'gt', val: num };
+        };
+        const rules = [
+            readOne('upper', 'upperShadowPct'),
+            readOne('lower', 'lowerShadowPct'),
+            readOne('body', 'bodyPct')
+        ].filter(Boolean);
+        return rules;
+    }
+
+    function doesDayMatchChFilters(day, rules) {
+        if (!rules || rules.length === 0) return true;
+        for (let i = 0; i < rules.length; i++) {
+            const r = rules[i];
+            const v = day[r.prop] || 0;
+            if (r.op === 'gt' && !(v > r.val)) return false;
+            if (r.op === 'lt' && !(v < r.val)) return false;
+        }
+        return true;
+    }
+
+    function toggleChFilterPanel(forceOpen) {
+        const panel = document.getElementById('ch-filter-panel');
+        const btn = document.getElementById('ch-filter-toggle-btn');
+        if (!panel) return;
+        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : (panel.style.display === 'none');
+        panel.style.display = willOpen ? 'flex' : 'none';
+        if (btn) btn.classList.toggle('open', willOpen);
+    }
+    window.toggleChFilterPanel = toggleChFilterPanel;
+
+    function syncChFilterBadgeAndSummary(totalCount, matchedCount, activeRuleCount) {
+        const btn = document.getElementById('ch-filter-toggle-btn');
+        const txt = document.getElementById('ch-filter-btn-text');
+        const sum = document.getElementById('ch-filter-summary');
+        if (btn) btn.classList.toggle('active', activeRuleCount > 0);
+        if (txt) txt.textContent = activeRuleCount > 0 ? `篩選(${activeRuleCount})` : '篩選';
+        if (sum) {
+            sum.textContent = activeRuleCount > 0
+                ? `符合篩選：${matchedCount} / ${totalCount} 天`
+                : `全部顯示（共 ${totalCount} 天）`;
+            sum.style.color = activeRuleCount > 0 ? 'var(--color-acc)' : '#888';
+        }
+    }
+
+    function applyChFilters() {
+        const cached = chDataCache.get(chCurrentTicker);
+        if (!cached) {
+            const rules = readChFilterConfig();
+            syncChFilterBadgeAndSummary(0, 0, rules.length);
+            return;
+        }
+        renderCardHistoryRows(cached);
+    }
+    window.applyChFilters = applyChFilters;
+
+    function resetChFilters() {
+        ['upper', 'lower', 'body'].forEach(p => {
+            const opEl = document.getElementById(`ch-flt-${p}-op`);
+            const valEl = document.getElementById(`ch-flt-${p}-val`);
+            if (opEl) opEl.value = 'gt';
+            if (valEl) valEl.value = '';
+        });
+        applyChFilters();
+    }
+    window.resetChFilters = resetChFilters;
+
+    // ============================================================
+    // 4. 時區轉換快取與「是否處於交易時段」判定
     // ============================================================
     const tzFormatterMap = new Map();
     const tzHourOffsetCache = new Map();
@@ -312,6 +390,7 @@
             dateStr: `${yyyy}-${mm}-${dd}`,
             year: yyyy,
             mmdd: `${mm}/${dd}`,
+            weekday: d.getUTCDay(), // 0=Sun .. 6=Sat
             minuteOfDay: hh * 60 + mi
         };
     }
@@ -324,8 +403,33 @@
         return 'America/New_York';
     }
 
+    // 判斷目前當下是否處於該標的的正規交易時段（優先依 Yahoo marketState === 'REGULAR'，並搭配交易所當地時鐘判斷開收盤跨界）
+    function isExchangeClockInRth(tz, symbol) {
+        const s = String(symbol || '').toUpperCase();
+        if (/-USD$/i.test(s)) return true; // 加密貨幣全天候交易
+        const nowSec = Math.floor(Date.now() / 1000);
+        const p = utcSecToMarketDateParts(nowSec, tz);
+        if (p.weekday === 0 || p.weekday === 6) return false;
+        const m = p.minuteOfDay;
+        if (tz === 'Asia/Taipei') return m >= 538 && m <= 816;     // 08:58 ~ 13:36
+        if (tz === 'Asia/Tokyo') return m >= 538 && m <= 936;      // 08:58 ~ 15:36
+        if (tz === 'Asia/Hong_Kong') return m >= 568 && m <= 972;  // 09:28 ~ 16:12
+        if (tz === 'America/New_York') return m >= 568 && m <= 966;// 09:28 ~ 16:06
+        return m >= 480 && m <= 1020;
+    }
+
+    function shouldRefreshTodayOnly(cached) {
+        if (!cached) return false;
+        if (cached.marketState === 'REGULAR') return true;
+        // 若先前抓到的狀態是假日休市（CLOSED）且已經確認過今天沒開盤，避免在國定假日反覆輪詢
+        if (cached._holidayCheckedDate === utcSecToMarketDateParts(Math.floor(Date.now() / 1000), cached.exchangeTz).dateStr) {
+            return false;
+        }
+        return isExchangeClockInRth(cached.exchangeTz, cached.symbol);
+    }
+
     // ============================================================
-    // 4. 資料抓取引擎：優先 Alpaca API → 無法使用部分改 Yahoo Finance；優先 1分K 以此類推
+    // 5. 資料抓取引擎：優先 Alpaca API → 無法使用部分改 Yahoo Finance；優先 1分K 以此類推
     // ============================================================
     function canAttemptAlpacaForSymbol(symbol) {
         if (typeof simShouldUseAlpaca !== 'function' || !simShouldUseAlpaca(symbol)) return false;
@@ -334,7 +438,6 @@
         return true;
     }
 
-    // 單一區段 Alpaca 抓取（保留真實 UTC 秒數 tSec，不位移時區，方便與帳本時間戳及 Yahoo 無縫合併）
     async function chFetchAlpacaSegment(symbol, p1Sec, p2Sec, timeframe, rthOnly) {
         const cfg = simGetAlpacaConfig();
         const minAlpacaSec = 1451606400; // 2016-01-01T00:00:00Z
@@ -400,7 +503,6 @@
         return out;
     }
 
-    // 平行分塊抓取 Alpaca 盤中 K 線（優先 1Min → 5Min → 1Hour）
     async function chFetchAlpacaIntradayRange(symbol, startSec, endSec) {
         const cfg = simGetAlpacaConfig();
         const rthOnly = cfg.rthOnly !== false;
@@ -411,7 +513,6 @@
         ];
         for (const item of tfChain) {
             try {
-                // 將區間拆成最多 4 個並行區塊，1 年約 10 萬根 1分K 可在約 0.6 秒內載入完畢
                 const span = endSec - startSec;
                 const numChunks = (item.gran === '1m' && span > 45 * 86400) ? Math.min(6, Math.ceil(span / (90 * 86400))) : 1;
                 const chunkSize = Math.ceil(span / numChunks);
@@ -432,14 +533,12 @@
                     return { bars: merged, gran: item.gran, source: 'Alpaca' };
                 }
             } catch (e) {
-                // 若為 401/403 金鑰錯誤或查無標的，直接跳出改由 Yahoo Finance 接手
                 if (/HTTP (401|403|404|422)/.test(String(e && e.message))) break;
             }
         }
         return null;
     }
 
-    // Yahoo Finance 單次 chart 請求解析
     async function chFetchYahooChart(symbol, queryParams) {
         const url = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?${queryParams}`)}`;
         const res = await fetch(url, { cache: 'no-store' });
@@ -462,7 +561,6 @@
         return { meta: r.meta || {}, bars };
     }
 
-    // Yahoo Finance 1分K 平行分段抓取（Yahoo 單次請求上限約 7 天，最高回溯約 29 天）
     async function chFetchYahoo1mRange(symbol, startSec, endSec) {
         const nowSec = Math.floor(Date.now() / 1000);
         const s1 = Math.max(startSec, nowSec - 29 * 86400);
@@ -483,7 +581,6 @@
         return [...map.values()].sort((a, b) => a.tSec - b.tSec);
     }
 
-    // Yahoo Finance 多層粒度級聯抓取：1m (近29天) → 5m/15m/30m (近59天) → 60m (近729天)
     async function chFetchYahooIntradayCascade(symbol, startSec, endSec) {
         const nowSec = Math.floor(Date.now() / 1000);
         const p5mStart = Math.max(startSec, nowSec - 59 * 86400);
@@ -513,7 +610,6 @@
         };
     }
 
-    // 若使用者直接輸入純數字台股代號（如 2330），自動嘗試 2330.TW / 2330.TWO
     function buildTickerCandidates(rawSymbol) {
         const s = String(rawSymbol || '').trim().toUpperCase();
         if (/^\d{4,6}[A-Z]?$/.test(s)) return [`${s}.TW`, `${s}.TWO`, s];
@@ -532,13 +628,37 @@
         return dayMap;
     }
 
-    // 核心組裝函式：抓取 [startSec, endSec] 區間所有交易日資料並回傳排序後的 days 陣列（新 → 舊）
+    function buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars) {
+        const changePct = (prevClose && prevClose > 0) ? ((close - prevClose) / prevClose) * 100 : 0;
+        const isUp = (prevClose && prevClose > 0) ? (close >= prevClose) : (close >= open);
+        const isCandleUp = Math.abs(close - open) > 1e-9 ? (close > open) : isUp;
+        const ratios = computeCandleRatios(open, high, low, close);
+        return {
+            dateStr: dStr,
+            year: dStr.slice(0, 4),
+            mmdd: `${dStr.slice(5, 7)}/${dStr.slice(8, 10)}`,
+            open,
+            high,
+            low,
+            close,
+            prevClose,
+            changePct,
+            isUp,
+            isCandleUp,
+            upperShadowPct: ratios.upperShadowPct,
+            lowerShadowPct: ratios.lowerShadowPct,
+            bodyPct: ratios.bodyPct,
+            granularity: gran,
+            source: dataSource,
+            bars: intradayBars
+        };
+    }
+
     async function fetchCardHistoryWindow(rawSymbol, startSec, endSec) {
         const candidates = buildTickerCandidates(rawSymbol);
         let resolvedSymbol = candidates[0];
         let yahooDailyRes = null;
 
-        // 先透過輕量的 1d 日K請求確認有效代號、交易所時區與官方日K基準（往前多抓 20 天供最舊一日計算昨收）
         const dailyLookbackSec = startSec - 20 * 86400;
         for (const cand of candidates) {
             try {
@@ -551,7 +671,9 @@
             } catch (e) {}
         }
 
-        const exchangeTz = (yahooDailyRes && yahooDailyRes.meta && yahooDailyRes.meta.exchangeTimezoneName) || guessDefaultTimezone(resolvedSymbol);
+        const yhMeta = (yahooDailyRes && yahooDailyRes.meta) || {};
+        const exchangeTz = yhMeta.exchangeTimezoneName || guessDefaultTimezone(resolvedSymbol);
+        const marketState = yhMeta.marketState || '';
         const tryAlpaca = canAttemptAlpacaForSymbol(resolvedSymbol);
 
         let alpacaDailyBars = [];
@@ -571,13 +693,11 @@
             yahooRecent1m = (yhRecent && yhRecent.bars) || [];
         }
 
-        // 若未使用 Alpaca、Alpaca 失敗，或 Alpaca（如 IEX 源）有缺漏天數，再啟動 Yahoo 多粒度級聯補齊
         if (!alpacaIntraday || !alpacaIntraday.bars || alpacaIntraday.bars.length === 0) {
             yahooCascade = await chFetchYahooIntradayCascade(resolvedSymbol, startSec, endSec);
         }
 
-        // 建立日K基準表（優先 Alpaca 1Day，缺漏或最新盤中由 Yahoo 1d 補齊）
-        const dailyMap = new Map(); // dateStr -> { o, h, l, c, source }
+        const dailyMap = new Map();
         if (yahooDailyRes && yahooDailyRes.bars) {
             for (let i = 0; i < yahooDailyRes.bars.length; i++) {
                 const b = yahooDailyRes.bars[i];
@@ -588,19 +708,15 @@
         if (alpacaDailyBars.length > 0) {
             for (let i = 0; i < alpacaDailyBars.length; i++) {
                 const b = alpacaDailyBars[i];
-                // Alpaca 1Day 時間戳為當日 04:00/05:00 UTC（即美東 00:00），直接轉美東日期即可
                 const { dateStr } = utcSecToMarketDateParts(b.tSec + 43200, 'America/New_York');
                 const existingYh = dailyMap.get(dateStr);
-                // 若為今天且離現在不到 20 分鐘（Alpaca SIP 15 分鐘延遲保護窗），保留最新收盤價由盤中補齊
                 dailyMap.set(dateStr, { o: b.o, h: b.h, l: b.l, c: b.c, source: 'Alpaca', yhFallback: existingYh || null });
             }
         }
 
-        // 依交易所日期分組各來源盤中 K 棒
         const alpDayBars = alpacaIntraday ? groupBarsByMarketDay(alpacaIntraday.bars, exchangeTz) : new Map();
         const yhRecent1mDay = yahooRecent1m.length ? groupBarsByMarketDay(yahooRecent1m, exchangeTz) : new Map();
 
-        // 檢查若使用 Alpaca 時是否有部分交易日缺少盤中資料（例如 IEX 冷門日或 2016 以前），若有則補抓 Yahoo 級聯作為後援
         const cutoffDateStr = utcSecToMarketDateParts(startSec, exchangeTz).dateStr;
         if (alpacaIntraday && !yahooCascade) {
             let missingCount = 0;
@@ -618,7 +734,6 @@
         const yhMidDay = yahooCascade ? groupBarsByMarketDay(yahooCascade.barsMid, exchangeTz) : new Map();
         const yh60mDay = yahooCascade ? groupBarsByMarketDay(yahooCascade.bars60m, exchangeTz) : new Map();
 
-        // 若今天剛開盤，盤中已有 K 棒但 1d 日K尚未出現該日期，也把盤中出現的日期納入集合
         for (const m of [alpDayBars, yhRecent1mDay, yh1mDay, yhMidDay, yh60mDay]) {
             for (const [dStr, arr] of m.entries()) {
                 if (!dailyMap.has(dStr) && arr.length > 0) {
@@ -632,9 +747,9 @@
             }
         }
 
-        const allSortedDates = [...dailyMap.keys()].sort(); // 舊 → 新，方便精準帶入前一交易日收盤價 prevClose
+        const allSortedDates = [...dailyMap.keys()].sort();
         if (allSortedDates.length === 0) {
-            return { symbol: resolvedSymbol, exchangeTz, days: [], earliestSec: startSec };
+            return { symbol: resolvedSymbol, exchangeTz, marketState, days: [], earliestSec: startSec };
         }
 
         const latestDateStr = allSortedDates[allSortedDates.length - 1];
@@ -644,7 +759,6 @@
             const dStr = allSortedDates[idx];
             const dRec = dailyMap.get(dStr);
 
-            // 挑選該日最佳盤中序列：Alpaca 優先（並在最新一日自動補上 Alpaca 15 分鐘延遲窗後的 Yahoo 1m）→ Yahoo 1m → 5m/15m/30m → 60m → 1d
             let intradayBars = null;
             let gran = '1d';
             let dataSource = dRec.source || 'Yahoo';
@@ -653,7 +767,6 @@
                 intradayBars = alpDayBars.get(dStr).slice();
                 gran = alpacaIntraday.gran || '1m';
                 dataSource = 'Alpaca';
-                // 若 Yahoo 近 5 日 1m 有比 Alpaca 最後一根更新的盤中即時棒（補足免費 SIP 最後 15 分鐘空白），無縫接在尾端
                 if (gran === '1m' && yhRecent1mDay.has(dStr)) {
                     const lastAlpSec = intradayBars[intradayBars.length - 1].tSec;
                     const extra = yhRecent1mDay.get(dStr).filter(b => b.tSec > lastAlpSec);
@@ -681,7 +794,6 @@
             }
 
             let open = dRec.o, high = dRec.h, low = dRec.l, close = dRec.c;
-            // 最新一個交易日若盤中有更新價格（或 Alpaca 延遲時由 Yahoo 即時補齊），確保最高/最低/最新價同步反映
             if (dStr === latestDateStr && intradayBars && intradayBars.length > 0) {
                 const lastIntra = intradayBars[intradayBars.length - 1];
                 let iHigh = -Infinity, iLow = Infinity;
@@ -706,53 +818,196 @@
             }
 
             const prevClose = idx > 0 ? daysAsc[idx - 1].close : open;
-            const changePct = (prevClose && prevClose > 0) ? ((close - prevClose) / prevClose) * 100 : 0;
-            const isUp = (prevClose && prevClose > 0) ? (close >= prevClose) : (close >= open);
-
-            daysAsc.push({
-                dateStr: dStr,
-                year: dStr.slice(0, 4),
-                mmdd: `${dStr.slice(5, 7)}/${dStr.slice(8, 10)}`,
-                open,
-                high,
-                low,
-                close,
-                prevClose,
-                changePct,
-                isUp,
-                isCandleUp: Math.abs(close - open) > 1e-9 ? (close > open) : isUp,
-                granularity: gran,
-                source: dataSource,
-                bars: intradayBars
-            });
+            daysAsc.push(buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars));
         }
 
-        // 僅保留選定區間起點（cutoffDateStr）以後的交易日，並反轉為「由新到舊」排列
         const visibleDays = daysAsc.filter(d => d.dateStr >= cutoffDateStr).reverse();
         return {
             symbol: resolvedSymbol,
             exchangeTz,
+            marketState,
             days: visibleDays,
             earliestSec: startSec
         };
     }
 
-    async function loadCardHistoryData(rawTicker, forceRefresh) {
+    // 盤中交易時間專用：只抓取並更新「今天」單一交易日，絕不重抓過去一年的歷史天數
+    async function refreshTodayOnly(cached) {
+        if (!cached || cached._refreshingToday) return;
+        const nowMs = Date.now();
+        if (cached._lastTodayRefreshAt && (nowMs - cached._lastTodayRefreshAt < 6000)) return;
+        cached._refreshingToday = true;
+        cached._lastTodayRefreshAt = nowMs;
+
+        try {
+            const sym = cached.symbol;
+            const tz = cached.exchangeTz;
+            const nowSec = Math.floor(nowMs / 1000);
+            const todayStr = utcSecToMarketDateParts(nowSec, tz).dateStr;
+
+            const tryAlp = canAttemptAlpacaForSymbol(sym);
+            const cfg = tryAlp ? simGetAlpacaConfig() : null;
+
+            const [alpTodayBars, yhTodayRes] = await Promise.all([
+                tryAlp
+                    ? chFetchAlpacaSegment(sym, nowSec - 36 * 3600, nowSec, '1Min', cfg.rthOnly !== false).catch(() => [])
+                    : Promise.resolve([]),
+                chFetchYahooChart(sym, `range=1d&interval=1m`).catch(() => null)
+            ]);
+
+            let yhRes = yhTodayRes;
+            let yhGran = '1m';
+            if ((!yhRes || !yhRes.bars || yhRes.bars.length === 0)) {
+                yhRes = await chFetchYahooChart(sym, `range=1d&interval=5m`).catch(() => null);
+                yhGran = '5m';
+            }
+
+            const meta = (yhRes && yhRes.meta) || {};
+            if (meta.marketState) cached.marketState = meta.marketState;
+
+            const alpFiltered = (alpTodayBars || []).filter(b => utcSecToMarketDateParts(b.tSec, tz).dateStr === todayStr);
+            const yhFiltered = ((yhRes && yhRes.bars) || []).filter(b => utcSecToMarketDateParts(b.tSec, tz).dateStr === todayStr);
+
+            let todayBars = [];
+            let gran = '1m';
+            let source = 'Yahoo';
+
+            if (alpFiltered.length > 0) {
+                todayBars = alpFiltered.slice();
+                gran = '1m';
+                source = 'Alpaca';
+                const lastAlpSec = todayBars[todayBars.length - 1].tSec;
+                const extra = yhFiltered.filter(b => b.tSec > lastAlpSec);
+                if (extra.length > 0) {
+                    todayBars = todayBars.concat(extra);
+                    source = 'Alpaca+Yahoo';
+                }
+            } else if (yhFiltered.length > 0) {
+                todayBars = yhFiltered;
+                gran = yhGran;
+                source = 'Yahoo';
+            }
+
+            // 今天並無當日 K 棒（例如國定假日休市或尚未開盤）
+            if (todayBars.length === 0) {
+                if (cached.marketState && cached.marketState !== 'REGULAR') {
+                    cached._holidayCheckedDate = todayStr;
+                }
+                return;
+            }
+
+            let open = todayBars[0].o;
+            let close = todayBars[todayBars.length - 1].c;
+            let high = -Infinity, low = Infinity;
+            for (let i = 0; i < todayBars.length; i++) {
+                if (todayBars[i].h > high) high = todayBars[i].h;
+                if (todayBars[i].l < low) low = todayBars[i].l;
+            }
+            if (typeof meta.regularMarketPrice === 'number' && isFinite(meta.regularMarketPrice) && cached.marketState === 'REGULAR') {
+                close = meta.regularMarketPrice;
+                if (close > high) high = close;
+                if (close < low) low = close;
+            }
+            if (typeof meta.regularMarketDayHigh === 'number' && meta.regularMarketDayHigh > high) high = meta.regularMarketDayHigh;
+            if (typeof meta.regularMarketDayLow === 'number' && meta.regularMarketDayLow > 0 && meta.regularMarketDayLow < low) low = meta.regularMarketDayLow;
+
+            const existingIdx = cached.days.findIndex(d => d.dateStr === todayStr);
+            let prevClose;
+            if (existingIdx >= 0) {
+                prevClose = (existingIdx + 1 < cached.days.length) ? cached.days[existingIdx + 1].close : cached.days[existingIdx].prevClose;
+            } else {
+                prevClose = cached.days.length > 0 ? cached.days[0].close : (meta.chartPreviousClose || open);
+            }
+
+            const updatedDay = buildDayEntry(todayStr, open, high, low, close, prevClose, gran, source, todayBars);
+
+            if (existingIdx >= 0) {
+                cached.days[existingIdx] = updatedDay;
+                if (chCurrentTicker === sym) {
+                    const existingRow = document.getElementById(`ch-row-${todayStr}`);
+                    const rules = readChFilterConfig();
+                    const matchesNow = doesDayMatchChFilters(updatedDay, rules);
+                    if (existingRow && matchesNow && rules.length === 0) {
+                        // 原地更新今天這一列的 DOM，完全不動其他歷史列與捲動位置
+                        existingRow.outerHTML = buildSingleRowHtml(sym, updatedDay, existingIdx);
+                    } else {
+                        const listEl = document.getElementById('ch-list-wrap');
+                        const prevScroll = listEl ? listEl.scrollTop : 0;
+                        renderCardHistoryRows(cached);
+                        if (listEl) listEl.scrollTop = prevScroll;
+                    }
+                }
+            } else if (!cached.days.length || todayStr > cached.days[0].dateStr) {
+                cached.days.unshift(updatedDay);
+                if (chDayState.ticker === sym && chDayState.dayIndex >= 0) {
+                    chDayState.dayIndex += 1;
+                }
+                if (chCurrentTicker === sym) {
+                    const listEl = document.getElementById('ch-list-wrap');
+                    const prevScroll = listEl ? listEl.scrollTop : 0;
+                    renderCardHistoryRows(cached);
+                    if (listEl) listEl.scrollTop = prevScroll;
+                }
+            }
+
+            // 若使用者正停留在「今天」的當日大頁面，同步即時更新頂部數值與圖表（保留當下縮放範圍）
+            const dayView = document.getElementById('view-card-history-day');
+            if (dayView && dayView.classList.contains('active') && chDayState.ticker === sym && chDayState.dateStr === todayStr) {
+                const idxNow = cached.days.findIndex(d => d.dateStr === todayStr);
+                if (idxNow >= 0) {
+                    chDayState.dayIndex = idxNow;
+                    updateChDayHeaderDom(cached, updatedDay, idxNow);
+                    prepareChDaySeriesAndRender(false, true);
+                }
+            }
+        } catch (e) {
+            // 單日即時更新失敗時靜默保留既有暫存畫面
+        } finally {
+            cached._refreshingToday = false;
+        }
+    }
+
+    // 背景輕量定時檢查：僅在畫面正顯示「歷史」分頁或「當日大頁面」，且該標的當下處於交易時段時，每 10 秒單獨更新今天
+    setInterval(() => {
+        if (typeof drillActive !== 'undefined' && drillActive) return;
+        if (document.hidden) return;
+        const cardsView = document.getElementById('view-cards');
+        const dayView = document.getElementById('view-card-history-day');
+        const inHistoryList = cardsView && cardsView.classList.contains('active') && cardsCurrentSubTab === 'history';
+        const inDayDetail = dayView && dayView.classList.contains('active');
+        if (!inHistoryList && !inDayDetail) return;
+
+        const targetSym = inDayDetail ? chDayState.ticker : chCurrentTicker;
+        const cached = targetSym ? chDataCache.get(targetSym) : null;
+        if (cached && shouldRefreshTodayOnly(cached)) {
+            refreshTodayOnly(cached);
+        }
+    }, 10000);
+
+    async function loadCardHistoryData(rawTicker, forceFullReload) {
         const listEl = document.getElementById('ch-list-wrap');
         if (!listEl) return;
 
         const cleanTicker = String(rawTicker || '').trim().toUpperCase();
         if (!cleanTicker) return;
 
-        if (!forceRefresh && chDataCache.has(cleanTicker)) {
+        // 若已在暫存中且未強制重抓：直接渲染暫存，不再重抓歷史；若當下是交易時間則背景只更新當天
+        if (!forceFullReload && chDataCache.has(cleanTicker)) {
             const cached = chDataCache.get(cleanTicker);
-            if (Date.now() - cached.loadedAt < CH_CACHE_TTL_MS) {
-                renderCardHistoryRows(cached);
-                return;
+            if (cached.symbol !== cleanTicker) {
+                chCurrentTicker = cached.symbol;
+                const inp = document.getElementById('ch-ticker-input');
+                if (inp && !inp.matches(':focus')) inp.value = cached.symbol;
             }
+            renderCardHistoryRows(cached);
+            if (shouldRefreshTodayOnly(cached)) {
+                refreshTodayOnly(cached);
+            }
+            return;
         }
 
         const myToken = ++chLoadToken;
+        chRenderedTicker = '';
         listEl.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:60px 20px; color:#888; font-size:12.5px;">
             <i class="fa-solid fa-spinner fa-spin" style="font-size:20px; color:var(--color-acc);"></i>
             <span>正在一次性載入 <b style="color:#fff;">${escapeHtml(cleanTicker)}</b> 近一年歷史行情...</span>
@@ -765,13 +1020,13 @@
             if (myToken !== chLoadToken) return;
 
             if (!payload.days || payload.days.length === 0) {
+                syncChFilterBadgeAndSummary(0, 0, readChFilterConfig().length);
                 listEl.innerHTML = `<div style="text-align:center; color:#777; font-size:13px; padding:60px 20px;">
                     查無 <b style="color:#ccc;">${escapeHtml(cleanTicker)}</b> 的歷史資料，請確認代號是否正確
                 </div>`;
                 return;
             }
 
-            // 若輸入純數字自動補上 .TW/.TWO，同步回輸入框與快取鍵
             if (payload.symbol !== cleanTicker) {
                 chCurrentTicker = payload.symbol;
                 const inp = document.getElementById('ch-ticker-input');
@@ -779,10 +1034,7 @@
             }
 
             payload.loadedAt = Date.now();
-            if (chDataCache.size >= 12) {
-                const oldestKey = chDataCache.keys().next().value;
-                chDataCache.delete(oldestKey);
-            }
+            payload._lastTodayRefreshAt = Date.now();
             chDataCache.set(payload.symbol, payload);
             if (payload.symbol !== cleanTicker) chDataCache.set(cleanTicker, payload);
 
@@ -798,7 +1050,7 @@
     window.loadCardHistoryData = loadCardHistoryData;
 
     // ============================================================
-    // 5. 繪製 4:3 迷你折線圖 SVG ＆ 固定尺寸日K棒 SVG ＆ 條狀清單
+    // 6. 繪製 4:3 迷你折線圖 SVG ＆ 固定尺寸日K棒 SVG ＆ 條狀清單
     // ============================================================
     function downsampleDayPrices(bars, finalClose) {
         if (!bars || bars.length === 0) return [finalClose, finalClose];
@@ -809,7 +1061,6 @@
             arr[arr.length - 1] = finalClose;
             return arr;
         }
-        // 等距分桶並保留各桶極值與首尾，確保在 64x48 小圖中不遺失當日最高／最低尖峰
         const out = [bars[0].c];
         const buckets = Math.floor((MAX_PTS - 2) / 2);
         const step = (bars.length - 2) / buckets;
@@ -884,46 +1135,75 @@
         </svg>`;
     }
 
+    function buildSingleRowHtml(escapedSym, day, origIdx) {
+        const sign = day.changePct >= 0 ? '+' : '';
+        const pctStr = `${sign}${day.changePct.toFixed(2)}%`;
+        const pillClass = day.isUp ? 'up' : 'down';
+
+        return `<div class="ch-row" id="ch-row-${day.dateStr}" data-date="${day.dateStr}" onclick="openCardHistoryDayDetail('${escapedSym}', ${origIdx})">
+            <div class="ch-row-left">
+                <div class="ch-date-col">
+                    <span class="ch-date-year">${day.year}</span>
+                    <span class="ch-date-md">${day.mmdd}</span>
+                </div>
+                <div class="ch-ohlc-col">
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">高</span><span class="ch-ohlc-val">${day.high.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">低</span><span class="ch-ohlc-val">${day.low.toFixed(2)}</span></div>
+                </div>
+            </div>
+            <div class="ch-row-right">
+                <div class="ch-mini-chart-box">${buildMiniLineSvg(day)}</div>
+                <div class="ch-kbar-box">${buildDailyKBarSvg(day)}</div>
+                <div class="ch-price-col">
+                    <div class="ch-close-price">${day.close.toFixed(2)}</div>
+                    <div class="ch-pct-pill ${pillClass}">${pctStr}</div>
+                </div>
+            </div>
+        </div>`;
+    }
+
     function renderCardHistoryRows(payload) {
         const listEl = document.getElementById('ch-list-wrap');
         if (!listEl) return;
-        updateChRowHeight();
 
-        const sym = escapeHtml(payload.symbol);
-        const html = payload.days.map((day, idx) => {
-            const sign = day.changePct >= 0 ? '+' : '';
-            const pctStr = `${sign}${day.changePct.toFixed(2)}%`;
-            const pillClass = day.isUp ? 'up' : 'down';
+        // 依該標的最高價位數動態設定電腦版橫向四欄固定欄寬，確保每一行的「開、收、高、低」四個字垂直嚴格對齊且不擠壓
+        let maxPriceChars = 6;
+        for (let i = 0; i < payload.days.length; i++) {
+            const len = payload.days[i].high.toFixed(2).length;
+            if (len > maxPriceChars) maxPriceChars = len;
+        }
+        const colW = Math.round(Math.max(82, 22 + maxPriceChars * 8.2));
+        const colWSm = Math.round(Math.max(68, 18 + maxPriceChars * 7.2));
+        listEl.style.setProperty('--ch-ohlc-col-w', `${colW}px`);
+        listEl.style.setProperty('--ch-ohlc-col-w-sm', `${colWSm}px`);
 
-            return `<div class="ch-row" id="ch-row-${day.dateStr}" data-date="${day.dateStr}" onclick="openCardHistoryDayDetail('${sym}', ${idx})">
-                <div class="ch-row-left">
-                    <div class="ch-date-col">
-                        <span class="ch-date-year">${day.year}</span>
-                        <span class="ch-date-md">${day.mmdd}</span>
-                    </div>
-                    <div class="ch-ohlc-col">
-                        <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span></div>
-                        <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span></div>
-                        <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">高</span><span class="ch-ohlc-val">${day.high.toFixed(2)}</span></div>
-                        <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">低</span><span class="ch-ohlc-val">${day.low.toFixed(2)}</span></div>
-                    </div>
-                </div>
-                <div class="ch-row-right">
-                    <div class="ch-mini-chart-box">${buildMiniLineSvg(day)}</div>
-                    <div class="ch-kbar-box">${buildDailyKBarSvg(day)}</div>
-                    <div class="ch-price-col">
-                        <div class="ch-close-price">${day.close.toFixed(2)}</div>
-                        <div class="ch-pct-pill ${pillClass}">${pctStr}</div>
-                    </div>
-                </div>
+        const rules = readChFilterConfig();
+        const escapedSym = escapeHtml(payload.symbol);
+        const matchedRows = [];
+
+        for (let idx = 0; idx < payload.days.length; idx++) {
+            const day = payload.days[idx];
+            if (doesDayMatchChFilters(day, rules)) {
+                matchedRows.push(buildSingleRowHtml(escapedSym, day, idx));
+            }
+        }
+
+        syncChFilterBadgeAndSummary(payload.days.length, matchedRows.length, rules.length);
+        chRenderedTicker = payload.symbol;
+
+        if (matchedRows.length === 0) {
+            listEl.innerHTML = `<div style="text-align:center; color:#777; font-size:13px; padding:50px 20px;">
+                沒有符合目前篩選條件的交易日
             </div>`;
-        }).join('');
-
-        listEl.innerHTML = html;
+            return;
+        }
+        listEl.innerHTML = matchedRows.join('');
     }
 
     // ============================================================
-    // 6. 日期跳轉器（如同「歷史帳本與撤銷管理」：跳轉並捲動高亮指定日期列）
+    // 7. 日期跳轉器（如同「歷史帳本與撤銷管理」：跳轉並捲動高亮指定日期列）
     // ============================================================
     async function jumpCardHistoryToDate(dateStr) {
         if (!dateStr) return;
@@ -934,10 +1214,14 @@
         let cached = chDataCache.get(chCurrentTicker);
         if (!cached || !cached.days || cached.days.length === 0) return;
 
+        // 比照歷史帳本：若目前套用的篩選條件隱藏了部分日期，跳轉前先清除篩選以確保目標日期可見
+        if (readChFilterConfig().length > 0) {
+            resetChFilters();
+        }
+
         const targetDateSec = Math.floor(Date.parse(dateStr + 'T00:00:00Z') / 1000);
         const oldestLoadedStr = cached.days[cached.days.length - 1].dateStr;
 
-        // 若使用者選擇的跳轉日期早於目前已載入的 1 年區間，自動往前擴充載入該歷史區段並無縫接上
         if (dateStr < oldestLoadedStr) {
             if (typeof triggerDynamicFeedback === 'function') {
                 triggerDynamicFeedback(`正在載入 ${dateStr} 時期的歷史資料...`, 'gray', null, null);
@@ -957,7 +1241,6 @@
             } catch (e) {}
         }
 
-        // days 由新到舊排序：找完全相符的日期；若當天休市則跳轉至最近的較早交易日（與歷史帳本一致）
         let matchDay = cached.days.find(item => item.dateStr === dateStr);
         let usedFallback = false;
         if (!matchDay) {
@@ -987,7 +1270,7 @@
     window.jumpCardHistoryToDate = jumpCardHistoryToDate;
 
     // ============================================================
-    // 7. 點擊進入當日大頁面（圖表與下單區完全一致：K線/折線切換、縮放平移、十字線、按住預覽、空白鍵/雙指區間比較、買賣點標記、對標指數）
+    // 8. 點擊進入當日大頁面（圖表與下單區完全一致）
     // ============================================================
     const chDayTooltipConfig = {
         enabled: true,
@@ -1215,7 +1498,7 @@
                 }
                 btns.forEach((b, i) => b.classList.toggle('active', i === idx));
                 chDayState.granularity = btn.dataset.gran;
-                prepareChDaySeriesAndRender(true);
+                prepareChDaySeriesAndRender(true, false);
             });
         });
 
@@ -1238,7 +1521,7 @@
         if (benchBtn) benchBtn.classList.toggle('active', !!selectedBenchmark);
     }
 
-    function buildChDaySeriesData(cached, day, chartType, gran) {
+    function buildChDaySeriesData(cached, day, chartType, gran, keepZoom) {
         const useFinestForLine = (chartType === 'LINE' && gran === day.granularity);
         const rawBars = useFinestForLine
             ? day.bars.slice()
@@ -1268,17 +1551,17 @@
             dayInfo: day
         };
 
-        if (isNewSeries && window.cardHistoryDayChart && typeof resetChartZoom === 'function') {
+        if (isNewSeries && !keepZoom && window.cardHistoryDayChart && typeof resetChartZoom === 'function') {
             resetChartZoom(window.cardHistoryDayChart);
         }
     }
 
-    function prepareChDaySeriesAndRender(animate) {
+    function prepareChDaySeriesAndRender(animate, keepZoom) {
         const cached = chDataCache.get(chDayState.ticker);
         if (!cached || !cached.days || chDayState.dayIndex < 0 || chDayState.dayIndex >= cached.days.length) return;
         const day = cached.days[chDayState.dayIndex];
         const chartType = document.getElementById('cfg-chart-type') ? document.getElementById('cfg-chart-type').value : 'KLINE';
-        buildChDaySeriesData(cached, day, chartType, chDayState.granularity);
+        buildChDaySeriesData(cached, day, chartType, chDayState.granularity, !!keepZoom);
         renderCardHistoryDayChart(animate);
     }
 
@@ -1299,10 +1582,9 @@
 
         const expectedKey = `${chDayState.ticker}|${day.dateStr}|${chartType}|${chDayState.granularity}`;
         if (window.chDayChartData._seriesKey !== expectedKey) {
-            buildChDaySeriesData(cached, day, chartType, chDayState.granularity);
+            buildChDaySeriesData(cached, day, chartType, chDayState.granularity, false);
         }
 
-        // 同步下單區主圖表的所有座標軸外觀設定（時間軸、數值軸、字級）
         const timeAxisShowEl = document.getElementById('cfg-timeaxis-show');
         const timeAxisShow = timeAxisShowEl ? timeAxisShowEl.checked : true;
         chart.options.scales.x.display = !isMobile && timeAxisShow;
@@ -1337,7 +1619,6 @@
         const titlePrefix = chartType === 'KLINE' ? `${granText} 走勢` : '當日折線走勢';
         const srcBadge = `<span style="font-size:10.5px; color:#777; font-weight:normal; margin-left:6px;">(${escapeHtml(day.source)} · 原始${day.granularity})</span>`;
 
-        // 對標比較模式（與下單區相同）
         const canOverlayBench = !!selectedBenchmark && chDayState.benchPrices.length > 1 && data.prices.length > 1;
         let benchOverlay = null;
         if (canOverlayBench) {
@@ -1385,9 +1666,7 @@
                 return Number(value).toFixed(value % 1 === 0 ? 0 : 2);
             } : function (value) { return value.toLocaleString(); };
 
-            // 直接複用下單區的 getStockDatasets（支援 K線/折線、區間選取壓暗與區間獨立變色）
             const datasets = getStockDatasets(data, showNodes, densityVal, 'cardHistoryDayChart');
-            // 單日折線圖沒有區間選取時，依「對比昨收」決定紅綠（與外層歷史清單完全一致）
             if (chartType === 'LINE' && datasets.length > 0 && !(chartIntervalSel && chartIntervalSel.active && chartIntervalSel.canvasId === 'cardHistoryDayChart')) {
                 const rootStyle = getComputedStyle(document.documentElement);
                 const upHex = rootStyle.getPropertyValue('--color-up').trim() || '#00ffaa';
@@ -1424,8 +1703,7 @@
     }
     window.openCardHistoryDayDetail = openCardHistoryDayDetail;
 
-    function populateChDayHeaderAndChart(cached, dayIndex) {
-        const day = cached.days[dayIndex];
+    function updateChDayHeaderDom(cached, day, dayIndex) {
         document.getElementById('ch-day-symbol').innerText = cached.symbol;
         document.getElementById('ch-day-date-label').innerText = `${day.year}/${day.mmdd}`;
         document.getElementById('ch-day-ohlc-summary').innerHTML =
@@ -1440,9 +1718,13 @@
         const nextBtn = document.getElementById('ch-day-next-btn');
         if (prevBtn) prevBtn.disabled = (dayIndex >= cached.days.length - 1);
         if (nextBtn) nextBtn.disabled = (dayIndex <= 0);
+    }
 
+    function populateChDayHeaderAndChart(cached, dayIndex) {
+        const day = cached.days[dayIndex];
+        updateChDayHeaderDom(cached, day, dayIndex);
         syncChDayToolbarButtons(day);
-        prepareChDaySeriesAndRender(true);
+        prepareChDaySeriesAndRender(true, false);
         if (typeof selectedBenchmark !== 'undefined' && selectedBenchmark) {
             fetchChDayBenchmarkIfNeeded();
         }
@@ -1472,7 +1754,7 @@
         if (typeof quickToggleChartType === 'function') {
             quickToggleChartType(false);
         }
-        prepareChDaySeriesAndRender(true);
+        prepareChDaySeriesAndRender(true, false);
     }
     window.chDayQuickToggleChartType = chDayQuickToggleChartType;
 

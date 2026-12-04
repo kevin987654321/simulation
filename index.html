@@ -281,6 +281,50 @@
                         <span class="dp-fake" id="ch-jump-date-fake"></span>
                     </span>
                 </span>
+                <button type="button" class="ch-filter-toggle-btn" id="ch-filter-toggle-btn" onclick="toggleChFilterPanel()" title="篩選 K 棒影線與實體佔比">
+                    <i class="fa-solid fa-filter"></i><span id="ch-filter-btn-text">篩選</span>
+                </button>
+            </div>
+            <div class="ch-filter-panel" id="ch-filter-panel" style="display:none;">
+                <div class="ch-filter-grid">
+                    <div class="ch-filter-item">
+                        <span class="ch-filter-lbl">上影線佔比</span>
+                        <select id="ch-flt-upper-op" class="ch-flt-op" onchange="applyChFilters()">
+                            <option value="gt">大於 &gt;</option>
+                            <option value="lt">小於 &lt;</option>
+                        </select>
+                        <div class="ch-flt-val-wrap">
+                            <input type="text" id="ch-flt-upper-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                            <span class="ch-flt-unit">%</span>
+                        </div>
+                    </div>
+                    <div class="ch-filter-item">
+                        <span class="ch-filter-lbl">下影線佔比</span>
+                        <select id="ch-flt-lower-op" class="ch-flt-op" onchange="applyChFilters()">
+                            <option value="gt">大於 &gt;</option>
+                            <option value="lt">小於 &lt;</option>
+                        </select>
+                        <div class="ch-flt-val-wrap">
+                            <input type="text" id="ch-flt-lower-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                            <span class="ch-flt-unit">%</span>
+                        </div>
+                    </div>
+                    <div class="ch-filter-item">
+                        <span class="ch-filter-lbl">實體佔比</span>
+                        <select id="ch-flt-body-op" class="ch-flt-op" onchange="applyChFilters()">
+                            <option value="gt">大於 &gt;</option>
+                            <option value="lt">小於 &lt;</option>
+                        </select>
+                        <div class="ch-flt-val-wrap">
+                            <input type="text" id="ch-flt-body-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                            <span class="ch-flt-unit">%</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="ch-filter-footer">
+                    <span id="ch-filter-summary" class="ch-filter-summary">全部顯示</span>
+                    <button type="button" class="ch-filter-reset-btn" onclick="resetChFilters()"><i class="fa-solid fa-filter-circle-xmark"></i> 清除篩選</button>
+                </div>
             </div>
             <div class="ch-list-wrap" id="ch-list-wrap"></div>
         </div>

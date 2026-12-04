@@ -256,12 +256,34 @@
         switchView(target.dataset.view, target);
     }, { passive: false });
     
+    // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單
+    function isTouchInsideScrollableBlock(target) {
+        if (!target || typeof target.closest !== 'function') return false;
+        if (target.closest('canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
+            return true;
+        }
+        let el = target;
+        while (el && el !== document.body && el !== document.documentElement) {
+            if (el.classList && (el.classList.contains('view-section') || el.id === 'content-area' || el.id === 'sidebar' || el.id === 'sidebar-overlay')) {
+                break;
+            }
+            if (el.nodeType === 1) {
+                const cs = window.getComputedStyle(el);
+                if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+                if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) return true;
+            }
+            el = el.parentElement;
+        }
+        return false;
+    }
+
     let activeTouches = 0;
     document.addEventListener('touchstart', (e) => {
         activeTouches = e.touches.length;
         if (window.innerWidth > 768) return;
         if (isCardEditMode) { sIsDragging = false; return; }
-        if (e.target.closest('canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, .table-responsive, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs')) { sIsDragging = false; return; }
+        if (!sidebarEl.classList.contains('open') && isTouchInsideScrollableBlock(e.target)) { sIsDragging = false; return; }
+        if (sidebarEl.classList.contains('open') && e.target.closest('input, select, textarea')) { sIsDragging = false; return; }
         
         sStartX = e.touches[0].clientX; sStartY = e.touches[0].clientY; sIsDragging = true; sIsDetermined = false;
         if (!sidebarEl.classList.contains('open') && sStartX > window.innerWidth * 0.66) sIsDragging = false;
