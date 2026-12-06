@@ -147,7 +147,7 @@
                 <div id="ai-commander" class="glass-panel">
                     <div class="ai-header">
                         <span><img src="gemini.png" width="10" height="10"> ASK GEMINI</span>
-                        <span style="color:#666; font-size:11px;">3.6 Flash</span>
+                        <span style="color:#666; font-size:11px;">4 Hydrogen</span>
                     </div>
                     
                     <div class="ai-quick-buttons-wrap" style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px;">
@@ -245,6 +245,9 @@
             <button id="edit-cards-btn" onclick="toggleCardEditMode()" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s;">
                 編輯
             </button>
+            <button type="button" id="ch-gemini-btn" class="ch-gemini-top-btn chart-glow-btn" onclick="toggleChGeminiBar()" title="問問 Gemini" style="display:none;">
+                <img src="gemini.png" alt="Ask Gemini">
+            </button>
         </div>
 
         <div id="cards-pane-list">
@@ -261,7 +264,7 @@
                 <div class="custom-select-wrapper ch-ticker-select" id="ch-ticker-wrapper">
                     <div class="select-input-box">
                         <i class="fa-solid fa-magnifying-glass" style="color:#666; font-size:12px; margin-right:8px; flex-shrink:0;"></i>
-                        <input type="text" id="ch-ticker-input" value="NVDA" autocomplete="off" placeholder="搜尋代號">
+                        <input type="text" id="ch-ticker-input" value="" autocomplete="off" placeholder="搜尋代號">
                         <button type="button" class="select-dropdown-btn" onclick="toggleChTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
                     </div>
                     <div class="opaque-dropdown-list" id="ch-ticker-dropdown">
@@ -281,52 +284,101 @@
                         <span class="dp-fake" id="ch-jump-date-fake"></span>
                     </span>
                 </span>
-                <button type="button" class="ch-filter-toggle-btn" id="ch-filter-toggle-btn" onclick="toggleChFilterPanel()" title="篩選 K 棒影線與實體佔比">
+                <button type="button" class="ch-filter-toggle-btn" id="ch-filter-toggle-btn" onclick="toggleChFilterPanel()" title="篩選漲跌幅、K 棒影線與實體佔比">
                     <i class="fa-solid fa-filter"></i><span id="ch-filter-btn-text">篩選</span>
                 </button>
             </div>
-            <div class="ch-filter-panel" id="ch-filter-panel" style="display:none;">
-                <div class="ch-filter-grid">
-                    <div class="ch-filter-item">
-                        <span class="ch-filter-lbl">上影線佔比</span>
-                        <select id="ch-flt-upper-op" class="ch-flt-op" onchange="applyChFilters()">
-                            <option value="gt">大於 &gt;</option>
-                            <option value="lt">小於 &lt;</option>
-                        </select>
-                        <div class="ch-flt-val-wrap">
-                            <input type="text" id="ch-flt-upper-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
-                            <span class="ch-flt-unit">%</span>
+            <div class="ch-filter-panel" id="ch-filter-panel" aria-hidden="true">
+                <div class="ch-filter-panel-clip">
+                    <div class="ch-filter-panel-body">
+                        <div class="ch-filter-dir-grid">
+                            <div class="ch-filter-item dir-item" id="ch-flt-item-up">
+                                <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-up-chk">
+                                    <input type="checkbox" id="ch-flt-up-chk" class="ch-flt-chk up" onchange="applyChFilters()">
+                                    <span>上漲</span>
+                                </label>
+                                <select id="ch-flt-up-op" class="ch-flt-op" onchange="onChDirRuleInput('up', false)">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-up-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="onChDirRuleInput('up', true)">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                            <div class="ch-filter-item dir-item" id="ch-flt-item-down">
+                                <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-down-chk">
+                                    <input type="checkbox" id="ch-flt-down-chk" class="ch-flt-chk down" onchange="applyChFilters()">
+                                    <span>下跌</span>
+                                </label>
+                                <select id="ch-flt-down-op" class="ch-flt-op" onchange="onChDirRuleInput('down', false)">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-down-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="onChDirRuleInput('down', true)">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ch-filter-grid">
+                            <div class="ch-filter-item">
+                                <span class="ch-filter-lbl">上影線佔比</span>
+                                <select id="ch-flt-upper-op" class="ch-flt-op" onchange="applyChFilters()">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-upper-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                            <div class="ch-filter-item">
+                                <span class="ch-filter-lbl">下影線佔比</span>
+                                <select id="ch-flt-lower-op" class="ch-flt-op" onchange="applyChFilters()">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-lower-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                            <div class="ch-filter-item">
+                                <span class="ch-filter-lbl">實體佔比</span>
+                                <select id="ch-flt-body-op" class="ch-flt-op" onchange="applyChFilters()">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-body-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ch-filter-footer">
+                            <span id="ch-filter-summary" class="ch-filter-summary">尚未選擇代號</span>
+                            <button type="button" class="ch-filter-reset-btn" onclick="resetChFilters()"><i class="fa-solid fa-filter-circle-xmark"></i> 清除篩選</button>
                         </div>
                     </div>
-                    <div class="ch-filter-item">
-                        <span class="ch-filter-lbl">下影線佔比</span>
-                        <select id="ch-flt-lower-op" class="ch-flt-op" onchange="applyChFilters()">
-                            <option value="gt">大於 &gt;</option>
-                            <option value="lt">小於 &lt;</option>
-                        </select>
-                        <div class="ch-flt-val-wrap">
-                            <input type="text" id="ch-flt-lower-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
-                            <span class="ch-flt-unit">%</span>
-                        </div>
-                    </div>
-                    <div class="ch-filter-item">
-                        <span class="ch-filter-lbl">實體佔比</span>
-                        <select id="ch-flt-body-op" class="ch-flt-op" onchange="applyChFilters()">
-                            <option value="gt">大於 &gt;</option>
-                            <option value="lt">小於 &lt;</option>
-                        </select>
-                        <div class="ch-flt-val-wrap">
-                            <input type="text" id="ch-flt-body-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="applyChFilters()">
-                            <span class="ch-flt-unit">%</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="ch-filter-footer">
-                    <span id="ch-filter-summary" class="ch-filter-summary">全部顯示</span>
-                    <button type="button" class="ch-filter-reset-btn" onclick="resetChFilters()"><i class="fa-solid fa-filter-circle-xmark"></i> 清除篩選</button>
                 </div>
             </div>
             <div class="ch-list-wrap" id="ch-list-wrap"></div>
+        </div>
+
+        <!-- ✨ 歷史頁底部懸浮玻璃「問問 Gemini」輸入框（與指揮操盤中心相同位置與結構） -->
+        <div class="ch-gemini-float-wrap" id="ch-gemini-float-wrap" aria-hidden="true">
+            <div class="ch-gemini-reply-card" id="ch-gemini-reply-card">
+                <div class="ch-gemini-reply-head">
+                    <span><img src="gemini.png" width="10" height="10" alt=""> ASK GEMINI <small style="color:#666; font-size:11px; font-weight:normal; margin-left:4px;">4 Hydrogen</small></span>
+                    <button type="button" class="ch-gemini-reply-close" onclick="closeChGeminiReply()" title="收起回覆"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="chat-display ch-gemini-output" id="ch-gemini-output"></div>
+            </div>
+            <div class="chat-input-group ch-gemini-input-glass">
+                <input type="text" id="ch-gemini-input" placeholder="問問 Gemini" autocomplete="off" onkeypress="if(event.key==='Enter') askChHistoryGemini()">
+                <button type="button" class="send-btn" id="ch-gemini-send-btn" onclick="askChHistoryGemini()"><i class="fa-solid fa-arrow-right-long"></i></button>
+            </div>
         </div>
     </main>
 

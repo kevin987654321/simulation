@@ -424,10 +424,17 @@
         .cards-sub-tab:focus { outline: none; }
         .cards-sub-tab.on { color: #fff; }
         .cards-sub-ind { position: absolute; bottom: -1px; left: 0; width: 50%; height: 2px; background: var(--color-acc); transition: transform .3s cubic-bezier(.22,1,.36,1); pointer-events: none; }
+        .ch-gemini-top-btn { width: 32px; height: 32px; padding: 0; border-radius: 8px; background: transparent; border: 1px solid rgba(255,255,255,0.16); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.82; transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease; flex-shrink: 0; }
+        .ch-gemini-top-btn img { width: 16px; height: 16px; display: block; pointer-events: none; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease; }
+        @media (hover: hover) and (pointer: fine) {
+            .ch-gemini-top-btn:hover { opacity: 1; border-color: rgba(255,255,255,0.32); background: rgba(255,255,255,0.05); }
+        }
+        .ch-gemini-top-btn.open { opacity: 1; background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.34); }
+        .ch-gemini-top-btn.open img { transform: scale(1.08); filter: drop-shadow(0 0 8px rgba(255,255,255,0.65)); }
 
         #view-cards.history-mode { overflow: hidden; gap: 8px; padding-bottom: 0 !important; }
         #cards-pane-list { display: flex; flex-direction: column; gap: 14px; }
-        #cards-pane-history { display: none; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+        #cards-pane-history { display: none; flex-direction: column; flex: 1; min-height: 0; gap: 6px; position: relative; }
         #cards-pane-history.on { display: flex; animation: hubPane .22s ease; }
 
         /* 🔎📅 歷史頁頂端控制列：標的選取器 ＋ 日期跳轉器 ＋ 篩選鈕（單行不換行、等高 38px） */
@@ -445,31 +452,137 @@
         .ch-jump-date-wrap input[type="date"]::-webkit-date-and-time-value { padding: 0; margin: 0; line-height: 36px; }
         .ch-jump-date-wrap .dp-fake { padding-left: 9px; padding-right: 26px; font-size: 12px; color: #ccc; }
 
-        /* 🎛️ K 棒影線／實體佔比篩選按鈕與展開面板 */
+        /* 🎛️ 懸浮玻璃展開動畫篩選面板（上漲/下跌可勾選 ＞/＜ ＋ 上影線/下影線/實體佔比） */
         .ch-filter-toggle-btn { height: 38px; min-height: 38px; max-height: 38px; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; border-radius: 8px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.16); color: #ccc; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap; transition: all 0.2s; }
         @media (hover: hover) and (pointer: fine) {
             .ch-filter-toggle-btn:hover { border-color: rgba(255,255,255,0.35); color: #fff; }
         }
         .ch-filter-toggle-btn.open, .ch-filter-toggle-btn.active { border-color: var(--color-acc); color: var(--color-acc); background: rgba(0,212,255,0.12); }
-        .ch-filter-panel { background: rgba(14, 14, 16, 0.85); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; margin: 0 2px; }
+        .ch-filter-panel {
+            position: absolute; top: 44px; left: 2px; right: 2px; z-index: 28;
+            display: grid; grid-template-rows: 0fr;
+            background: rgba(18, 18, 22, 0.54);
+            backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+            border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transform: translateY(-6px); transform-origin: top right;
+            transition:
+                grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.22s ease,
+                transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0.28s;
+        }
+        .ch-filter-panel.open {
+            grid-template-rows: 1fr;
+            opacity: 1; visibility: visible; pointer-events: auto;
+            transform: translateY(0);
+            transition:
+                grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.22s ease,
+                transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0s;
+        }
+        .ch-filter-panel-clip { overflow: hidden; min-height: 0; }
+        .ch-filter-panel-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+        .ch-filter-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,0.08); }
         .ch-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
         .ch-filter-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
-        .ch-filter-lbl { font-size: 11.5px; color: #bbb; font-weight: bold; white-space: nowrap; flex-shrink: 0; min-width: 62px; }
-        .ch-flt-op { height: 30px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.16); color: #ddd; border-radius: 6px; padding: 0 6px; font-size: 11.5px; font-weight: bold; outline: none; flex-shrink: 0; cursor: pointer; }
+        .ch-filter-lbl { font-size: 11.5px; color: #bbb; font-weight: bold; white-space: nowrap; flex-shrink: 0; min-width: 68px; }
+        .ch-filter-chk-lbl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; transition: color 0.18s ease; }
+        #ch-flt-item-up.checked .ch-filter-chk-lbl { color: var(--color-up); }
+        #ch-flt-item-down.checked .ch-filter-chk-lbl { color: var(--color-down); }
+        .ch-flt-chk {
+            appearance: none; -webkit-appearance: none;
+            width: 15px; height: 15px; margin: 0; border-radius: 4px;
+            border: 1.5px solid rgba(255,255,255,0.28); background: rgba(0,0,0,0.45);
+            cursor: pointer; position: relative; flex-shrink: 0;
+            transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .ch-flt-chk::after {
+            content: ''; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+            border: solid transparent; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.6);
+            opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+        .ch-flt-chk.up:checked { background: var(--color-up); border-color: var(--color-up); box-shadow: 0 0 8px color-mix(in srgb, var(--color-up) 45%, transparent); }
+        .ch-flt-chk.up:checked::after { border-color: #051610; opacity: 1; transform: rotate(45deg) scale(1); }
+        .ch-flt-chk.down:checked { background: var(--color-down); border-color: var(--color-down); box-shadow: 0 0 8px color-mix(in srgb, var(--color-down) 45%, transparent); }
+        .ch-flt-chk.down:checked::after { border-color: #fff; opacity: 1; transform: rotate(45deg) scale(1); }
+        .ch-flt-op { height: 30px; background: rgba(0,0,0,0.48); border: 1px solid rgba(255,255,255,0.16); color: #ddd; border-radius: 6px; padding: 0 6px; font-size: 11.5px; font-weight: bold; outline: none; flex-shrink: 0; cursor: pointer; }
         .ch-flt-op:focus { border-color: var(--color-acc); }
-        .ch-flt-val-wrap { flex: 1; min-width: 58px; height: 30px; display: flex; align-items: center; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 0 8px; box-sizing: border-box; transition: border-color 0.2s; }
+        .ch-flt-val-wrap { flex: 1; min-width: 58px; height: 30px; display: flex; align-items: center; background: rgba(0,0,0,0.48); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 0 8px; box-sizing: border-box; transition: border-color 0.2s; }
         .ch-flt-val-wrap:focus-within { border-color: var(--color-acc); }
         .ch-flt-input { flex: 1; min-width: 0; width: 100%; background: transparent; border: none; color: #fff; font-family: monospace; font-size: 12.5px; font-weight: bold; outline: none; padding: 0; }
         .ch-flt-unit { font-size: 11px; color: #777; font-family: monospace; margin-left: 3px; flex-shrink: 0; }
-        .ch-filter-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); }
+        .ch-filter-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
         .ch-filter-summary { font-size: 11px; color: #888; font-family: monospace; }
-        .ch-filter-reset-btn { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15); color: #bbb; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .ch-filter-reset-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #ccc; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
         @media (hover: hover) and (pointer: fine) {
-            .ch-filter-reset-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+            .ch-filter-reset-btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
         }
 
+        /* ✨ 歷史頁底部懸浮玻璃「問問 Gemini」輸入框（與指揮操盤中心相同位置） */
+        #view-cards:not(.history-mode) .ch-gemini-float-wrap { display: none !important; }
+        .ch-gemini-float-wrap {
+            position: absolute; left: 33px; right: 33px; bottom: 27px; z-index: 32;
+            display: flex; flex-direction: column; gap: 8px;
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transform: translateY(12px);
+            transition:
+                opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0.26s;
+        }
+        .ch-gemini-float-wrap.open {
+            opacity: 1; visibility: visible; pointer-events: auto;
+            transform: translateY(0);
+            transition:
+                opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0s;
+        }
+        .ch-gemini-input-glass {
+            flex: 0 0 auto;
+            background: rgba(22, 22, 26, 0.5);
+            backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 8px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .ch-gemini-input-glass:focus-within {
+            border-color: rgba(255, 255, 255, 0.34);
+            background: rgba(26, 26, 32, 0.6);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+        .ch-gemini-input-glass input { flex: 1; background: transparent; border: none; border-radius: 0; padding: 8px 12px; color: #fff; font-size: 12px; outline: none; min-width: 0; }
+        .ch-gemini-reply-card {
+            display: none; flex-direction: column; max-height: 220px;
+            background: rgba(18, 18, 22, 0.56);
+            backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 10px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .ch-gemini-reply-card.show { display: flex; }
+        .ch-gemini-reply-head {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,0.07);
+            font-size: 11.5px; font-weight: bold; color: #eee; flex-shrink: 0;
+        }
+        .ch-gemini-reply-close {
+            background: transparent; border: none; color: #888; cursor: pointer;
+            padding: 2px 6px; border-radius: 4px; font-size: 12px; transition: color 0.18s, background 0.18s;
+        }
+        .ch-gemini-reply-close:hover { color: #fff; background: rgba(255,255,255,0.08); }
+        .ch-gemini-output { max-height: 175px; padding: 9px 14px; font-size: 12px; }
+
         /* 📊 細長條狀歷史清單：固定舒適列高（無底部裁切黑邊），灰色細線分隔 */
-        .ch-list-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding: 0 2px env(safe-area-inset-bottom, 0px) 2px; }
+        .ch-list-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding: 0 2px env(safe-area-inset-bottom, 0px) 2px; transition: padding-bottom 0.2s ease; }
+        #cards-pane-history.gemini-bar-open .ch-list-wrap { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+        .ch-empty-prompt { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 48px 20px; color: #6f6f76; font-size: 12.5px; text-align: center; }
+        .ch-empty-prompt i { font-size: 22px; color: rgba(255,255,255,0.22); }
         .ch-row { display: flex; align-items: center; justify-content: space-between; height: 62px; min-height: 62px; flex-shrink: 0; padding: 0 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; transition: background-color 0.15s ease; gap: 8px; }
         .ch-row:last-child { border-bottom: none; }
         @media (hover: hover) and (pointer: fine) {

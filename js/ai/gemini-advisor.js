@@ -295,10 +295,10 @@
             }
 
             // 4) 送出這份「帶有即時數據」的拷貝
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${key}`, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(bodyObj) });
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${key}`, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(bodyObj) });
             const json = await res.json();
-            // 有開搜尋工具時，回覆可能拆成多個 parts（含搜尋過程），這裡把所有文字片段串起來，避免漏字
-            const rawReply = (json.candidates[0].content.parts || []).map(p => p.text || '').join('');
+            // 有開搜尋工具或思考模式時，回覆可能拆成多個 parts，過濾掉 thought 片段後把文字串起來，避免漏字
+            const rawReply = ((json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');
 
             // 5) 把 Gemini 這次「真的說了什麼」以 model 身分存回全域歷史，維持嚴格的 user/model 交替格式
             geminiConversationHistory.push({ role: 'model', parts: [{ text: rawReply }] });

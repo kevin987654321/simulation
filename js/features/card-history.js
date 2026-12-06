@@ -44,14 +44,16 @@
         document.body.appendChild(wrap.firstElementChild);
     })();
 
+    let chGeminiOpen = false;
+
     // ============================================================
-    // 1. 頂端「卡片｜歷史」分頁切換
+    // 1. 頂端「卡片｜歷史」分頁切換 ＆ 右側 gemini.png 懸浮輸入框開關
     // ============================================================
     function switchCardsSubTab(tab) {
         if (tab !== 'history') tab = 'cards';
         cardsCurrentSubTab = tab;
 
-        // 切到「歷史」時：若原本處於卡片編輯模式，先自動結束編輯，並隱藏右側「編輯」鈕
+        // 切到「歷史」時：若原本處於卡片編輯模式，先自動結束編輯，並將「編輯」鈕位置切換為 gemini.png
         if (tab === 'history' && typeof isCardEditMode !== 'undefined' && isCardEditMode) {
             toggleCardEditMode();
         }
@@ -61,6 +63,7 @@
         const btnHist = document.getElementById('cards-sub-tab-history');
         const ind = document.getElementById('cards-sub-ind');
         const editBtn = document.getElementById('edit-cards-btn');
+        const geminiBtn = document.getElementById('ch-gemini-btn');
         const paneList = document.getElementById('cards-pane-list');
         const paneHist = document.getElementById('cards-pane-history');
 
@@ -68,6 +71,7 @@
         if (btnHist) btnHist.classList.toggle('on', tab === 'history');
         if (ind) ind.style.transform = tab === 'history' ? 'translateX(100%)' : 'translateX(0%)';
         if (editBtn) editBtn.style.display = tab === 'history' ? 'none' : '';
+        if (geminiBtn) geminiBtn.style.display = tab === 'history' ? 'inline-flex' : 'none';
 
         if (viewEl) viewEl.classList.toggle('history-mode', tab === 'history');
         if (paneList) paneList.style.display = tab === 'history' ? 'none' : 'flex';
@@ -76,6 +80,7 @@
         if (tab === 'history') {
             ensureChInitializedAndLoaded();
         } else {
+            toggleChFilterPanel(false);
             renderCards();
         }
     }
@@ -84,17 +89,37 @@
     window.onEnterCardsView = function () {
         if (cardsCurrentSubTab === 'history') {
             const editBtn = document.getElementById('edit-cards-btn');
+            const geminiBtn = document.getElementById('ch-gemini-btn');
             if (editBtn) editBtn.style.display = 'none';
+            if (geminiBtn) geminiBtn.style.display = 'inline-flex';
             ensureChInitializedAndLoaded();
         }
     };
 
+    function renderChEmptyState() {
+        const listEl = document.getElementById('ch-list-wrap');
+        if (!listEl) return;
+        chRenderedTicker = '';
+        listEl.innerHTML = `<div class="ch-empty-prompt">
+            <i class="fa-solid fa-magnifying-glass-chart"></i>
+            <span>請先於上方選取或輸入代號以載入歷史行情</span>
+        </div>`;
+    }
+
     function ensureChInitializedAndLoaded() {
+        // 預設在使用者主動選擇某一個代號前不載入任何資料
         if (!chCurrentTicker) {
-            chCurrentTicker = (typeof currentTicker === 'string' && currentTicker) ||
-                (state && state.cardTickers && state.cardTickers[0]) ||
-                'NVDA';
+            const inp = document.getElementById('ch-ticker-input');
+            if (inp && !inp.matches(':focus')) inp.value = '';
+            const listEl = document.getElementById('ch-list-wrap');
+            if (listEl && !listEl.querySelector('.ch-empty-prompt')) {
+                renderChEmptyState();
+            }
+            const cfg = readChFilterConfig();
+            syncChFilterBadgeAndSummary(0, 0, cfg.activeCount);
+            return;
         }
+
         const inp = document.getElementById('ch-ticker-input');
         if (inp && !inp.matches(':focus')) inp.value = chCurrentTicker;
 
@@ -111,6 +136,104 @@
         }
         loadCardHistoryData(chCurrentTicker, false);
     }
+
+    // 頂端 gemini.png 按鈕：切換底部懸浮玻璃「問問 Gemini」輸入框
+    function toggleChGeminiBar(forceOpen) {
+        chGeminiOpen = typeof forceOpen === 'boolean' ? forceOpen : !chGeminiOpen;
+        const btn = document.getElementById('ch-gemini-btn');
+        const wrap = document.getElementById('ch-gemini-float-wrap');
+        const paneHist = document.getElementById('cards-pane-history');
+        if (btn) btn.classList.toggle('open', chGeminiOpen);
+        if (wrap) {
+            wrap.classList.toggle('open', chGeminiOpen);
+            wrap.setAttribute('aria-hidden', chGeminiOpen ? 'false' : 'true');
+        }
+        if (paneHist) paneHist.classList.toggle('gemini-bar-open', chGeminiOpen);
+        if (chGeminiOpen && window.innerWidth > 768) {
+            setTimeout(() => {
+                const inp = document.getElementById('ch-gemini-input');
+                if (inp) inp.focus();
+            }, 60);
+        }
+    }
+    window.toggleChGeminiBar = toggleChGeminiBar;
+
+    function closeChGeminiReply() {
+        const card = document.getElementById('ch-gemini-reply-card');
+        if (card) card.classList.remove('show');
+    }
+    window.closeChGeminiReply = closeChGeminiReply;
+
+    function buildChHistoryPromptContext() {
+        if (!chCurrentTicker) {
+            return '目前使用者在「自選資產卡片 → 歷史」頁面尚未選擇任何代號。';
+        }
+        const cached = chDataCache.get(chCurrentTicker);
+        if (!cached || !cached.days || cached.days.length === 0) {
+            return `目前選擇代號：${chCurrentTicker}（歷史行情尚未完成載入或無資料）。`;
+        }
+        const cfg = readChFilterConfig();
+        const days = cached.days;
+        const matched = cfg.activeCount > 0 ? days.filter(d => doesDayMatchChFilters(d, cfg)) : days;
+        let hi = -Infinity, lo = Infinity, upDays = 0;
+        for (let i = 0; i < days.length; i++) {
+            if (days[i].high > hi) hi = days[i].high;
+            if (days[i].low < lo) lo = days[i].low;
+            if (days[i].isUp) upDays++;
+        }
+        const latest = days[0];
+        const oldest = days[days.length - 1];
+        const sample = matched.slice(0, 35).map(d =>
+            `${d.dateStr} 開:${d.open.toFixed(2)} 高:${d.high.toFixed(2)} 低:${d.low.toFixed(2)} 收:${d.close.toFixed(2)} (${d.changePct >= 0 ? '+' : ''}${d.changePct.toFixed(2)}%, 上影:${d.upperShadowPct.toFixed(0)}% 下影:${d.lowerShadowPct.toFixed(0)}% 實體:${d.bodyPct.toFixed(0)}%)`
+        ).join('\n');
+
+        return [
+            `【自選資產卡片 → 歷史分頁當前數據】`,
+            `標的代號：${cached.symbol}（共 ${days.length} 個交易日，區間 ${oldest.dateStr} ~ ${latest.dateStr}）`,
+            `最新收盤：${latest.close.toFixed(2)}（單日 ${latest.changePct >= 0 ? '+' : ''}${latest.changePct.toFixed(2)}%）｜近一年最高：${hi.toFixed(2)}｜最低：${lo.toFixed(2)}｜上漲天數佔比：${((upDays / days.length) * 100).toFixed(1)}%`,
+            cfg.activeCount > 0 ? `目前啟用 ${cfg.activeCount} 項篩選條件，符合天數：${matched.length} / ${days.length} 天` : `目前未套用篩選（顯示全部 ${days.length} 天）`,
+            `近期／符合篩選之交易日明細（由新到舊，最多列 35 筆）：`,
+            sample || '（目前篩選條件下無符合之交易日）'
+        ].join('\n');
+    }
+
+    async function askChHistoryGemini() {
+        const input = document.getElementById('ch-gemini-input');
+        const out = document.getElementById('ch-gemini-output');
+        const card = document.getElementById('ch-gemini-reply-card');
+        if (!input || !out) return;
+        const q = input.value.trim();
+        if (!q) return;
+
+        if (card) card.classList.add('show');
+        const msgId = 'ch-ai-' + Date.now();
+        const safeQ = escapeHtml(q);
+
+        if (q === '使用說明' && typeof USAGE_MANUAL_TEXT === 'string') {
+            out.innerHTML += `${out.innerHTML ? '<br>' : ''}<span style="color:#fff">> ${safeQ}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span id="${msgId}-text" style="color:#ddd"></span></div>`;
+            input.value = '';
+            out.scrollTop = out.scrollHeight;
+            if (typeof typewriterRender === 'function') {
+                await typewriterRender(document.getElementById(`${msgId}-text`), USAGE_MANUAL_TEXT, 50);
+            }
+            return;
+        }
+
+        let key = localStorage.getItem('MY_GEMINI_KEY') || prompt('請輸入 Gemini API Key：');
+        if (!key) return;
+        localStorage.setItem('MY_GEMINI_KEY', key);
+
+        out.innerHTML += `${out.innerHTML ? '<br>' : ''}<span style="color:#fff">> ${safeQ}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析歷史行情中...</span></div>`;
+        input.value = '';
+        out.scrollTop = out.scrollHeight;
+
+        const histCtx = buildChHistoryPromptContext();
+        const fullPrompt = `你是一位頂尖的量化與技術面金融交易顧問。使用者正在檢視「歷史 K 棒與日內走勢清單」，請根據下方歷史數據精準回答使用者的問題（約 150~220 字內，條理分明、直接切入重點）。\n\n${histCtx}\n\n用戶問題：${q}`;
+        if (typeof callGeminiAPI === 'function') {
+            await callGeminiAPI(fullPrompt, msgId, out, key, undefined, undefined, q);
+        }
+    }
+    window.askChHistoryGemini = askChHistoryGemini;
 
     // ============================================================
     // 2. 與下單區同款的標的選取器（最近選過／已釘選／Yahoo 即時搜尋）
@@ -237,6 +360,16 @@
             const dd = document.getElementById('ch-ticker-dropdown');
             if (wrapper && dd && !wrapper.contains(e.target)) dd.classList.remove('show');
 
+            const fltPanel = document.getElementById('ch-filter-panel');
+            const fltBtn = document.getElementById('ch-filter-toggle-btn');
+            const numpad = document.getElementById('glass-numpad');
+            if (fltPanel && fltPanel.classList.contains('open') &&
+                !fltPanel.contains(e.target) &&
+                !(fltBtn && fltBtn.contains(e.target)) &&
+                !(numpad && numpad.contains(e.target))) {
+                toggleChFilterPanel(false);
+            }
+
             const benchBtn = document.getElementById('ch-day-benchmark-btn');
             const benchDd = document.getElementById('ch-day-benchmark-dropdown');
             if (benchBtn && benchDd && !benchBtn.contains(e.target) && !benchDd.contains(e.target)) {
@@ -246,7 +379,7 @@
     })();
 
     // ============================================================
-    // 3. K 棒影線／實體佔比計算與篩選器（上影線佔比、下影線佔比、實體佔比 大於或小於）
+    // 3. 漲跌可勾選篩選（上漲 >/<、下跌 >/<）＆ K 棒影線／實體佔比篩選器
     // ============================================================
     function computeCandleRatios(open, high, low, close) {
         const range = high - low;
@@ -262,28 +395,87 @@
         };
     }
 
-    function readChFilterConfig() {
-        const readOne = (prefix, prop) => {
-            const opEl = document.getElementById(`ch-flt-${prefix}-op`);
-            const valEl = document.getElementById(`ch-flt-${prefix}-val`);
-            const raw = valEl ? valEl.value.replace(/%/g, '').trim() : '';
-            if (raw === '') return null;
-            const num = parseFloat(raw);
-            if (!Number.isFinite(num)) return null;
-            return { prop, op: (opEl && opEl.value === 'lt') ? 'lt' : 'gt', val: num };
-        };
-        const rules = [
-            readOne('upper', 'upperShadowPct'),
-            readOne('lower', 'lowerShadowPct'),
-            readOne('body', 'bodyPct')
-        ].filter(Boolean);
-        return rules;
+    function parseOptionalPctValue(elId) {
+        const valEl = document.getElementById(elId);
+        const raw = valEl ? valEl.value.replace(/%/g, '').trim() : '';
+        if (raw === '') return null;
+        const num = parseFloat(raw);
+        return Number.isFinite(num) ? Math.abs(num) : null;
     }
 
-    function doesDayMatchChFilters(day, rules) {
-        if (!rules || rules.length === 0) return true;
-        for (let i = 0; i < rules.length; i++) {
-            const r = rules[i];
+    function onChDirRuleInput(dir, fromTextInput) {
+        const chkEl = document.getElementById(`ch-flt-${dir}-chk`);
+        const val = parseOptionalPctValue(`ch-flt-${dir}-val`);
+        if (chkEl && val !== null && !chkEl.checked && fromTextInput) {
+            chkEl.checked = true;
+        }
+        applyChFilters();
+    }
+    window.onChDirRuleInput = onChDirRuleInput;
+
+    function readChFilterConfig() {
+        const upChkEl = document.getElementById('ch-flt-up-chk');
+        const downChkEl = document.getElementById('ch-flt-down-chk');
+        const upItemEl = document.getElementById('ch-flt-item-up');
+        const downItemEl = document.getElementById('ch-flt-item-down');
+
+        const upChecked = !!(upChkEl && upChkEl.checked);
+        const downChecked = !!(downChkEl && downChkEl.checked);
+        if (upItemEl) upItemEl.classList.toggle('checked', upChecked);
+        if (downItemEl) downItemEl.classList.toggle('checked', downChecked);
+
+        const upOpEl = document.getElementById('ch-flt-up-op');
+        const downOpEl = document.getElementById('ch-flt-down-op');
+
+        const upRule = upChecked
+            ? { op: (upOpEl && upOpEl.value === 'lt') ? 'lt' : 'gt', val: parseOptionalPctValue('ch-flt-up-val') }
+            : null;
+        const downRule = downChecked
+            ? { op: (downOpEl && downOpEl.value === 'lt') ? 'lt' : 'gt', val: parseOptionalPctValue('ch-flt-down-val') }
+            : null;
+
+        const readRatio = (prefix, prop) => {
+            const opEl = document.getElementById(`ch-flt-${prefix}-op`);
+            const val = parseOptionalPctValue(`ch-flt-${prefix}-val`);
+            if (val === null) return null;
+            return { prop, op: (opEl && opEl.value === 'lt') ? 'lt' : 'gt', val };
+        };
+        const ratioRules = [
+            readRatio('upper', 'upperShadowPct'),
+            readRatio('lower', 'lowerShadowPct'),
+            readRatio('body', 'bodyPct')
+        ].filter(Boolean);
+
+        const activeCount = (upRule ? 1 : 0) + (downRule ? 1 : 0) + ratioRules.length;
+        return { upRule, downRule, ratioRules, activeCount };
+    }
+
+    function matchesUpRule(day, upRule) {
+        if (!day.isUp) return false;
+        if (upRule.val === null) return true;
+        return upRule.op === 'gt' ? (day.changePct > upRule.val) : (day.changePct < upRule.val);
+    }
+
+    function matchesDownRule(day, downRule) {
+        if (day.isUp || !(day.changePct < 0)) return false;
+        if (downRule.val === null) return true;
+        const dropMag = Math.abs(day.changePct);
+        return downRule.op === 'gt' ? (dropMag > downRule.val) : (dropMag < downRule.val);
+    }
+
+    function doesDayMatchChFilters(day, cfg) {
+        if (!cfg || cfg.activeCount === 0) return true;
+
+        if (cfg.upRule && cfg.downRule) {
+            if (!matchesUpRule(day, cfg.upRule) && !matchesDownRule(day, cfg.downRule)) return false;
+        } else if (cfg.upRule) {
+            if (!matchesUpRule(day, cfg.upRule)) return false;
+        } else if (cfg.downRule) {
+            if (!matchesDownRule(day, cfg.downRule)) return false;
+        }
+
+        for (let i = 0; i < cfg.ratioRules.length; i++) {
+            const r = cfg.ratioRules[i];
             const v = day[r.prop] || 0;
             if (r.op === 'gt' && !(v > r.val)) return false;
             if (r.op === 'lt' && !(v < r.val)) return false;
@@ -295,8 +487,9 @@
         const panel = document.getElementById('ch-filter-panel');
         const btn = document.getElementById('ch-filter-toggle-btn');
         if (!panel) return;
-        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : (panel.style.display === 'none');
-        panel.style.display = willOpen ? 'flex' : 'none';
+        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : !panel.classList.contains('open');
+        panel.classList.toggle('open', willOpen);
+        panel.setAttribute('aria-hidden', willOpen ? 'false' : 'true');
         if (btn) btn.classList.toggle('open', willOpen);
     }
     window.toggleChFilterPanel = toggleChFilterPanel;
@@ -308,18 +501,23 @@
         if (btn) btn.classList.toggle('active', activeRuleCount > 0);
         if (txt) txt.textContent = activeRuleCount > 0 ? `篩選(${activeRuleCount})` : '篩選';
         if (sum) {
-            sum.textContent = activeRuleCount > 0
-                ? `符合篩選：${matchedCount} / ${totalCount} 天`
-                : `全部顯示（共 ${totalCount} 天）`;
-            sum.style.color = activeRuleCount > 0 ? 'var(--color-acc)' : '#888';
+            if (!chCurrentTicker) {
+                sum.textContent = activeRuleCount > 0 ? `尚未選擇代號（已設定 ${activeRuleCount} 項）` : '尚未選擇代號';
+                sum.style.color = activeRuleCount > 0 ? 'var(--color-acc)' : '#888';
+            } else {
+                sum.textContent = activeRuleCount > 0
+                    ? `符合篩選：${matchedCount} / ${totalCount} 天`
+                    : `全部顯示（共 ${totalCount} 天）`;
+                sum.style.color = activeRuleCount > 0 ? 'var(--color-acc)' : '#888';
+            }
         }
     }
 
     function applyChFilters() {
-        const cached = chDataCache.get(chCurrentTicker);
+        const cached = chCurrentTicker ? chDataCache.get(chCurrentTicker) : null;
         if (!cached) {
-            const rules = readChFilterConfig();
-            syncChFilterBadgeAndSummary(0, 0, rules.length);
+            const cfg = readChFilterConfig();
+            syncChFilterBadgeAndSummary(0, 0, cfg.activeCount);
             return;
         }
         renderCardHistoryRows(cached);
@@ -327,6 +525,14 @@
     window.applyChFilters = applyChFilters;
 
     function resetChFilters() {
+        ['up', 'down'].forEach(d => {
+            const chkEl = document.getElementById(`ch-flt-${d}-chk`);
+            const opEl = document.getElementById(`ch-flt-${d}-op`);
+            const valEl = document.getElementById(`ch-flt-${d}-val`);
+            if (chkEl) chkEl.checked = false;
+            if (opEl) opEl.value = 'gt';
+            if (valEl) valEl.value = '';
+        });
         ['upper', 'lower', 'body'].forEach(p => {
             const opEl = document.getElementById(`ch-flt-${p}-op`);
             const valEl = document.getElementById(`ch-flt-${p}-val`);
@@ -925,9 +1131,9 @@
                 cached.days[existingIdx] = updatedDay;
                 if (chCurrentTicker === sym) {
                     const existingRow = document.getElementById(`ch-row-${todayStr}`);
-                    const rules = readChFilterConfig();
-                    const matchesNow = doesDayMatchChFilters(updatedDay, rules);
-                    if (existingRow && matchesNow && rules.length === 0) {
+                    const cfg = readChFilterConfig();
+                    const matchesNow = doesDayMatchChFilters(updatedDay, cfg);
+                    if (existingRow && matchesNow && cfg.activeCount === 0) {
                         // 原地更新今天這一列的 DOM，完全不動其他歷史列與捲動位置
                         existingRow.outerHTML = buildSingleRowHtml(sym, updatedDay, existingIdx);
                     } else {
@@ -1020,7 +1226,7 @@
             if (myToken !== chLoadToken) return;
 
             if (!payload.days || payload.days.length === 0) {
-                syncChFilterBadgeAndSummary(0, 0, readChFilterConfig().length);
+                syncChFilterBadgeAndSummary(0, 0, readChFilterConfig().activeCount);
                 listEl.innerHTML = `<div style="text-align:center; color:#777; font-size:13px; padding:60px 20px;">
                     查無 <b style="color:#ccc;">${escapeHtml(cleanTicker)}</b> 的歷史資料，請確認代號是否正確
                 </div>`;
@@ -1179,18 +1385,18 @@
         listEl.style.setProperty('--ch-ohlc-col-w', `${colW}px`);
         listEl.style.setProperty('--ch-ohlc-col-w-sm', `${colWSm}px`);
 
-        const rules = readChFilterConfig();
+        const cfg = readChFilterConfig();
         const escapedSym = escapeHtml(payload.symbol);
         const matchedRows = [];
 
         for (let idx = 0; idx < payload.days.length; idx++) {
             const day = payload.days[idx];
-            if (doesDayMatchChFilters(day, rules)) {
+            if (doesDayMatchChFilters(day, cfg)) {
                 matchedRows.push(buildSingleRowHtml(escapedSym, day, idx));
             }
         }
 
-        syncChFilterBadgeAndSummary(payload.days.length, matchedRows.length, rules.length);
+        syncChFilterBadgeAndSummary(payload.days.length, matchedRows.length, cfg.activeCount);
         chRenderedTicker = payload.symbol;
 
         if (matchedRows.length === 0) {
@@ -1207,6 +1413,17 @@
     // ============================================================
     async function jumpCardHistoryToDate(dateStr) {
         if (!dateStr) return;
+        if (!chCurrentTicker) {
+            const jumpInput = document.getElementById('ch-jump-date');
+            if (jumpInput) {
+                jumpInput.value = '';
+                if (typeof syncDatePickerDisplay === 'function') syncDatePickerDisplay(jumpInput);
+            }
+            if (typeof triggerDynamicFeedback === 'function') {
+                triggerDynamicFeedback('請先選擇代號再跳轉日期', 'gray', null, null);
+            }
+            return;
+        }
         const parts = dateStr.split('-').map(Number);
         const [y, m, d] = parts;
         if (parts.length !== 3 || parts.some(n => !Number.isFinite(n)) || y < 1990 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return;
@@ -1215,7 +1432,7 @@
         if (!cached || !cached.days || cached.days.length === 0) return;
 
         // 比照歷史帳本：若目前套用的篩選條件隱藏了部分日期，跳轉前先清除篩選以確保目標日期可見
-        if (readChFilterConfig().length > 0) {
+        if (readChFilterConfig().activeCount > 0) {
             resetChFilters();
         }
 
@@ -1692,6 +1909,7 @@
         const cached = chDataCache.get(symbol) || chDataCache.get(chCurrentTicker);
         if (!cached || !cached.days || !cached.days[dayIndex]) return;
 
+        toggleChFilterPanel(false);
         chDayState.ticker = cached.symbol;
         chDayState.dayIndex = dayIndex;
         const day = cached.days[dayIndex];
