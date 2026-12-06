@@ -158,11 +158,135 @@
     }
     window.toggleChGeminiBar = toggleChGeminiBar;
 
+    // 由 Gemini 回答所提供的特殊篩選結果（僅在該代號下生效）：null | { ticker, label, datesSet, datesList }
+    let chGeminiSpecialFilter = null;
+    const CH_WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
     function closeChGeminiReply() {
         const card = document.getElementById('ch-gemini-reply-card');
         if (card) card.classList.remove('show');
     }
     window.closeChGeminiReply = closeChGeminiReply;
+
+    function resetManualFilterInputsOnly() {
+        ['up', 'down'].forEach(d => {
+            const chkEl = document.getElementById(`ch-flt-${d}-chk`);
+            const opEl = document.getElementById(`ch-flt-${d}-op`);
+            const valEl = document.getElementById(`ch-flt-${d}-val`);
+            if (chkEl) chkEl.checked = false;
+            if (opEl) opEl.value = 'gt';
+            if (valEl) valEl.value = '';
+        });
+        ['upper', 'lower', 'body'].forEach(p => {
+            const opEl = document.getElementById(`ch-flt-${p}-op`);
+            const valEl = document.getElementById(`ch-flt-${p}-val`);
+            if (opEl) opEl.value = 'gt';
+            if (valEl) valEl.value = '';
+        });
+    }
+
+    function syncChGeminiFilterRowUI() {
+        const rowEl = document.getElementById('ch-flt-gemini-row');
+        const chkEl = document.getElementById('ch-flt-gemini-chk');
+        const descEl = document.getElementById('ch-flt-gemini-desc');
+        const valid = !!(chGeminiSpecialFilter && (!chCurrentTicker || chGeminiSpecialFilter.ticker === chCurrentTicker));
+        if (!rowEl) return;
+        if (!valid) {
+            rowEl.style.display = 'none';
+            rowEl.classList.remove('checked');
+            if (chkEl) chkEl.checked = false;
+            if (descEl) descEl.textContent = '';
+            return;
+        }
+        rowEl.style.display = 'flex';
+        if (descEl) {
+            descEl.textContent = `｜${chGeminiSpecialFilter.label}（${chGeminiSpecialFilter.datesList.length} 天）`;
+            descEl.title = `${chGeminiSpecialFilter.label}（共 ${chGeminiSpecialFilter.datesList.length} 天）`;
+        }
+        rowEl.classList.toggle('checked', !!(chkEl && chkEl.checked));
+    }
+
+    function applyChGeminiSpecialFilter(label, rawDates, replaceManualFilters) {
+        const cached = chCurrentTicker ? chDataCache.get(chCurrentTicker) : null;
+        if (!cached || !cached.days || cached.days.length === 0) return null;
+
+        const picked = new Set(
+            (Array.isArray(rawDates) ? rawDates : [])
+                .map(s => String(s || '').trim())
+                .filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s))
+        );
+        const validDates = cached.days.filter(d => picked.has(d.dateStr)).map(d => d.dateStr);
+        const cleanLabel = String(label || 'AI 條件篩選').trim().slice(0, 28) || 'AI 條件篩選';
+
+        if (replaceManualFilters !== false) {
+            resetManualFilterInputsOnly();
+        }
+
+        chGeminiSpecialFilter = {
+            ticker: cached.symbol,
+            label: cleanLabel,
+            datesSet: new Set(validDates),
+            datesList: validDates
+        };
+
+        const chkEl = document.getElementById('ch-flt-gemini-chk');
+        if (chkEl) chkEl.checked = true;
+        syncChGeminiFilterRowUI();
+        applyChFilters();
+
+        const listEl = document.getElementById('ch-list-wrap');
+        if (listEl) listEl.scrollTop = 0;
+
+        return chGeminiSpecialFilter;
+    }
+    window.applyChGeminiSpecialFilter = applyChGeminiSpecialFilter;
+
+    function clearChGeminiSpecialFilter(skipRender) {
+        chGeminiSpecialFilter = null;
+        const chkEl = document.getElementById('ch-flt-gemini-chk');
+        if (chkEl) chkEl.checked = false;
+        syncChGeminiFilterRowUI();
+        if (!skipRender) applyChFilters();
+    }
+    window.clearChGeminiSpecialFilter = clearChGeminiSpecialFilter;
+
+    function extractGeminiFilterDirective(rawReply) {
+        const text = String(rawReply || '');
+        // 支援可能包在 markdown code block 內的 <GEMINI_FILTER>...</GEMINI_FILTER>
+        const tagRegex = /(?:```(?:json)?\s*)?<GEMINI_FILTER>\s*([\s\S]*?)\s*<\/GEMINI_FILTER>(?:\s*```)?/gi;
+        let match;
+        let lastPayload = null;
+        while ((match = tagRegex.exec(text)) !== null) {
+            lastPayload = match[1];
+        }
+        const cleanText = text.replace(tagRegex, '').trim();
+        if (lastPayload == null) {
+            return { cleanText: text.trim(), directive: null };
+        }
+
+        let inner = lastPayload.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        let parsed = null;
+        try {
+            parsed = JSON.parse(inner);
+        } catch (e) {
+            // 容錯解析：若 JSON 尾端多逗號或輕微格式偏差，改以正規表示式擷取關鍵欄位與所有 YYYY-MM-DD 日期
+            const actMatch = inner.match(/"action"\s*:\s*"([^"]+)"/i);
+            const lblMatch = inner.match(/"label"\s*:\s*"([^"]*)"/i);
+            const repMatch = inner.match(/"replaceFilters"\s*:\s*(true|false)/i);
+            const foundDates = inner.match(/\b\d{4}-\d{2}-\d{2}\b/g) || [];
+            parsed = {
+                action: actMatch ? actMatch[1].toLowerCase() : 'apply',
+                label: lblMatch ? lblMatch[1] : 'AI 條件篩選',
+                replaceFilters: repMatch ? repMatch[1].toLowerCase() === 'true' : true,
+                dates: foundDates
+            };
+        }
+
+        if (!parsed || typeof parsed !== 'object') {
+            return { cleanText, directive: null };
+        }
+        return { cleanText, directive: parsed };
+    }
 
     function buildChHistoryPromptContext() {
         if (!chCurrentTicker) {
@@ -183,17 +307,27 @@
         }
         const latest = days[0];
         const oldest = days[days.length - 1];
-        const sample = matched.slice(0, 35).map(d =>
-            `${d.dateStr} 開:${d.open.toFixed(2)} 高:${d.high.toFixed(2)} 低:${d.low.toFixed(2)} 收:${d.close.toFixed(2)} (${d.changePct >= 0 ? '+' : ''}${d.changePct.toFixed(2)}%, 上影:${d.upperShadowPct.toFixed(0)}% 下影:${d.lowerShadowPct.toFixed(0)}% 實體:${d.bodyPct.toFixed(0)}%)`
-        ).join('\n');
+
+        // 完整輸出「每一個」已載入交易日（無筆數截斷），讓 Gemini 看見全部每一天的單日明細
+        const allDaysLines = days.map(d => {
+            const wd = CH_WEEKDAY_ZH[new Date(d.dateStr + 'T00:00:00Z').getUTCDay()];
+            const gapPct = (d.prevClose && d.prevClose > 0) ? (((d.open - d.prevClose) / d.prevClose) * 100) : 0;
+            const ampPct = (d.prevClose && d.prevClose > 0) ? (((d.high - d.low) / d.prevClose) * 100) : 0;
+            const kType = Math.abs(d.close - d.open) <= 1e-6 ? '十字' : (d.close > d.open ? '陽(收>開)' : '陰(收<開)');
+            return `${d.dateStr}(週${wd}) 開:${d.open.toFixed(2)} 高:${d.high.toFixed(2)} 低:${d.low.toFixed(2)} 收:${d.close.toFixed(2)} 昨收:${d.prevClose.toFixed(2)} 跳空:${gapPct >= 0 ? '+' : ''}${gapPct.toFixed(2)}% 漲跌:${d.changePct >= 0 ? '+' : ''}${d.changePct.toFixed(2)}% 振幅:${ampPct.toFixed(2)}% ${kType} 上影:${d.upperShadowPct.toFixed(1)}% 下影:${d.lowerShadowPct.toFixed(1)}% 實體:${d.bodyPct.toFixed(1)}%`;
+        }).join('\n');
+
+        const filterStateDesc = cfg.activeCount > 0
+            ? `目前畫面啟用 ${cfg.activeCount} 項篩選條件${cfg.geminiRule ? `（含 Gemini 特殊篩選：「${cfg.geminiRule.label}」）` : ''}，畫面顯示 ${matched.length} / ${days.length} 天；目前畫面顯示日期：[${matched.map(d => d.dateStr).join(', ')}]`
+            : `目前畫面未套用任何篩選（顯示全部 ${days.length} 天）`;
 
         return [
-            `【自選資產卡片 → 歷史分頁當前數據】`,
-            `標的代號：${cached.symbol}（共 ${days.length} 個交易日，區間 ${oldest.dateStr} ~ ${latest.dateStr}）`,
-            `最新收盤：${latest.close.toFixed(2)}（單日 ${latest.changePct >= 0 ? '+' : ''}${latest.changePct.toFixed(2)}%）｜近一年最高：${hi.toFixed(2)}｜最低：${lo.toFixed(2)}｜上漲天數佔比：${((upDays / days.length) * 100).toFixed(1)}%`,
-            cfg.activeCount > 0 ? `目前啟用 ${cfg.activeCount} 項篩選條件，符合天數：${matched.length} / ${days.length} 天` : `目前未套用篩選（顯示全部 ${days.length} 天）`,
-            `近期／符合篩選之交易日明細（由新到舊，最多列 35 筆）：`,
-            sample || '（目前篩選條件下無符合之交易日）'
+            `【自選資產卡片 → 歷史分頁完整數據】`,
+            `標的代號：${cached.symbol}（共 ${days.length} 個交易日完整明細，區間 ${oldest.dateStr} ~ ${latest.dateStr}，無任何省略）`,
+            `最新收盤：${latest.close.toFixed(2)}（單日 ${latest.changePct >= 0 ? '+' : ''}${latest.changePct.toFixed(2)}%）｜期間最高：${hi.toFixed(2)}｜期間最低：${lo.toFixed(2)}｜上漲天數佔比：${((upDays / days.length) * 100).toFixed(1)}%`,
+            filterStateDesc,
+            `【全部 ${days.length} 個交易日逐日明細（由新到舊）】`,
+            allDaysLines
         ].join('\n');
     }
 
@@ -223,14 +357,62 @@
         if (!key) return;
         localStorage.setItem('MY_GEMINI_KEY', key);
 
-        out.innerHTML += `${out.innerHTML ? '<br>' : ''}<span style="color:#fff">> ${safeQ}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析歷史行情中...</span></div>`;
+        out.innerHTML += `${out.innerHTML ? '<br>' : ''}<span style="color:#fff">> ${safeQ}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析全部歷史行情中...</span></div>`;
         input.value = '';
         out.scrollTop = out.scrollHeight;
 
         const histCtx = buildChHistoryPromptContext();
-        const fullPrompt = `你是一位頂尖的量化與技術面金融交易顧問。使用者正在檢視「歷史 K 棒與日內走勢清單」，請根據下方歷史數據精準回答使用者的問題（約 150~220 字內，條理分明、直接切入重點）。\n\n${histCtx}\n\n用戶問題：${q}`;
+        const fullPrompt = `你是一位頂尖的量化與技術面金融交易顧問。使用者正在檢視「自選資產卡片 → 歷史」清單，下方已完整提供該標的「每一個交易日」的逐日明細（無任何截斷）。請根據全部數據精準回答使用者的問題（約 150~220 字內，條理分明、直接切入重點）。
+
+【特殊篩選指令規範（重要）】
+1. 只有當使用者在提問中明確或隱含要求「篩選／過濾／挑出／只顯示／套用／找出特定條件的日子在清單中顯示」（包含單日條件、跨日連漲連跌、跳空缺口、K線型態、星期幾等任何自訂條件）時，請逐一檢查下方全部交易日找出所有符合的日期，並在你的文字回覆「最末端」換行附上一組 <GEMINI_FILTER> 標籤（請勿包在程式碼區塊內，且正文不要提及標籤語法）：
+<GEMINI_FILTER>{"action":"apply","label":"簡短條件名稱(14字內)","replaceFilters":true,"dates":["YYYY-MM-DD","YYYY-MM-DD"]}</GEMINI_FILTER>
+   - "dates" 必須填入所有符合條件的完整 "YYYY-MM-DD" 日期陣列（若使用者要求「在目前篩選結果中再進一步篩選…」，請直接從目前畫面顯示日期中計算交集填入 "dates"，並維持 "replaceFilters":true）。
+   - 若使用者要求「清除／取消／關閉特殊篩選、恢復顯示全部」，請於最末端附上：
+<GEMINI_FILTER>{"action":"clear"}</GEMINI_FILTER>
+2. 若使用者只是單純詢問分析、統計或行情看法，並未要求變更或篩選清單顯示，請「不要」輸出 <GEMINI_FILTER> 標籤。
+
+${histCtx}
+
+用戶問題：${q}`;
+
         if (typeof callGeminiAPI === 'function') {
-            await callGeminiAPI(fullPrompt, msgId, out, key, undefined, undefined, q);
+            await callGeminiAPI(fullPrompt, msgId, out, key, undefined, undefined, q, (rawReply) => {
+                const { cleanText, directive } = extractGeminiFilterDirective(rawReply);
+                let appliedChipHtml = '';
+                let historySuffix = '';
+
+                if (directive && chCurrentTicker && chDataCache.has(chCurrentTicker)) {
+                    const act = String(directive.action || 'apply').toLowerCase();
+                    if (act === 'clear') {
+                        clearChGeminiSpecialFilter(false);
+                        appliedChipHtml = `<div class="ch-gemini-applied-chip"><img src="gemini.png" width="11" height="11" alt=""> 已清除 Gemini 特殊篩選</div>`;
+                        historySuffix = '\n（系統已依此清除特殊篩選）';
+                    } else if (Array.isArray(directive.dates)) {
+                        const applied = applyChGeminiSpecialFilter(
+                            directive.label,
+                            directive.dates,
+                            directive.replaceFilters !== false
+                        );
+                        if (applied) {
+                            appliedChipHtml = `<div class="ch-gemini-applied-chip"><img src="gemini.png" width="11" height="11" alt=""> 已套用特殊篩選：<b>${escapeHtml(applied.label)}</b>（共 ${applied.datesList.length} 天）</div>`;
+                            historySuffix = `\n（系統已套用特殊篩選「${applied.label}」，共 ${applied.datesList.length} 天：${applied.datesList.join(', ')}）`;
+                        }
+                    }
+                }
+
+                const visibleProse = cleanText || (appliedChipHtml ? '已依您的條件完成歷史交易日篩選並套用至下方清單。' : '');
+                return {
+                    displayText: visibleProse,
+                    historyText: visibleProse + historySuffix,
+                    afterRender: appliedChipHtml ? (msgEl) => {
+                        if (!msgEl) return;
+                        const wrap = document.createElement('div');
+                        wrap.innerHTML = appliedChipHtml;
+                        msgEl.appendChild(wrap.firstElementChild);
+                    } : null
+                };
+            });
         }
     }
     window.askChHistoryGemini = askChHistoryGemini;
@@ -276,6 +458,9 @@
     function selectChTicker(rawTicker) {
         const t = String(rawTicker || '').trim().toUpperCase();
         if (!t) return;
+        if (chGeminiSpecialFilter && chGeminiSpecialFilter.ticker !== t) {
+            clearChGeminiSpecialFilter(true);
+        }
         chCurrentTicker = t;
         const inp = document.getElementById('ch-ticker-input');
         if (inp) inp.value = t;
@@ -414,6 +599,11 @@
     window.onChDirRuleInput = onChDirRuleInput;
 
     function readChFilterConfig() {
+        syncChGeminiFilterRowUI();
+        const geminiChkEl = document.getElementById('ch-flt-gemini-chk');
+        const hasValidGeminiFilter = !!(chGeminiSpecialFilter && (!chCurrentTicker || chGeminiSpecialFilter.ticker === chCurrentTicker));
+        const geminiRule = (hasValidGeminiFilter && geminiChkEl && geminiChkEl.checked) ? chGeminiSpecialFilter : null;
+
         const upChkEl = document.getElementById('ch-flt-up-chk');
         const downChkEl = document.getElementById('ch-flt-down-chk');
         const upItemEl = document.getElementById('ch-flt-item-up');
@@ -446,8 +636,8 @@
             readRatio('body', 'bodyPct')
         ].filter(Boolean);
 
-        const activeCount = (upRule ? 1 : 0) + (downRule ? 1 : 0) + ratioRules.length;
-        return { upRule, downRule, ratioRules, activeCount };
+        const activeCount = (geminiRule ? 1 : 0) + (upRule ? 1 : 0) + (downRule ? 1 : 0) + ratioRules.length;
+        return { geminiRule, upRule, downRule, ratioRules, activeCount };
     }
 
     function matchesUpRule(day, upRule) {
@@ -465,6 +655,10 @@
 
     function doesDayMatchChFilters(day, cfg) {
         if (!cfg || cfg.activeCount === 0) return true;
+
+        if (cfg.geminiRule && !cfg.geminiRule.datesSet.has(day.dateStr)) {
+            return false;
+        }
 
         if (cfg.upRule && cfg.downRule) {
             if (!matchesUpRule(day, cfg.upRule) && !matchesDownRule(day, cfg.downRule)) return false;
@@ -525,20 +719,11 @@
     window.applyChFilters = applyChFilters;
 
     function resetChFilters() {
-        ['up', 'down'].forEach(d => {
-            const chkEl = document.getElementById(`ch-flt-${d}-chk`);
-            const opEl = document.getElementById(`ch-flt-${d}-op`);
-            const valEl = document.getElementById(`ch-flt-${d}-val`);
-            if (chkEl) chkEl.checked = false;
-            if (opEl) opEl.value = 'gt';
-            if (valEl) valEl.value = '';
-        });
-        ['upper', 'lower', 'body'].forEach(p => {
-            const opEl = document.getElementById(`ch-flt-${p}-op`);
-            const valEl = document.getElementById(`ch-flt-${p}-val`);
-            if (opEl) opEl.value = 'gt';
-            if (valEl) valEl.value = '';
-        });
+        chGeminiSpecialFilter = null;
+        const geminiChkEl = document.getElementById('ch-flt-gemini-chk');
+        if (geminiChkEl) geminiChkEl.checked = false;
+        resetManualFilterInputsOnly();
+        syncChGeminiFilterRowUI();
         applyChFilters();
     }
     window.resetChFilters = resetChFilters;

@@ -273,7 +273,7 @@
     // 「無法取得這段期間的新聞報導」。這不是它在鬧脾氣，是真的沒資料。
     // 解法：改用 Gemini API 原生支援的 Google Search grounding 工具（tools: [{ google_search: {} }]），
     // 讓 Gemini 在回答前「真的去網路上搜尋」該期間的實際新聞、財報、總經事件，而不是單純憑訓練記憶回答。
-    async function callGeminiAPI(fullPrompt, msgId, out, key, systemInstructionText, useGoogleSearch, historyUserText) {
+    async function callGeminiAPI(fullPrompt, msgId, out, key, systemInstructionText, useGoogleSearch, historyUserText, replyProcessor) {
         const cleanText = historyUserText || fullPrompt;
 
         // 1) 立刻把乾淨問題以 user 身分推入全域歷史——不論這次 API 呼叫成功或失敗，
@@ -297,15 +297,29 @@
             // 4) 送出這份「帶有即時數據」的拷貝
             const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${key}`, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(bodyObj) });
             const json = await res.json();
+            if (!res.ok || !json || !json.candidates || !json.candidates[0] || !json.candidates[0].content) {
+                throw new Error((json && json.error && json.error.message) || `HTTP ${res.status}`);
+            }
             // 有開搜尋工具或思考模式時，回覆可能拆成多個 parts，過濾掉 thought 片段後把文字串起來，避免漏字
-            const rawReply = ((json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');
+            const rawReply = (json.candidates[0].content.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+
+            let displayReply = rawReply;
+            let historyReply = rawReply;
+            let afterRenderFn = null;
+            if (typeof replyProcessor === 'function') {
+                const processed = replyProcessor(rawReply) || {};
+                if (typeof processed.displayText === 'string') displayReply = processed.displayText;
+                if (typeof processed.historyText === 'string') historyReply = processed.historyText;
+                if (typeof processed.afterRender === 'function') afterRenderFn = processed.afterRender;
+            }
 
             // 5) 把 Gemini 這次「真的說了什麼」以 model 身分存回全域歷史，維持嚴格的 user/model 交替格式
-            geminiConversationHistory.push({ role: 'model', parts: [{ text: rawReply }] });
+            geminiConversationHistory.push({ role: 'model', parts: [{ text: historyReply }] });
 
             const msgEl = document.getElementById(msgId);
             msgEl.innerHTML = `<span style="color:var(--color-acc)">[GEMINI]</span> <span id="${msgId}-text" style="color:#ddd"></span>`;
-            await typewriterRender(document.getElementById(`${msgId}-text`), rawReply, 50);
+            await typewriterRender(document.getElementById(`${msgId}-text`), displayReply, 50);
+            if (afterRenderFn) afterRenderFn(msgEl);
         } catch(e) {
             // 6) 呼叫失敗：退回步驟 1 推入的 user 發言，避免歷史陣列留下沒有回覆配對的懸空紀錄
             geminiConversationHistory.pop();

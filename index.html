@@ -291,6 +291,15 @@
             <div class="ch-filter-panel" id="ch-filter-panel" aria-hidden="true">
                 <div class="ch-filter-panel-clip">
                     <div class="ch-filter-panel-body">
+                        <div class="ch-filter-gemini-row" id="ch-flt-gemini-row" style="display:none;">
+                            <label class="ch-filter-gemini-lbl" for="ch-flt-gemini-chk">
+                                <input type="checkbox" id="ch-flt-gemini-chk" class="ch-flt-chk gemini" onchange="applyChFilters()">
+                                <img src="gemini.png" width="12" height="12" alt="">
+                                <span class="ch-flt-gemini-tag">Gemini 特殊篩選</span>
+                                <span class="ch-flt-gemini-desc" id="ch-flt-gemini-desc"></span>
+                            </label>
+                            <button type="button" class="ch-flt-gemini-del" onclick="clearChGeminiSpecialFilter()" title="移除此特殊篩選"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
                         <div class="ch-filter-dir-grid">
                             <div class="ch-filter-item dir-item" id="ch-flt-item-up">
                                 <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-up-chk">
