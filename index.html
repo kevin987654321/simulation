@@ -245,9 +245,14 @@
             <button id="edit-cards-btn" onclick="toggleCardEditMode()" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s;">
                 編輯
             </button>
-            <button type="button" id="ch-gemini-btn" class="ch-gemini-top-btn chart-glow-btn" onclick="toggleChGeminiBar()" title="問問 Gemini" style="display:none;">
-                <img src="gemini.png" alt="Ask Gemini">
-            </button>
+            <div class="ch-top-actions" id="ch-top-actions" style="display:none;">
+                <button type="button" id="ch-export-btn" class="ch-gemini-top-btn chart-glow-btn" onclick="exportCardHistory()" title="匯出">
+                    <i class="fa-solid fa-arrow-up-from-bracket"></i>
+                </button>
+                <button type="button" id="ch-gemini-btn" class="ch-gemini-top-btn chart-glow-btn" onclick="toggleChGeminiBar()" title="問問 Gemini">
+                    <img src="gemini.png" alt="Ask Gemini">
+                </button>
+            </div>
         </div>
 
         <div id="cards-pane-list">

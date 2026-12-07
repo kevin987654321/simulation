@@ -424,8 +424,10 @@
         .cards-sub-tab:focus { outline: none; }
         .cards-sub-tab.on { color: #fff; }
         .cards-sub-ind { position: absolute; bottom: -1px; left: 0; width: 50%; height: 2px; background: var(--color-acc); transition: transform .3s cubic-bezier(.22,1,.36,1); pointer-events: none; }
-        .ch-gemini-top-btn { width: 32px; height: 32px; padding: 0; border-radius: 8px; background: transparent; border: 1px solid rgba(255,255,255,0.16); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.82; transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease; flex-shrink: 0; }
+        .ch-top-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .ch-gemini-top-btn { width: 32px; height: 32px; padding: 0; border-radius: 8px; background: transparent; border: 1px solid rgba(255,255,255,0.16); color: #fff; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.82; transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease; flex-shrink: 0; }
         .ch-gemini-top-btn img { width: 16px; height: 16px; display: block; pointer-events: none; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease; }
+        .ch-gemini-top-btn i { pointer-events: none; }
         @media (hover: hover) and (pointer: fine) {
             .ch-gemini-top-btn:hover { opacity: 1; border-color: rgba(255,255,255,0.32); background: rgba(255,255,255,0.05); }
         }

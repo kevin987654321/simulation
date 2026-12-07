@@ -47,13 +47,13 @@
     let chGeminiOpen = false;
 
     // ============================================================
-    // 1. 頂端「卡片｜歷史」分頁切換 ＆ 右側 gemini.png 懸浮輸入框開關
+    // 1. 頂端「卡片｜歷史」分頁切換 ＆ 右側匯出／gemini.png 開關
     // ============================================================
     function switchCardsSubTab(tab) {
         if (tab !== 'history') tab = 'cards';
         cardsCurrentSubTab = tab;
 
-        // 切到「歷史」時：若原本處於卡片編輯模式，先自動結束編輯，並將「編輯」鈕位置切換為 gemini.png
+        // 切到「歷史」時：若原本處於卡片編輯模式，先自動結束編輯，並將「編輯」鈕位置切換為匯出＋gemini.png
         if (tab === 'history' && typeof isCardEditMode !== 'undefined' && isCardEditMode) {
             toggleCardEditMode();
         }
@@ -63,7 +63,7 @@
         const btnHist = document.getElementById('cards-sub-tab-history');
         const ind = document.getElementById('cards-sub-ind');
         const editBtn = document.getElementById('edit-cards-btn');
-        const geminiBtn = document.getElementById('ch-gemini-btn');
+        const topActions = document.getElementById('ch-top-actions');
         const paneList = document.getElementById('cards-pane-list');
         const paneHist = document.getElementById('cards-pane-history');
 
@@ -71,7 +71,7 @@
         if (btnHist) btnHist.classList.toggle('on', tab === 'history');
         if (ind) ind.style.transform = tab === 'history' ? 'translateX(100%)' : 'translateX(0%)';
         if (editBtn) editBtn.style.display = tab === 'history' ? 'none' : '';
-        if (geminiBtn) geminiBtn.style.display = tab === 'history' ? 'inline-flex' : 'none';
+        if (topActions) topActions.style.display = tab === 'history' ? 'inline-flex' : 'none';
 
         if (viewEl) viewEl.classList.toggle('history-mode', tab === 'history');
         if (paneList) paneList.style.display = tab === 'history' ? 'none' : 'flex';
@@ -89,12 +89,125 @@
     window.onEnterCardsView = function () {
         if (cardsCurrentSubTab === 'history') {
             const editBtn = document.getElementById('edit-cards-btn');
-            const geminiBtn = document.getElementById('ch-gemini-btn');
+            const topActions = document.getElementById('ch-top-actions');
             if (editBtn) editBtn.style.display = 'none';
-            if (geminiBtn) geminiBtn.style.display = 'inline-flex';
+            if (topActions) topActions.style.display = 'inline-flex';
             ensureChInitializedAndLoaded();
         }
     };
+
+    function chDisplayWidth(str) {
+        let w = 0;
+        for (const ch of String(str)) {
+            w += ch.charCodeAt(0) > 0x7f ? 2 : 1;
+        }
+        return w;
+    }
+
+    function chPadLeft(str, width) {
+        const s = String(str);
+        return ' '.repeat(Math.max(0, width - chDisplayWidth(s))) + s;
+    }
+
+    function chPadRight(str, width) {
+        const s = String(str);
+        return s + ' '.repeat(Math.max(0, width - chDisplayWidth(s)));
+    }
+
+    function formatActiveFilterBrief(cfg) {
+        if (!cfg || cfg.activeCount === 0) return '';
+        const parts = [];
+        if (cfg.geminiRule) parts.push(cfg.geminiRule.label);
+        if (cfg.upRule) parts.push(`上漲${cfg.upRule.val !== null ? (cfg.upRule.op === 'lt' ? ' < ' : ' > ') + cfg.upRule.val + '%' : ''}`);
+        if (cfg.downRule) parts.push(`下跌${cfg.downRule.val !== null ? (cfg.downRule.op === 'lt' ? ' < ' : ' > ') + cfg.downRule.val + '%' : ''}`);
+        const ratioNames = { upperShadowPct: '上影線佔比', lowerShadowPct: '下影線佔比', bodyPct: '實體佔比' };
+        for (let i = 0; i < cfg.ratioRules.length; i++) {
+            const r = cfg.ratioRules[i];
+            parts.push(`${ratioNames[r.prop] || r.prop}${r.op === 'lt' ? ' < ' : ' > '}${r.val}%`);
+        }
+        return parts.join('、');
+    }
+
+    function exportCardHistory() {
+        const cached = chCurrentTicker ? chDataCache.get(chCurrentTicker) : null;
+        if (!cached || !cached.days || cached.days.length === 0) {
+            if (typeof triggerDynamicFeedback === 'function') {
+                triggerDynamicFeedback('請先選取代號載入歷史資料後再匯出', 'gray', null, null);
+            }
+            return;
+        }
+        const cfg = readChFilterConfig();
+        const rows = cfg.activeCount > 0 ? cached.days.filter(d => doesDayMatchChFilters(d, cfg)) : cached.days;
+        if (rows.length === 0) {
+            if (typeof triggerDynamicFeedback === 'function') {
+                triggerDynamicFeedback('目前篩選條件下無可匯出的資料', 'gray', null, null);
+            }
+            return;
+        }
+
+        const formatted = rows.map(d => ({
+            date: d.dateStr,
+            o: d.open.toFixed(2),
+            c: d.close.toFixed(2),
+            h: d.high.toFixed(2),
+            l: d.low.toFixed(2),
+            pct: `${d.changePct >= 0 ? '+' : ''}${d.changePct.toFixed(2)}%`
+        }));
+
+        let wDate = 10, wO = 6, wC = 6, wH = 6, wL = 6, wPct = 7;
+        for (let i = 0; i < formatted.length; i++) {
+            const r = formatted[i];
+            if (r.o.length > wO) wO = r.o.length;
+            if (r.c.length > wC) wC = r.c.length;
+            if (r.h.length > wH) wH = r.h.length;
+            if (r.l.length > wL) wL = r.l.length;
+            if (r.pct.length > wPct) wPct = r.pct.length;
+        }
+
+        const filterBrief = formatActiveFilterBrief(cfg);
+        const lines = [];
+        lines.push(filterBrief ? `${cached.symbol}｜${filterBrief}` : cached.symbol);
+        lines.push('');
+        lines.push([
+            chPadRight('日期', wDate),
+            chPadLeft('開', wO),
+            chPadLeft('收', wC),
+            chPadLeft('高', wH),
+            chPadLeft('低', wL),
+            chPadLeft('漲跌%', wPct)
+        ].join(' | '));
+
+        for (let i = 0; i < formatted.length; i++) {
+            const r = formatted[i];
+            lines.push([
+                chPadRight(r.date, wDate),
+                chPadLeft(r.o, wO),
+                chPadLeft(r.c, wC),
+                chPadLeft(r.h, wH),
+                chPadLeft(r.l, wL),
+                chPadLeft(r.pct, wPct)
+            ].join(' | '));
+        }
+
+        const d = new Date();
+        const pad2 = n => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+        const safeSym = cached.symbol.replace(/[^\w.\-]+/g, '');
+        const blob = new Blob(['\uFEFF' + lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `acorntrade_history_${safeSym}_${stamp}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+        if (typeof triggerDynamicFeedback === 'function') {
+            triggerDynamicFeedback(`已匯出 ${cached.symbol}（${rows.length} 天）`, 'buy', null, 'EXPORTED');
+        }
+    }
+    window.exportCardHistory = exportCardHistory;
 
     function renderChEmptyState() {
         const listEl = document.getElementById('ch-list-wrap');
