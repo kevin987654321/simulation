@@ -259,7 +259,7 @@
     // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單
     function isTouchInsideScrollableBlock(target) {
         if (!target || typeof target.closest !== 'function') return false;
-        if (target.closest('canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
+        if (target.closest('#mobile-pull-reload-zone, #mobile-header-logo-btn, canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
             return true;
         }
         let el = target;

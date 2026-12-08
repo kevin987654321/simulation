@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v4：新增自選資產卡片「歷史」分頁與單日大圖模組 js/features/card-history.js，清單變動故升版。
-const CACHE_VERSION = 'v4';
+// v5：手機版頂端導覽列改版（右上角 logo.png 與中間下拉重新整理）與主頁極簡數值條，並改以 cache: 'no-cache' 強制向伺服器重新驗證。
+const CACHE_VERSION = 'v5';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -101,11 +101,22 @@ const CACHE_FIRST = [
 
 const APP_SHELL = [...NETWORK_FIRST, ...CACHE_FIRST];
 
-// 把清單轉成絕對網址集合，方便之後用「完整網址是否相符」做白名單比對
+function normalizeUrl(rawUrl) {
+    try {
+        const parsed = new URL(rawUrl, self.location.href);
+        parsed.search = '';
+        parsed.hash = '';
+        return parsed.href;
+    } catch (e) {
+        return rawUrl;
+    }
+}
+
+// 把清單轉成絕對網址集合（忽略版本查詢字串），方便之後做白名單比對
 function buildUrlSet(list) {
     const set = new Set();
     list.forEach((u) => {
-        try { set.add(new URL(u, self.location.href).href); } catch (e) { /* 忽略無法解析的項目 */ }
+        try { set.add(normalizeUrl(u)); } catch (e) { /* 忽略無法解析的項目 */ }
     });
     return set;
 }
@@ -134,18 +145,19 @@ self.addEventListener('fetch', (event) => {
 
     const networkFirstUrls = buildUrlSet(NETWORK_FIRST);
     const cacheFirstUrls = buildUrlSet(CACHE_FIRST);
+    const cleanReqUrl = normalizeUrl(req.url);
 
-    if (networkFirstUrls.has(req.url)) {
-        // Network First：一律先試著跟伺服器要最新版，成功就同時更新快取；
+    if (networkFirstUrls.has(cleanReqUrl)) {
+        // Network First：一律先向伺服器重新驗證要最新版（避開瀏覽器啟發式磁碟快取），成功就同時更新快取；
         // 失敗（離線／逾時）才退回本機快取，維持離線仍可開啟 App。
         event.respondWith(
-            fetch(req).then((res) => {
+            fetch(req, { cache: 'no-cache' }).then((res) => {
                 if (res && res.status === 200) {
                     const resClone = res.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone)).catch(() => {});
+                    caches.open(CACHE_NAME).then((cache) => cache.put(cleanReqUrl, resClone)).catch(() => {});
                 }
                 return res;
-            }).catch(() => caches.match(req))
+            }).catch(() => caches.match(cleanReqUrl) || caches.match(req))
         );
         return;
     }

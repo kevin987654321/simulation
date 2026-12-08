@@ -8,29 +8,71 @@
             .mobile-only { display: flex !important; }
             #mobile-header { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: rgba(10, 10, 10, 0.95); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 50; position: absolute; top: 0; left: 0; width: 100%; }
             .mobile-menu-btn { background: transparent; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 10px; margin-left: -10px; z-index: 2; }
-            .mobile-header-title { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 900; letter-spacing: 3px; font-size: 16px; color: #fff; cursor: pointer; white-space: nowrap; z-index: 1; }
+            .mobile-pull-reload-zone { position: absolute; left: 68px; right: 68px; top: 0; height: 100%; z-index: 1; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+            .mobile-header-logo-btn { background: transparent; border: none; padding: 10px; margin-right: -10px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+            .mobile-header-logo-btn:focus { outline: none; }
+            .mobile-header-logo-btn img { display: block; width: 25px; height: 25px; pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
             /* 個股詳情頁的價格顯示區塊：手機版改為靠左對齊；換行由 .detail-header-break 負責，
                這裡不再對價格區塊本身設 flex-basis:100%，讓「前往下單」按鈕能繼續跟價格同一行、排在右邊 */
             .detail-price-block { margin-left: 0; text-align: left; }
             .detail-header-break { display: block; flex-basis: 100%; width: 0; height: 0; }
-            /* ✨ 手機版頂端標題「長按手動同步」：長按後標題文字會被下面這個畫線＋填色的進度動畫取代，
-               同步進行中持續循環播放，同步結束後才換回原本的標題文字。線寬刻意加粗許多，
-               是因為圖案原本是以 496x496 的 viewBox 畫給 350px 大圖顯示用，縮小到頂端標題這種小尺寸
-               (約 32px) 後，若沿用原本的線寬（相對 viewBox 單位）會細到幾乎看不見。 */
-            .header-sync-svg { display: block; height: 32px; width: 32px; }
+            .header-sync-svg { display: block; height: 25px; width: 25px; }
             .header-sync-path {
                 fill: transparent;
                 stroke: #fff;
                 stroke-width: 22;
-                /* 🩹 原本 fill 動畫有 2s 起始延遲：CSS 的 animation-delay 只作用在「第一次」播放前，
-                   之後每次循環不會再重複延遲，導致 draw（週期2s）跟 fill（週期1s）從第二輪開始才對齊，
-                   變成「邊畫線邊閃爍填色兩次」的效果——這正是使用者覺得好看、想要從第一次播放就出現的效果。
-                   拿掉延遲後兩者從一開始就同步，第一次播放就會是這個效果。 */
                 animation:
                     header-sync-draw 2s ease-in-out infinite,
                     header-sync-fill 1s ease-in-out infinite;
             }
-            .mobile-reload-btn { width: 50px; height: 100%; cursor: pointer; z-index: 2; margin-right: -10px; position: absolute; right: 0; top: 0; }
+            /* 📱 頂端中間隱形區塊下拉重新整理：半透明黑色遮罩（達螢幕一半閾值時變亮）＋隨下拉旋轉的重新整理圖示 */
+            #mobile-pull-reload-overlay {
+                display: block;
+                position: fixed;
+                inset: 0;
+                z-index: 18500;
+                pointer-events: none;
+                opacity: 0;
+                visibility: hidden;
+                background-color: rgba(0, 0, 0, 0);
+            }
+            #mobile-pull-reload-overlay.active { visibility: visible; opacity: 1; }
+            #mobile-pull-reload-overlay.threshold-anim { transition: background-color 0.22s ease; }
+            #mobile-pull-reload-overlay.is-releasing { transition: opacity 0.24s ease, background-color 0.24s ease; }
+            .mobile-pull-reload-indicator {
+                position: fixed;
+                left: 50%;
+                top: 0;
+                width: 44px;
+                height: 44px;
+                margin-left: -22px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: rgba(22, 22, 26, 0.86);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                color: rgba(255, 255, 255, 0.65);
+                font-size: 17px;
+                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+                opacity: 0;
+                transform: translate3d(0, 0, 0) scale(0.75);
+                transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+            }
+            #mobile-pull-reload-overlay.threshold-reached .mobile-pull-reload-indicator {
+                background: rgba(255, 255, 255, 0.2);
+                border-color: rgba(255, 255, 255, 0.78);
+                color: #ffffff;
+                box-shadow: 0 0 24px rgba(255, 255, 255, 0.38), 0 6px 20px rgba(0, 0, 0, 0.4);
+            }
+            #mobile-pull-reload-overlay.is-releasing .mobile-pull-reload-indicator {
+                transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+            }
+            #mobile-pull-reload-overlay.is-reloading #mobile-pull-reload-icon {
+                animation: pullReloadSpin 0.6s linear infinite;
+            }
             
             #sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 900; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
             #sidebar-overlay.active { opacity: 1; pointer-events: auto; }
@@ -149,12 +191,13 @@
         body.boot-no-blur .ch-filter-panel,
         body.boot-no-blur .ch-gemini-input-glass,
         body.boot-no-blur .ch-gemini-reply-card,
-        body.boot-no-blur .dash-gemini-reply-card {
+        body.boot-no-blur .dash-gemini-reply-card,
+        body.boot-no-blur .mobile-pull-reload-indicator {
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
         }
 
-        /* ✨ 畫線＋填色的進度動畫 keyframes（手機版頂端標題長按同步 / 電腦版左側選單 logo 手動同步共用）：
+        /* ✨ 畫線＋填色的進度動畫 keyframes（手機版右上角 logo 長按同步 / 電腦版左側選單 logo 手動同步共用）：
            🩹 原本這兩個 @keyframes 定義在手機版專用的 @media (max-width: 768px) 區塊內，導致在該媒體查詢
            條件不成立的桌面寬度下，這兩個動畫名稱根本沒有被註冊，套用 animation:header-sync-draw/-fill 的
            元素完全不會動，stroke-dashoffset 會停在初始值（等於整條路徑長度＝完全不繪製），畫面上就變成
@@ -162,3 +205,4 @@
            @media 限制）後，桌面與手機都能正常撥放。 */
         @keyframes header-sync-draw { to { stroke-dashoffset: 0; } }
         @keyframes header-sync-fill { to { fill: #fff; stroke: transparent; } }
+        @keyframes pullReloadSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

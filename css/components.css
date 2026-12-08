@@ -432,6 +432,7 @@
         .numpad-btn.empty { background: transparent !important; border: none !important; box-shadow: none !important; pointer-events: none; }
 
         #mobile-header { display: none; }
+        #mobile-pull-reload-overlay { display: none; }
         #sidebar-overlay { display: none; }
 
         /* 🗂️ 自選資產卡片：頂端「卡片｜歷史」切換分頁（比照「開盤方向」.hub-tabs 底線滑動樣式，靠最左側對齊） */

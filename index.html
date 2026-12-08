@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=5').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/glow-fx.css">
-    <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/chart-buttons.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/mobile.css">
+    <link rel="stylesheet" href="css/base.css?v=5">
+    <link rel="stylesheet" href="css/glow-fx.css?v=5">
+    <link rel="stylesheet" href="css/layout.css?v=5">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=5">
+    <link rel="stylesheet" href="css/components.css?v=5">
+    <link rel="stylesheet" href="css/mobile.css?v=5">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -79,11 +79,16 @@
 
 <div id="content-area">
     <div id="mobile-header">
-        <button class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
-        <div class="mobile-header-title" id="mobile-header-title" onclick="handleMobileHeaderTitleClick()">
-            ACORNTRADE
+        <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+        <div class="mobile-pull-reload-zone" id="mobile-pull-reload-zone"></div>
+        <button type="button" class="mobile-header-logo-btn" id="mobile-header-logo-btn" onclick="handleMobileHeaderLogoClick()" oncontextmenu="return false;" title="點按返回首頁／長按同步儲存">
+            <img id="mobile-header-logo-img" src="logo.png" width="25" height="25" alt="AcornTrade" draggable="false">
+        </button>
+    </div>
+    <div id="mobile-pull-reload-overlay" class="mobile-pull-reload-overlay">
+        <div id="mobile-pull-reload-indicator" class="mobile-pull-reload-indicator">
+            <i class="fa-solid fa-rotate-right" id="mobile-pull-reload-icon"></i>
         </div>
-        <div class="mobile-reload-btn" onclick="location.reload()"></div>
     </div>
 
     <!-- 主儀表板 -->
@@ -1848,53 +1853,53 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js"></script>
-<script src="js/core/fx-currency.js"></script>
-<script src="js/ui/layout-sidebar.js"></script>
-<script src="js/features/achievements.js"></script>
-<script src="js/drill/drill-state.js"></script>
-<script src="js/sim/open-simulator.js"></script>
-<script src="js/sim/relay-optimizer.js"></script>
-<script src="js/sim/sim-intraday-data.js"></script>
-<script src="js/sim/open-optimizer.js"></script>
-<script src="js/sim/regime-engine.js"></script>
-<script src="js/sim/swing-module.js"></script>
-<script src="js/sim/text-export.js"></script>
-<script src="js/drill/practice-drill.js"></script>
-<script src="js/features/friends.js"></script>
-<script src="js/ui/navigation.js"></script>
-<script src="js/charts/chart-plugins.js"></script>
-<script src="js/core/state-storage.js"></script>
-<script src="js/account/cloud-sync.js"></script>
-<script src="js/account/qr-login.js"></script>
-<script src="js/account/accounts.js"></script>
-<script src="js/core/app-data.js"></script>
-<script src="js/features/reports.js"></script>
-<script src="js/core/ledger-recalc.js"></script>
-<script src="js/features/dividends-splits.js"></script>
-<script src="js/ui/watchlist-cards.js"></script>
-<script src="js/features/ticker-detail.js"></script>
-<script src="js/features/order-flow.js"></script>
-<script src="js/features/news.js"></script>
-<script src="js/trade/ticker-search.js"></script>
-<script src="js/trade/price-history.js"></script>
-<script src="js/trade/fees-settlement.js"></script>
-<script src="js/trade/orders.js"></script>
-<script src="js/trade/dca.js"></script>
-<script src="js/ui/views.js"></script>
-<script src="js/features/ledger.js"></script>
-<script src="js/charts/charts-core.js"></script>
-<script src="js/charts/charts-render.js"></script>
-<script src="js/features/card-history.js"></script>
-<script src="js/ui/settings-bindings.js"></script>
-<script src="js/ai/gemini-advisor.js"></script>
-<script src="js/ui/numpad.js"></script>
-<script src="js/boot/boot.js"></script>
-<script src="js/ui/glow-fx.js"></script>
-<script src="js/main.js"></script>
-<script src="js/sim/sim-hub.js"></script>
-<script src="js/sim/alpaca-key-panel.js"></script>
-<script src="js/sim/live-intraday-monitor.js"></script>
+<script src="js/ui/mobile-num-input.js?v=5"></script>
+<script src="js/core/fx-currency.js?v=5"></script>
+<script src="js/ui/layout-sidebar.js?v=5"></script>
+<script src="js/features/achievements.js?v=5"></script>
+<script src="js/drill/drill-state.js?v=5"></script>
+<script src="js/sim/open-simulator.js?v=5"></script>
+<script src="js/sim/relay-optimizer.js?v=5"></script>
+<script src="js/sim/sim-intraday-data.js?v=5"></script>
+<script src="js/sim/open-optimizer.js?v=5"></script>
+<script src="js/sim/regime-engine.js?v=5"></script>
+<script src="js/sim/swing-module.js?v=5"></script>
+<script src="js/sim/text-export.js?v=5"></script>
+<script src="js/drill/practice-drill.js?v=5"></script>
+<script src="js/features/friends.js?v=5"></script>
+<script src="js/ui/navigation.js?v=5"></script>
+<script src="js/charts/chart-plugins.js?v=5"></script>
+<script src="js/core/state-storage.js?v=5"></script>
+<script src="js/account/cloud-sync.js?v=5"></script>
+<script src="js/account/qr-login.js?v=5"></script>
+<script src="js/account/accounts.js?v=5"></script>
+<script src="js/core/app-data.js?v=5"></script>
+<script src="js/features/reports.js?v=5"></script>
+<script src="js/core/ledger-recalc.js?v=5"></script>
+<script src="js/features/dividends-splits.js?v=5"></script>
+<script src="js/ui/watchlist-cards.js?v=5"></script>
+<script src="js/features/ticker-detail.js?v=5"></script>
+<script src="js/features/order-flow.js?v=5"></script>
+<script src="js/features/news.js?v=5"></script>
+<script src="js/trade/ticker-search.js?v=5"></script>
+<script src="js/trade/price-history.js?v=5"></script>
+<script src="js/trade/fees-settlement.js?v=5"></script>
+<script src="js/trade/orders.js?v=5"></script>
+<script src="js/trade/dca.js?v=5"></script>
+<script src="js/ui/views.js?v=5"></script>
+<script src="js/features/ledger.js?v=5"></script>
+<script src="js/charts/charts-core.js?v=5"></script>
+<script src="js/charts/charts-render.js?v=5"></script>
+<script src="js/features/card-history.js?v=5"></script>
+<script src="js/ui/settings-bindings.js?v=5"></script>
+<script src="js/ai/gemini-advisor.js?v=5"></script>
+<script src="js/ui/numpad.js?v=5"></script>
+<script src="js/boot/boot.js?v=5"></script>
+<script src="js/ui/glow-fx.js?v=5"></script>
+<script src="js/main.js?v=5"></script>
+<script src="js/sim/sim-hub.js?v=5"></script>
+<script src="js/sim/alpaca-key-panel.js?v=5"></script>
+<script src="js/sim/live-intraday-monitor.js?v=5"></script>
 
 </body>
 </html>

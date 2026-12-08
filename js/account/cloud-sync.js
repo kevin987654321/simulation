@@ -56,16 +56,17 @@
     // 且沒有 fill/stroke 設定的規則覆蓋過去），path 就會退回瀏覽器預設的「純黑色實心填滿」，
     // 在接近全黑的側邊選單背景上等於完全看不見，變成「logo 直接變空白」。改成行內樣式後，
     // 顏色／線寬／動畫都直接寫在元素上，優先權高於任何外部樣式表規則，不會再被覆蓋掉。
-    function buildSidebarSyncLogo() {
+    function buildSyncLogoSvg(targetId, sizePx = 25) {
         const wrapper = document.createElement('div');
         wrapper.innerHTML = MOBILE_HEADER_SYNC_SVG;
         const svg = wrapper.firstElementChild;
         svg.removeAttribute('class');
-        svg.id = 'sidebar-logo-img';
+        svg.id = targetId;
         svg.style.display = 'block';
-        svg.style.width = '25px';
-        svg.style.height = '25px';
+        svg.style.width = `${sizePx}px`;
+        svg.style.height = `${sizePx}px`;
         svg.style.flexShrink = '0';
+        svg.style.pointerEvents = 'none';
         svg.querySelectorAll('path').forEach(path => {
             path.removeAttribute('class');
             path.style.fill = 'transparent';
@@ -75,96 +76,123 @@
         });
         return svg;
     }
+    function buildSidebarSyncLogo() {
+        return buildSyncLogoSvg('sidebar-logo-img', 25);
+    }
+    function swapElementWithSyncLogo(targetId, sizePx = 25) {
+        const el = document.getElementById(targetId);
+        if (!el) return null;
+        const originalOuterHTML = el.outerHTML;
+        const svg = buildSyncLogoSvg(targetId, sizePx);
+        el.replaceWith(svg);
+        svg.querySelectorAll('path').forEach(path => {
+            const len = path.getTotalLength();
+            path.style.strokeDasharray = len;
+            path.style.strokeDashoffset = len;
+        });
+        return () => {
+            const cur = document.getElementById(targetId);
+            if (cur) cur.outerHTML = originalOuterHTML;
+        };
+    }
     async function manualSyncAccount(accountId) {
         const btn = document.getElementById(`manual-sync-btn-${accountId}`);
         const originalHtml = btn ? btn.innerHTML : null;
         if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 同步中...`; }
-        const sidebarLogoOriginalOuterHTML = (() => {
-            const el = document.getElementById('sidebar-logo-img');
-            if (!el) return null;
-            const originalOuterHTML = el.outerHTML;
-            const svg = buildSidebarSyncLogo();
-            el.replaceWith(svg);
-            svg.querySelectorAll('path').forEach(path => {
-                const len = path.getTotalLength();
-                path.style.strokeDasharray = len;
-                path.style.strokeDashoffset = len;
-            });
-            return originalOuterHTML;
-        })();
+        const activeAcc = (typeof getActiveAccount === 'function') ? getActiveAccount() : null;
+        if (activeAcc && activeAcc.id === accountId && (typeof drillActive === 'undefined' || !drillActive)) {
+            if (typeof state !== 'undefined' && state && typeof state.cash === 'number') {
+                state.cash = Math.round(state.cash * 100) / 100;
+            }
+            if (typeof persistAccountState === 'function') {
+                persistAccountState(activeAcc.storageKey, state);
+            }
+        }
+        const restoreSidebarLogo = swapElementWithSyncLogo('sidebar-logo-img', 25);
+        const restoreMobileLogo = swapElementWithSyncLogo('mobile-header-logo-img', 25);
         try {
-            await cloudSyncAccount(accountId, { silent: false });
+            const acc = ACCOUNTS.find(a => a.id === accountId);
+            const canCloudSync = !!(acc && acc.syncEnabled && acc.hasPassword);
+            const [result] = await Promise.all([
+                cloudSyncAccount(accountId, { silent: false }),
+                new Promise(resolve => setTimeout(resolve, 2000))
+            ]);
+            if (!canCloudSync && typeof triggerDynamicFeedback === 'function') {
+                triggerDynamicFeedback(`「${acc ? acc.name : '目前帳號'}」已儲存本機進度`, 'buy', null, null);
+            }
+            return result;
         } finally {
             if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
-            if (sidebarLogoOriginalOuterHTML) {
-                const cur = document.getElementById('sidebar-logo-img');
-                if (cur) cur.outerHTML = sidebarLogoOriginalOuterHTML;
-            }
+            if (restoreSidebarLogo) restoreSidebarLogo();
+            if (restoreMobileLogo) restoreMobileLogo();
         }
     }
 
 
     /* =========================================
-       ✨ 手機版頂端標題「長按手動同步」
-       長按頂端標題（原本點一下是回首頁）觸發手動同步至雲端，同步進行中標題文字會被替換成
-       一個畫線＋填色的循環動畫，充當進度指示；同步完成（不論成功或失敗）後才換回原本的標題文字。
+       ✨ 手機版右上角 logo.png「點按回首頁／長按播放 SVG 動畫並儲存」
+       長按右上角 logo.png 觸發儲存與雲端同步，進行中 logo.png 會替換成與電腦版左上角一致的
+       畫線＋填色循環動畫；完成後換回原本的 logo.png。一般短按則直接返回首頁。
        ========================================= */
     // 取自附帶的「動畫.html」：畫線動畫用的向量路徑（viewBox 0 0 496 496），這裡只保留 <path> 本身，
-    // 樣式與播放邏輯改由下面的 JS／CSS 接手，才能在同步完成後動態換回文字。
+    // 樣式與播放邏輯改由 JS 行內樣式接手，結束後動態換回原本的 logo.png。
     const MOBILE_HEADER_SYNC_SVG = `<svg class="header-sync-svg" viewBox="0 0 496 496" xmlns="http://www.w3.org/2000/svg">
         <path class="header-sync-path" d="M259.178833,91.620316 C266.152069,94.934486 272.700317,98.379951 277.908752,103.589928 C283.011871,108.694580 289.504822,108.220306 295.551880,108.523460 C344.408264,110.972809 385.764587,129.306213 418.210571,166.279938 C437.514679,188.277908 448.762573,214.225723 454.480133,242.844391 C458.486877,262.899597 459.683197,283.179657 458.057190,303.347961 C455.578064,334.098083 446.966400,363.327271 431.471344,390.274506 C425.828156,400.088501 420.326691,409.922821 411.079712,417.090759 C401.337677,424.642487 390.129456,426.322052 378.938690,423.606262 C364.540344,420.112030 355.471100,409.974640 352.789398,395.285614 C348.311829,370.759674 331.376770,359.983490 309.402649,358.832397 C295.328979,358.095123 282.177917,364.178741 270.123108,371.666809 C263.031036,376.072144 256.557739,381.220581 250.735092,387.259766 C241.262070,397.084961 231.579987,406.681915 220.445496,414.722229 C210.753357,421.721039 200.168716,425.218903 188.206848,424.324493 C183.785828,423.993866 180.937454,421.597290 180.750931,417.189270 C180.006531,399.597839 184.693558,383.705048 195.955185,369.903229 C206.505859,356.972778 220.039047,347.552246 233.303284,337.809631 C249.422501,325.970062 265.001678,313.588318 276.214508,296.636841 C279.072357,292.316376 281.273468,287.668671 283.318329,282.933533 C284.305695,280.647156 284.890503,278.276733 282.161041,276.882874 C279.273407,275.408264 277.488159,277.089111 276.189972,279.582947 C270.214691,291.061584 262.165863,300.963959 252.975311,309.986420 C231.483459,331.085205 206.158264,343.900024 175.813232,346.484253 C149.076248,348.761230 123.219795,345.956085 99.448463,332.908020 C75.099579,319.542847 55.906422,300.830475 44.203632,275.147919 C41.824776,269.927307 40.333305,264.570740 40.635674,258.772461 C40.765663,256.279724 40.864357,253.754517 40.623890,251.278397 C39.229172,236.916824 44.315315,225.222595 55.027901,215.813095 C55.636559,215.278473 56.553093,215.094360 58.105061,214.397446 C47.136478,210.994873 47.093258,206.782822 49.126503,196.286469 C58.953934,145.553680 88.471291,110.264412 135.872742,90.230148 C159.810760,80.112732 185.263123,76.740616 211.014023,78.939468 C227.458420,80.343643 243.866089,83.606644 259.178833,91.620316 M136.503616,233.121658 C144.786255,246.569733 142.371689,261.336639 141.762207,275.878571 C141.748871,276.197021 141.555679,276.506714 141.453873,276.822906 C139.672470,282.355927 135.646469,284.320007 128.203781,283.285614 C124.147514,282.721924 121.954041,279.328796 121.586708,274.190399 C121.202812,268.820343 123.540802,263.639709 122.546143,258.315155 C119.906662,244.185638 113.130081,233.393616 99.015381,227.868622 C87.272476,223.272034 76.484428,225.429337 68.034691,233.573547 C59.872730,241.440384 57.895439,251.962448 62.643532,263.040070 C69.257164,278.470093 78.753258,291.687988 92.143456,301.942200 C117.020317,320.992889 144.724258,330.928772 176.218674,325.581726 C210.863998,319.699646 237.971298,301.805145 255.688583,271.107758 C261.898224,260.348755 269.617493,255.256287 282.520325,255.260300 C293.603180,255.263733 305.389618,266.589325 305.275238,277.835114 C305.207489,284.496338 303.793732,290.647491 301.116241,296.641022 C293.077911,314.634827 279.167938,327.863403 264.887634,340.645691 C252.624786,351.622131 238.806305,360.669922 225.722229,370.631287 C216.291367,377.811310 209.236404,386.688721 204.652725,398.930786 C207.553680,396.997284 209.546921,395.812256 211.383438,394.420441 C220.291763,387.669067 228.327454,379.964722 235.997787,371.851624 C260.099091,346.359039 289.156647,334.684723 324.461945,339.600403 C347.098541,342.752197 368.546417,363.051819 372.374664,385.748535 C372.986115,389.373566 374.082428,392.838776 375.912476,396.058075 C379.849426,402.983734 387.770813,405.271545 394.696198,401.525299 C399.352203,399.006653 403.062958,395.586182 405.661835,390.927795 C408.173676,386.425354 410.909943,382.047974 413.415619,377.542206 C429.296692,348.984344 437.970459,318.240387 438.409393,285.694916 C438.726898,262.149475 433.622498,239.207993 424.412598,217.374863 C418.093170,202.393829 409.756073,188.649399 398.660065,176.685349 C378.358093,154.795135 352.980194,141.580582 324.521240,133.886292 C317.494904,131.986603 310.337006,130.067322 302.416687,130.163757 C303.233246,131.666473 303.776947,132.665833 304.319519,133.665817 C312.102661,148.009659 316.951752,163.276093 318.159485,179.563553 C318.603638,185.553360 315.583496,188.834198 310.674591,189.347061 C301.758698,190.278580 298.859619,186.426895 297.822876,180.893448 C296.963898,176.308762 295.841309,171.820633 294.606873,167.349915 C290.928406,154.027313 284.896393,141.897430 275.927246,131.317307 C274.350067,129.456818 272.912506,127.160332 269.871216,127.606369 C259.716431,129.095673 249.491623,129.949539 239.372131,131.889343 C232.066605,133.289734 225.136490,136.649414 217.489349,136.262024 C212.523285,136.010452 208.851227,132.289215 208.667328,127.338562 C208.405243,120.282173 210.736038,117.249893 217.655548,115.164734 C226.421539,112.523155 235.542526,111.445686 245.190613,109.308769 C166.206543,76.537895 76.553574,130.129715 69.132538,207.236252 C76.200897,205.167374 83.362114,205.914139 90.472656,205.622192 C111.521431,204.758011 125.457748,215.837189 136.503616,233.121658 z"></path>
         <path class="header-sync-path" d="M163.737595,208.556061 C168.357605,195.675308 183.182693,191.818542 192.254745,200.715836 C196.543381,204.921860 198.265625,214.504791 195.190323,220.696320 C192.366333,226.381836 187.732788,229.538834 180.883209,229.422821 C168.315140,229.209961 163.488083,223.690872 163.737595,208.556061 z"></path>
     </svg>`;
 
-    let mobileHeaderTitleOriginalHTML = null; // 標題原本的文字內容，同步結束後要換回來
     let mobileHeaderLongPressTimer = null;
-    let mobileHeaderLongPressTriggered = false; // 這次按壓是否已經被判定為長按（用來擋掉放開手指後接著觸發的 click 導頁）
+    let mobileHeaderLongPressTriggered = false; // 這次按壓是否已被判定為長按（用來擋掉放開手指後接著觸發的 click 導頁）
     let mobileHeaderSyncing = false; // 避免同步進行中被重複長按觸發
 
-    // 一般點一下（非長按）：回首頁。若剛剛才由長按觸發過同步，這次放開手指產生的 click 要被忽略掉。
-    function handleMobileHeaderTitleClick() {
+    // 一般點一下（非長按）：返回首頁。若剛剛才由長按觸發過同步儲存，這次放開手指產生的 click 忽略掉。
+    function handleMobileHeaderLogoClick() {
         if (mobileHeaderLongPressTriggered) { mobileHeaderLongPressTriggered = false; return; }
-        switchView('view-dashboard', document.querySelectorAll('.menu-item')[0], true);
+        if (typeof drillActive !== 'undefined' && drillActive) return;
+        const dashMenuItem = document.getElementById('menu-item-dashboard') || document.querySelectorAll('.menu-item')[0];
+        switchView('view-dashboard', dashMenuItem, true);
+    }
+    function handleMobileHeaderTitleClick() {
+        handleMobileHeaderLogoClick();
     }
 
     async function triggerMobileHeaderManualSync() {
         if (mobileHeaderSyncing) return;
-        const titleEl = document.getElementById('mobile-header-title');
-        if (!titleEl) return;
+        const logoBtn = document.getElementById('mobile-header-logo-btn');
+        if (!logoBtn) return;
         const acc = (typeof getActiveAccount === 'function') ? getActiveAccount() : null;
-        if (!acc) return; // 理論上不會發生（一定有使用中的帳號），保險起見沒有帳號就不觸發
+        if (!acc) return;
         mobileHeaderSyncing = true;
-        if (navigator.vibrate) navigator.vibrate(15); // 輕微震動回饋，讓使用者感受到長按已被觸發
-        if (mobileHeaderTitleOriginalHTML === null) mobileHeaderTitleOriginalHTML = titleEl.innerHTML;
-        titleEl.innerHTML = MOBILE_HEADER_SYNC_SVG;
-        // 關鍵同步步驟：動態取得每條路徑的真實長度，讓「畫線」動畫的起點（完全隱藏）與終點（畫完整條線）精準對齊，
-        // 兩條路徑長度不同（外框大圖案 vs 小圓點），寫死一個共用數值會導致長度對不上
-        titleEl.querySelectorAll('.header-sync-path').forEach(path => {
-            const len = path.getTotalLength();
-            path.style.strokeDasharray = len;
-            path.style.strokeDashoffset = len;
-        });
+        if (navigator.vibrate) navigator.vibrate(15);
         try {
             await manualSyncAccount(acc.id);
         } finally {
-            titleEl.innerHTML = mobileHeaderTitleOriginalHTML;
             mobileHeaderSyncing = false;
         }
     }
 
-    // 長按判定：手指按住超過 550ms 視為長按，中途手指移動或提早放開則視為一般點擊、取消長按判定
-    function setupMobileHeaderTitleLongPress() {
-        const titleEl = document.getElementById('mobile-header-title');
-        if (!titleEl) return;
+    // 長按判定：按住超過 550ms 視為長按，中途手指大幅移動（>10px）或提早放開則視為一般點擊
+    function setupMobileHeaderLogoLongPress() {
+        const logoBtn = document.getElementById('mobile-header-logo-btn');
+        if (!logoBtn) return;
         const LONG_PRESS_MS = 550;
+        let pressStartX = 0, pressStartY = 0, lastTouchTime = 0;
 
         function cancelPressTimer() {
             clearTimeout(mobileHeaderLongPressTimer);
             mobileHeaderLongPressTimer = null;
         }
 
-        titleEl.addEventListener('touchstart', function () {
+        logoBtn.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+        });
+
+        logoBtn.addEventListener('touchstart', function (e) {
+            lastTouchTime = Date.now();
             if (mobileHeaderSyncing) return;
+            const t = e.touches[0];
+            pressStartX = t ? t.clientX : 0;
+            pressStartY = t ? t.clientY : 0;
             mobileHeaderLongPressTriggered = false;
             cancelPressTimer();
             mobileHeaderLongPressTimer = setTimeout(() => {
@@ -173,15 +201,212 @@
             }, LONG_PRESS_MS);
         }, { passive: true });
 
-        titleEl.addEventListener('touchend', function (e) {
+        logoBtn.addEventListener('touchmove', function (e) {
+            if (!mobileHeaderLongPressTimer) return;
+            const t = e.touches[0];
+            if (!t) return;
+            if (Math.hypot(t.clientX - pressStartX, t.clientY - pressStartY) > 10) {
+                cancelPressTimer();
+            }
+        }, { passive: true });
+
+        logoBtn.addEventListener('touchend', function (e) {
+            lastTouchTime = Date.now();
             cancelPressTimer();
-            if (mobileHeaderLongPressTriggered) e.preventDefault(); // 長按已觸發同步，這次放開不要再讓瀏覽器補發 click 導去首頁
+            if (mobileHeaderLongPressTriggered) {
+                if (e.cancelable) e.preventDefault();
+                setTimeout(() => { mobileHeaderLongPressTriggered = false; }, 350);
+            }
         }, { passive: false });
 
-        titleEl.addEventListener('touchmove', cancelPressTimer, { passive: true });
-        titleEl.addEventListener('touchcancel', cancelPressTimer, { passive: true });
+        logoBtn.addEventListener('touchcancel', cancelPressTimer, { passive: true });
+
+        // 支援桌面端手機模擬／滑鼠長按測試
+        logoBtn.addEventListener('mousedown', function (e) {
+            if (e.button !== 0 || Date.now() - lastTouchTime < 600 || mobileHeaderSyncing) return;
+            pressStartX = e.clientX;
+            pressStartY = e.clientY;
+            mobileHeaderLongPressTriggered = false;
+            cancelPressTimer();
+            mobileHeaderLongPressTimer = setTimeout(() => {
+                mobileHeaderLongPressTriggered = true;
+                triggerMobileHeaderManualSync();
+            }, LONG_PRESS_MS);
+        });
+        logoBtn.addEventListener('mousemove', function (e) {
+            if (!mobileHeaderLongPressTimer) return;
+            if (Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > 10) cancelPressTimer();
+        });
+        logoBtn.addEventListener('mouseup', function () {
+            cancelPressTimer();
+            if (mobileHeaderLongPressTriggered) {
+                setTimeout(() => { mobileHeaderLongPressTriggered = false; }, 350);
+            }
+        });
+        logoBtn.addEventListener('mouseleave', function () {
+            cancelPressTimer();
+            if (mobileHeaderLongPressTriggered) {
+                setTimeout(() => { mobileHeaderLongPressTriggered = false; }, 350);
+            }
+        });
     }
-    setupMobileHeaderTitleLongPress();
+    setupMobileHeaderLogoLongPress();
+
+    /* =========================================
+       📱 手機版頂端中間隱形區塊「下拉重新整理」
+       從原本標題的位置往下拉：過程中出現重新整理圖示並隨下拉距離旋轉、畫面逐漸浮現半透明黑色遮罩；
+       當下拉超過螢幕一半高度（閾值）時畫面與圖示變亮，此時放開即重新整理網頁。
+       ========================================= */
+    function setupMobileCenterPullToReload() {
+        const zone = document.getElementById('mobile-pull-reload-zone');
+        const overlay = document.getElementById('mobile-pull-reload-overlay');
+        const indicator = document.getElementById('mobile-pull-reload-indicator');
+        const icon = document.getElementById('mobile-pull-reload-icon');
+        if (!zone || !overlay || !indicator || !icon) return;
+
+        let isPulling = false;
+        let isReloading = false;
+        let overlayShown = false;
+        let overThreshold = false;
+        let startY = 0;
+        let currentY = 0;
+        let releaseTimer = null;
+        let animClearTimer = null;
+        let lastTouchTs = 0;
+
+        function startPull(clientY) {
+            if (isReloading || window.innerWidth > 768) return;
+            const sb = document.getElementById('sidebar');
+            if (sb && sb.classList.contains('open')) return;
+            clearTimeout(releaseTimer);
+            clearTimeout(animClearTimer);
+            isPulling = true;
+            overlayShown = false;
+            overThreshold = false;
+            startY = clientY;
+            currentY = clientY;
+            overlay.classList.remove('is-releasing', 'threshold-reached', 'threshold-anim', 'is-reloading');
+        }
+
+        function movePull(clientY, rawEvent) {
+            if (!isPulling || isReloading) return;
+            currentY = clientY;
+            const pullDist = Math.max(0, currentY - startY);
+            if (pullDist > 4 && rawEvent && rawEvent.cancelable) rawEvent.preventDefault();
+            if (pullDist <= 6 && !overlayShown) return;
+
+            if (!overlayShown) {
+                overlayShown = true;
+                overlay.classList.add('active');
+                overlay.style.opacity = '1';
+            }
+
+            const vh = Math.max(200, window.innerHeight || 800);
+            const halfScreenY = vh * 0.5;
+            const thresholdDist = Math.max(80, halfScreenY - startY);
+            const progress = pullDist / thresholdDist;
+            const nowOver = currentY > halfScreenY;
+
+            if (nowOver !== overThreshold) {
+                overThreshold = nowOver;
+                clearTimeout(animClearTimer);
+                overlay.classList.add('threshold-anim');
+                overlay.classList.toggle('threshold-reached', nowOver);
+                if (nowOver) {
+                    overlay.style.backgroundColor = 'rgba(255, 255, 255, 0.11)';
+                    if (navigator.vibrate) navigator.vibrate(12);
+                } else {
+                    overlay.style.backgroundColor = `rgba(0, 0, 0, ${(0.68 * Math.min(1, progress)).toFixed(3)})`;
+                    animClearTimer = setTimeout(() => {
+                        if (!overThreshold) overlay.classList.remove('threshold-anim');
+                    }, 230);
+                }
+            } else if (!nowOver) {
+                overlay.style.backgroundColor = `rgba(0, 0, 0, ${(0.68 * Math.min(1, progress)).toFixed(3)})`;
+            }
+
+            const startCenterY = 26;
+            const centerY = currentY <= halfScreenY
+                ? (startCenterY + (halfScreenY - startCenterY) * Math.min(1, progress))
+                : (halfScreenY + (currentY - halfScreenY) * 0.28);
+            const indOpacity = Math.min(1, Math.max(0, (pullDist - 6) / 36));
+            const scale = nowOver ? 1.12 : (0.76 + 0.24 * Math.min(1, progress));
+
+            indicator.style.opacity = indOpacity.toFixed(3);
+            indicator.style.transform = `translate3d(0, ${(centerY - 22).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            icon.style.transform = `rotate(${(progress * 360).toFixed(1)}deg)`;
+        }
+
+        function endPull() {
+            if (!isPulling || isReloading) return;
+            isPulling = false;
+            if (!overlayShown) return;
+
+            const vh = Math.max(200, window.innerHeight || 800);
+            const halfScreenY = vh * 0.5;
+            const pullDist = Math.max(0, currentY - startY);
+
+            if (currentY > halfScreenY && pullDist > 30) {
+                isReloading = true;
+                overlay.classList.add('is-reloading', 'threshold-reached');
+                indicator.style.opacity = '1';
+                indicator.style.transform = `translate3d(0, ${(halfScreenY - 22).toFixed(1)}px, 0) scale(1.1)`;
+                setTimeout(() => { location.reload(); }, 140);
+                return;
+            }
+
+            clearTimeout(animClearTimer);
+            overlay.classList.remove('threshold-reached', 'threshold-anim');
+            overlay.classList.add('is-releasing');
+            overlay.style.opacity = '0';
+            overlay.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+            indicator.style.opacity = '0';
+            indicator.style.transform = 'translate3d(0, 0px, 0) scale(0.65)';
+            releaseTimer = setTimeout(() => {
+                overlay.classList.remove('active', 'is-releasing');
+                overlay.style.opacity = '';
+                overlay.style.backgroundColor = '';
+                indicator.style.opacity = '';
+                indicator.style.transform = '';
+                icon.style.transform = '';
+                overlayShown = false;
+            }, 270);
+        }
+
+        zone.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 1) return;
+            lastTouchTs = Date.now();
+            startPull(e.touches[0].clientY);
+        }, { passive: true });
+
+        zone.addEventListener('touchmove', function (e) {
+            if (!isPulling || !e.touches.length) return;
+            lastTouchTs = Date.now();
+            movePull(e.touches[0].clientY, e);
+        }, { passive: false });
+
+        zone.addEventListener('touchend', function () {
+            lastTouchTs = Date.now();
+            endPull();
+        }, { passive: true });
+
+        zone.addEventListener('touchcancel', endPull, { passive: true });
+
+        // 同時支援滑鼠拖曳（便於瀏覽器手機版預覽測試）
+        zone.addEventListener('mousedown', function (e) {
+            if (e.button !== 0 || Date.now() - lastTouchTs < 600) return;
+            startPull(e.clientY);
+        });
+        window.addEventListener('mousemove', function (e) {
+            if (!isPulling || Date.now() - lastTouchTs < 600) return;
+            movePull(e.clientY, e);
+        });
+        window.addEventListener('mouseup', function () {
+            if (!isPulling || Date.now() - lastTouchTs < 600) return;
+            endPull();
+        });
+    }
+    setupMobileCenterPullToReload();
 
     // 依目前使用中帳號的變動，延遲(去抖動)自動推送至雲端，避免頻繁操作時過度發送請求
     let cloudSyncDebounceTimer = null;

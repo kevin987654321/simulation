@@ -210,7 +210,7 @@
             box-sizing: border-box;
         }
         body.drilling #drill-control-bar { display: flex; }
-        body.drilling #sidebar, body.drilling #sidebar-overlay, body.drilling .mobile-menu-btn, body.drilling .standalone-mode-btn { display: none !important; }
+        body.drilling #sidebar, body.drilling #sidebar-overlay, body.drilling .mobile-menu-btn, body.drilling .mobile-header-logo-btn, body.drilling .standalone-mode-btn { display: none !important; }
         body.drilling .view-section.active { bottom: calc(var(--drill-bar-h) + env(safe-area-inset-bottom)); }
         #drill-time-slider { width: 100%; margin: 0; height: 12px; }
         .drill-bar-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow: hidden; }
