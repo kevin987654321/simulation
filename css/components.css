@@ -90,13 +90,29 @@
         .exec-btn:active:not(:disabled) { transform: scale(0.95); }
         .exec-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: rgba(255,255,255,0.1) !important; color: #666 !important; background: rgba(255,255,255,0.05) !important; box-shadow: none !important; }
 
-        #ai-commander { height: 230px; flex-shrink: 0; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid transparent; overflow: hidden; position: relative; }
-        .ai-header { padding: 8px 16px; background: transparent; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: bold; }
+        #ai-commander { height: auto; flex-shrink: 0; display: flex; flex-direction: column; border: none; overflow: visible; position: relative; }
+        .dash-gemini-reply-card {
+            display: none; flex-direction: column;
+            position: absolute; left: 16px; right: 16px; bottom: 100%; margin-bottom: 4px; z-index: 35;
+            max-height: 230px;
+            background: rgba(18, 18, 22, 0.56);
+            backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 10px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .dash-gemini-reply-card.show { display: flex; }
+        .dash-gemini-reply-card.picker-open { min-height: 215px; }
+        .dash-gemini-reply-head {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,0.07);
+            font-size: 11.5px; font-weight: bold; color: #eee; flex-shrink: 0;
+        }
         .chat-output-wrapper { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-        .chat-display { flex: 1; padding: 10px 16px; font-size: 12.5px; color: #aaa; overflow-y: auto; line-height: 1.6; font-family: monospace; }
-        /* ✨ Gemini 輸入框與發送鍵：同一個外框內的一個整體區塊，中間不加分隔線，
-           外層 .chat-input-area 仍維持無底色、僅作外距與上緣分隔線；合併後的區塊本身才有邊框。 */
-        .chat-input-area { padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; background: transparent; position: relative; }
+        .chat-display { flex: 1; max-height: 185px; padding: 10px 14px; font-size: 12.5px; color: #aaa; overflow-y: auto; line-height: 1.6; font-family: monospace; }
+        /* ✨ Gemini 輸入框與發送鍵：無區塊化極簡設計，僅保留同一個輸入框整體 */
+        .chat-input-area { padding: 4px 16px 10px 16px; border-top: none; display: flex; background: transparent; position: relative; }
         .chat-input-group { flex: 1; display: flex; align-items: stretch; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; overflow: hidden; background: rgba(0,0,0,0.2); }
         .chat-input-area input { flex: 1; background: transparent; border: none; border-radius: 0; padding: 8px 12px; color: #fff; font-size: 12px; outline: none; transition: opacity 0.2s; }
         .chat-input-area input:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -370,11 +386,12 @@
         .price-rsi-container.price-flash-up { animation: priceBlockFlashUp 0.5s ease-out; }
         .price-rsi-container.price-flash-down { animation: priceBlockFlashDown 0.5s ease-out; }
 
-        /* AI Mini Ticker 手機專屬外觀 */
-        .ai-mini-ticker .select-input-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; min-height: 26px; padding: 0 4px; background: rgba(0,0,0,0.5); }
+        /* 圖表右上角小型代號選擇器外觀 */
+        .ai-mini-ticker { width: 76px; flex-shrink: 0; }
+        .ai-mini-ticker .select-input-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; min-height: 26px; height: 26px; padding: 0 5px; background: rgba(0,0,0,0.42); box-sizing: border-box; }
         .ai-mini-ticker .select-input-box:focus-within { border-color: var(--color-acc); }
-        .ai-mini-ticker input { flex: 1; background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-weight: bold; font-size: 11px; padding: 4px 0; text-align: center; width: 100%; }
-        .ai-mini-ticker .select-dropdown-btn { padding: 0 0 0 2px; font-size: 10px; background: transparent; border: none; color: #888; }
+        .ai-mini-ticker input { flex: 1; min-width: 0; background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-weight: bold; font-size: 11px; padding: 0; text-align: center; width: 100%; text-transform: uppercase; }
+        .ai-mini-ticker .select-dropdown-btn { padding: 0 0 0 3px; font-size: 9.5px; background: transparent; border: none; color: #888; cursor: pointer; }
 
         /* 📱 手機端極簡玻璃數字小鍵盤專屬樣式 */
         .glass-numpad {

@@ -58,12 +58,31 @@
         // 以及貨幣庫存台幣等值）快取進 state.totalAssetsTWD，隨帳號資料一起存本機並同步雲端，讓後端 get_public_profile /
         // add_friend_mutual 可以直接讀這個已經算好的正確總資產，而不必自己在後端重算（後端沒有即時報價與匯率）
         state.totalAssetsTWD = nav;
-        document.getElementById("nav-total").innerText = `$ ${Math.floor(nav).toLocaleString()}`; { const _pb = getPendingBuyPayable('TWD'), _ps = getPendingSettlement('TWD'), _navCashEl = document.getElementById("nav-cash");
-            _navCashEl.innerText = `$ ${Math.floor(getSettledBalance('TWD')).toLocaleString()}`;
+        document.getElementById("nav-total").innerText = `$ ${Math.floor(nav).toLocaleString()}`;
+        const settledCashTWD = getSettledBalance('TWD');
+        { const _pb = getPendingBuyPayable('TWD'), _ps = getPendingSettlement('TWD'), _navCashEl = document.getElementById("nav-cash");
+            _navCashEl.innerText = `$ ${Math.floor(settledCashTWD).toLocaleString()}`;
             _navCashEl.title = (_pb > 0.5 || _ps > 0.5) ? `帳戶餘額（依交割日計）。待付款 ${Math.floor(_pb).toLocaleString()}、待入帳 ${Math.floor(_ps).toLocaleString()}；目前可用 ${Math.floor(state.cash - _ps).toLocaleString()}` : ''; }
         document.getElementById("nav-holdings").innerText = `$ ${Math.floor(holdingsVal).toLocaleString()}`;
         document.getElementById("nav-pnl").innerText = `${pnl >= 0 ? '+' : ''}$ ${Math.floor(pnl).toLocaleString()} (${totalCost > 0 ? ((pnl/totalCost)*100).toFixed(1) : 0}%)`;
         document.getElementById("nav-pnl").style.color = pnl >= 0 ? "var(--color-up)" : "var(--color-down)";
+
+        // 極簡數值條：白色線條「可用現金餘額 + 證券庫存總值 = 100%」
+        const cashForBar = Math.max(0, settledCashTWD);
+        const holdingsForBar = Math.max(0, holdingsVal);
+        const barSum = cashForBar + holdingsForBar;
+        const cashBarPct = barSum > 0 ? (cashForBar / barSum) * 100 : 0;
+        const holdingsBarPct = barSum > 0 ? (100 - cashBarPct) : 0;
+        const cashBarEl = document.getElementById('nav-cash-bar-fill');
+        const holdingsBarEl = document.getElementById('nav-holdings-bar-fill');
+        if (cashBarEl) {
+            cashBarEl.style.width = `${cashBarPct.toFixed(2)}%`;
+            cashBarEl.style.minWidth = (cashBarPct > 0 && cashBarPct < 2.5) ? '4px' : '0px';
+        }
+        if (holdingsBarEl) {
+            holdingsBarEl.style.width = `${holdingsBarPct.toFixed(2)}%`;
+            holdingsBarEl.style.minWidth = (holdingsBarPct > 0 && holdingsBarPct < 2.5) ? '4px' : '0px';
+        }
 
         // 若目前正顯示「貨幣庫存」分頁，隨每輪報價/匯率刷新同步更新其內容
         if (document.getElementById('holdings-subview-currency') && document.getElementById('holdings-subview-currency').style.display !== 'none') renderCurrencyInventory();
@@ -97,3 +116,29 @@
         renderDividendsTable();
         renderAllCharts(animate);
     }
+
+    // 👆 極簡數值條「按著時才顯示數值，放開恢復數值條」（支援滑鼠按住與手機觸控按住）
+    (function bindStatBarPressHold() {
+        const cards = document.querySelectorAll('.stat-bar-card');
+        if (!cards.length) return;
+        const releaseAll = () => cards.forEach(c => c.classList.remove('pressing'));
+        cards.forEach(card => {
+            const press = () => card.classList.add('pressing');
+            const release = () => card.classList.remove('pressing');
+            card.addEventListener('pointerdown', press);
+            card.addEventListener('pointerup', release);
+            card.addEventListener('pointercancel', release);
+            card.addEventListener('pointerleave', release);
+            card.addEventListener('mousedown', press);
+            card.addEventListener('mouseup', release);
+            card.addEventListener('mouseleave', release);
+            card.addEventListener('touchstart', press, { passive: true });
+            card.addEventListener('touchend', release);
+            card.addEventListener('touchcancel', release);
+            card.addEventListener('contextmenu', e => e.preventDefault());
+        });
+        window.addEventListener('mouseup', releaseAll);
+        window.addEventListener('touchend', releaseAll);
+        window.addEventListener('touchcancel', releaseAll);
+        window.addEventListener('blur', releaseAll);
+    })();

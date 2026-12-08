@@ -42,7 +42,7 @@
                 priceFetchFailCount = 0;
                 // 💱 在價格文字右側以灰色字體顯示原幣幣別（例如 313.33 USD），方便使用者辨識非台幣計價的報價
                 document.getElementById("trade-price-display").innerHTML = `$ ${currentRealPrice.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
-                document.getElementById("ai-current-ticker").innerText = currentTicker; validateSharesInput();
+                const aiTickerEl1 = document.getElementById("ai-current-ticker"); if (aiTickerEl1) aiTickerEl1.innerText = currentTicker; validateSharesInput();
             } else if (!fetchSucceeded && ticker === currentTicker) {
                 priceFetchFailCount++;
                 if (priceFetchFailCount >= 1) {
@@ -79,7 +79,7 @@
             currentRealPrice = price; globalPriceCache[ticker] = price; isPriceLoading = false; currentMarketState = 'REGULAR';
             priceFetchFailCount = 0;
             document.getElementById("trade-price-display").innerHTML = `$ ${price.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
-            document.getElementById("ai-current-ticker").innerText = currentTicker; validateSharesInput();
+            const aiTickerEl2 = document.getElementById("ai-current-ticker"); if (aiTickerEl2) aiTickerEl2.innerText = currentTicker; validateSharesInput();
         } else {
             document.getElementById("trade-price-display").innerHTML = `<span style="font-size:13px; color:var(--color-warn);"><i class="fa-solid fa-moon"></i> 當天無報價（休市）</span>`;
         }

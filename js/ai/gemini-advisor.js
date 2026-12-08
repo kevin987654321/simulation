@@ -117,6 +117,23 @@
     // 確認後「市場事件」與「歷史帳本」兩套分析會依序各自送出一則訊息，讓兩者可以共存。
     let pendingPickerMode = 'ledger'; // 'ledger'（歷史帳本覆盤）／'event'（市場事件詢問）／'both'（兩者皆要），決定確認後要跑哪一套分析邏輯
 
+    function openDashboardGeminiPopup(isPickerOpen) {
+        const card = document.getElementById("dash-gemini-reply-card");
+        if (!card) return;
+        card.classList.add("show");
+        card.classList.toggle("picker-open", !!isPickerOpen);
+    }
+    window.openDashboardGeminiPopup = openDashboardGeminiPopup;
+
+    function closeDashboardGeminiPopup() {
+        const card = document.getElementById("dash-gemini-reply-card");
+        if (pendingLedgerQuery !== null) {
+            cancelLedgerRangePicker();
+        }
+        if (card) card.classList.remove("show", "picker-open");
+    }
+    window.closeDashboardGeminiPopup = closeDashboardGeminiPopup;
+
     async function askAI() {
         const input = document.getElementById("chat-input");
 
@@ -134,8 +151,9 @@
 
         // 📖 「使用說明」關鍵字攔截：直接顯示固定使用說明書，不呼叫 Gemini
         if (q === "使用說明") {
+            openDashboardGeminiPopup(false);
             const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
-            out.innerHTML += `<br><span style="color:#fff">> ${q}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[系統手冊]</span> <span id="${msgId}-text" style="color:#ddd"></span></div>`;
+            out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${q}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[系統手冊]</span> <span id="${msgId}-text" style="color:#ddd"></span></div>`;
             input.value = ""; out.scrollTop = out.scrollHeight;
             await typewriterRender(document.getElementById(`${msgId}-text`), USAGE_MANUAL_TEXT, 50);
             return;
@@ -151,9 +169,10 @@
             pendingNewsContext = null;
             updateNewsContextChipUI();
 
+            openDashboardGeminiPopup(false);
             const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
             const displayQuestion = `${q} <span style="color:var(--color-acc)">[新聞：${news.title}]</span>`;
-            out.innerHTML += `<br><span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析新聞中...</span></div>`;
+            out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析新聞中...</span></div>`;
             input.value = ""; out.scrollTop = out.scrollHeight;
 
             const metaLine = news.meta ? `（${news.meta}）` : '';
@@ -173,8 +192,9 @@
             return;
         }
 
+        openDashboardGeminiPopup(false);
         const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
-        out.innerHTML += `<br><span style="color:#fff">> ${q}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析整體資產與指標中...</span></div>`; input.value = ""; out.scrollTop = out.scrollHeight;
+        out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${q}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析整體資產與指標中...</span></div>`; input.value = ""; out.scrollTop = out.scrollHeight;
 
         const rsiVal = document.getElementById("rsi-val-display").innerText || "--", holding = state.holdings[currentTicker] || { shares: 0, avgPrice: 0 }, rate = getCurrencyMultiplier(currentTicker);
         const holdingValueTWD = holding.shares * currentRealPrice * rate, totalCostTWD = holding.shares * holding.avgPrice * rate, pnlTWD = holdingValueTWD - totalCostTWD;
@@ -333,14 +353,15 @@
 
     function setLedgerPickerLockUI(locked) {
         const input = document.getElementById("chat-input"), quickRow = document.getElementById("ai-quick-buttons-row"), sendBtn = document.getElementById("chat-send-btn");
-        input.disabled = locked; input.placeholder = locked ? "請於上方選擇時間範圍..." : "請輸入欲諮詢之問題...";
-        quickRow.style.pointerEvents = locked ? "none" : ""; quickRow.style.opacity = locked ? "0.35" : "";
+        input.disabled = locked; input.placeholder = locked ? "請於上方選擇時間範圍..." : "問問 Gemini";
+        if (quickRow) { quickRow.style.pointerEvents = locked ? "none" : ""; quickRow.style.opacity = locked ? "0.35" : ""; }
         sendBtn.classList.toggle("pending-confirm", locked);
     }
 
     function openLedgerRangePicker(originalQuestion, mode) {
         pendingLedgerQuery = originalQuestion;
         pendingPickerMode = mode || 'ledger';
+        openDashboardGeminiPopup(true);
         setLedgerPickerLockUI(true);
 
         document.getElementById("lr-title").innerHTML = pendingPickerMode === 'event'
@@ -403,6 +424,12 @@
         const restoredText = pendingLedgerQuery;
         pendingLedgerQuery = null;
         document.getElementById("ledger-range-picker").style.display = "none";
+        const card = document.getElementById("dash-gemini-reply-card");
+        const out = document.getElementById("chat-output");
+        if (card) {
+            card.classList.remove("picker-open");
+            if (!out || !out.innerHTML.trim()) card.classList.remove("show");
+        }
         setLedgerPickerLockUI(false);
 
         const input = document.getElementById("chat-input");
@@ -427,6 +454,7 @@
         // 關閉並重置時間範圍選擇器 UI
         pendingLedgerQuery = null;
         document.getElementById("ledger-range-picker").style.display = "none";
+        openDashboardGeminiPopup(false);
         setLedgerPickerLockUI(false);
         document.getElementById("chat-input").value = "";
 
@@ -475,9 +503,10 @@
     }
 
     async function sendLedgerAnalysisToGemini(key, question, filteredLedger, range, totalMatched, truncated) {
+        openDashboardGeminiPopup(false);
         const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
         const displayQuestion = `${question} <span style="color:var(--color-acc)">[歷史帳本 ${range.startVal} ~ ${range.endVal}，共 ${totalMatched} 筆]</span>`;
-        out.innerHTML += `<br><span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">彙整期間內交易紀錄並分析中...</span></div>`; out.scrollTop = out.scrollHeight;
+        out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">彙整期間內交易紀錄並分析中...</span></div>`; out.scrollTop = out.scrollHeight;
 
         const ledgerText = buildLedgerRangeReportText(filteredLedger, range, totalMatched, truncated);
         const fullPrompt = `你是一位講求數據與風險控制的資深華爾街操盤手。請仔細閱讀以下使用者於指定期間內的歷史交易紀錄，針對其操作進行覆盤分析，完整查詢此段時間範圍之情勢後再做回答，用簡潔專業的口吻回答用戶問題（字數約 200 字內）。\n\n${ledgerText}\n\n用戶問題：${question}`;
@@ -597,9 +626,10 @@
     }
 
     async function sendMarketEventAnalysisToGemini(key, question, range) {
+        openDashboardGeminiPopup(false);
         const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
         const displayQuestion = `${question} <span style="color:var(--color-acc)">[市場事件 ${currentTicker} ${range.startVal} ~ ${range.endVal}]</span>`;
-        out.innerHTML += `<br><span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">查詢期間價格走勢與新聞中...</span></div>`; out.scrollTop = out.scrollHeight;
+        out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${displayQuestion}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">查詢期間價格走勢與新聞中...</span></div>`; out.scrollTop = out.scrollHeight;
 
         const [bars, newsItems] = await Promise.all([
             fetchTickerPriceBars(currentTicker, range.startTs, range.endTs),

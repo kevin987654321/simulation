@@ -89,22 +89,32 @@
     <!-- 主儀表板 -->
     <main id="view-dashboard" class="view-section active">
         <div class="stat-grid">
-            <div class="stat-card" style="grid-area: c1;">
-                <div class="stat-title"><span><img src="總資產.png" width="12" height="12"> 總資產估值 (NAV)</div>
-                <div class="stat-value" id="nav-total">$ 1,000,000</div>
+            <div class="stat-card stat-bar-card" id="stat-card-cash" style="grid-area: area-cash;">
+                <div class="stat-title"><img src="現金餘額.png" width="12" height="12"> 可用現金餘額</div>
+                <div class="stat-bar-slot">
+                    <div class="stat-mini-bar" aria-hidden="true">
+                        <div class="stat-mini-bar-fill" id="nav-cash-bar-fill" style="width: 100%;"></div>
+                    </div>
+                    <div class="stat-value stat-hold-value" id="nav-cash">$ 1,000,000</div>
+                </div>
             </div>
             <div class="glow-line glow-line-v" style="grid-area: l1;"></div>
-            <div class="stat-card" style="grid-area: c2;">
-                <div class="stat-title"><img src="現金餘額.png" width="12" height="12"> 可用現金餘額</div>
-                <div class="stat-value" id="nav-cash">$ 1,000,000</div>
+            <div class="stat-card stat-bar-card" id="stat-card-holdings" style="grid-area: area-holdings;">
+                <div class="stat-title"><img src="證劵庫存.png" width="12" height="12"> 證券庫存總值</div>
+                <div class="stat-bar-slot">
+                    <div class="stat-mini-bar" aria-hidden="true">
+                        <div class="stat-mini-bar-fill" id="nav-holdings-bar-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="stat-value stat-hold-value" id="nav-holdings">$ 0</div>
+                </div>
             </div>
             <div class="glow-line glow-line-v" style="grid-area: l2;"></div>
-            <div class="stat-card" style="grid-area: c3;">
-                <div class="stat-title"><img src="證劵庫存.png" width="12" height="12"> 證券庫存總值</div>
-                <div class="stat-value" id="nav-holdings">$ 0</div>
+            <div class="stat-card" style="grid-area: area-nav;">
+                <div class="stat-title"><img src="總資產.png" width="12" height="12"> 總資產估值 (NAV)</div>
+                <div class="stat-value" id="nav-total">$ 1,000,000</div>
             </div>
             <div class="glow-line glow-line-v" style="grid-area: l3;"></div>
-            <div class="stat-card" style="grid-area: c4;">
+            <div class="stat-card" style="grid-area: area-pnl;">
                 <div class="stat-title"><img src="損益.png" width="12" height="12"> 未實現總損益</div>
                 <div class="stat-value" id="nav-pnl" style="color: var(--color-up)">+$ 0 (+0.0%)</div>
             </div>
@@ -115,24 +125,34 @@
             <div class="dashboard-left-col">
                 <div class="glass-panel" id="chart-container">
                     <div class="chart-header">
-                        <span style="font-weight: bold; font-size: 13px;" id="main-chart-title" onclick="quickToggleChartType(false)" style="cursor:pointer;" title="點擊切換 K線圖／折線圖"></span>
+                        <span style="font-weight: bold; font-size: 13px; cursor: pointer;" id="main-chart-title" onclick="quickToggleChartType(false)" title="點擊切換 K線圖／折線圖"></span>
                         <div class="header-controls" style="position:relative;">
                             <!-- 🚀 動態時間區段 -->
                             <div class="timeframe-selector chart-glow-btn" id="tf-group"></div>
-                            <button class="standalone-mode-btn chart-glow-btn" onclick="toggleDesktopChartMode()" title="切換顯示：組合總淨值 / 個股走勢">
-                                <i class="fa-solid fa-repeat" id="mode-icon"></i>
-                            </button>
-                            <!-- 📊 基準指數對標開關：組合總淨值／個股走勢模式皆可使用，固定在小眼睛上方（小眼睛下移一格）。
-                                 讓使用者選擇一個大盤指數疊圖比較，一眼看出投資組合（或個股）是否擊敗大盤 -->
-                            <button class="chart-marker-eye-btn chart-glow-btn" id="benchmark-toggle-btn" onclick="toggleBenchmarkDropdown()" title="對標基準指數" style="display:none;">
-                                <i class="fa-solid fa-chart-line" id="benchmark-toggle-icon"></i>
-                            </button>
-                            <!-- 👁️ 歷史買賣點標記開關：僅個股走勢模式顯示，位置下移至對標開關下方 -->
-                            <button class="chart-marker-eye-btn chart-glow-btn" id="chart-trade-marker-toggle" onclick="toggleTradeMarkersOnChart()" title="標記歷史買賣點" style="display:none; top: calc(100% + 34px);">
-                                <i class="fa-regular fa-eye" id="chart-trade-marker-icon"></i>
-                            </button>
+                            <!-- 🔎 小型代號選擇器（移至圖表右上角） -->
+                            <div class="custom-select-wrapper ai-mini-ticker" id="ai-ticker-wrapper">
+                                <div class="select-input-box">
+                                    <input type="text" id="ai-mini-ticker-input" value="NVDA" autocomplete="off" placeholder="代號">
+                                    <button type="button" class="select-dropdown-btn" onclick="toggleAiTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
+                                </div>
+                                <div class="opaque-dropdown-list" id="ai-ticker-dropdown" style="width: 140px; top: calc(100% + 5px); right: 0; left: auto; z-index: 10000;">
+                                    <div id="ai-live-search-list"></div>
+                                </div>
+                            </div>
+                            <!-- 🔄📊👁️ 原本在右上角的三個按鈕稍微下移懸浮於圖表上 -->
+                            <div class="chart-floating-tools">
+                                <button type="button" class="standalone-mode-btn chart-glow-btn" id="standalone-mode-btn" onclick="toggleDesktopChartMode()" title="切換顯示：組合總淨值 / 個股走勢">
+                                    <i class="fa-solid fa-repeat" id="mode-icon"></i>
+                                </button>
+                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="benchmark-toggle-btn" onclick="toggleBenchmarkDropdown()" title="對標基準指數" style="display:none;">
+                                    <i class="fa-solid fa-chart-line" id="benchmark-toggle-icon"></i>
+                                </button>
+                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="chart-trade-marker-toggle" onclick="toggleTradeMarkersOnChart()" title="標記歷史買賣點" style="display:none;">
+                                    <i class="fa-regular fa-eye" id="chart-trade-marker-icon"></i>
+                                </button>
+                            </div>
                             <!-- 下拉選單高度限制為5個選項，超過則可滾動 -->
-                            <div class="opaque-dropdown-list" id="benchmark-dropdown" style="top: calc(100% + 62px); right:0; left:auto; width:150px;"></div>
+                            <div class="opaque-dropdown-list" id="benchmark-dropdown" style="top: calc(100% + 34px); right:0; left:auto; width:150px;"></div>
                         </div>
                     </div>
                     <!-- 📊 對標指數表現摘要列：僅在已選擇對標基準且資料就緒時顯示 -->
@@ -140,74 +160,48 @@
                     <div class="chart-wrapper"><canvas id="navChart"></canvas><div id="chart-interval-label" class="chart-interval-label"></div></div>
                 </div>
 
-                <!-- ✨ 與上方圖表卡片之間的分隔線：獨立元件（與首頁上方四個統計區塊之間的分隔線同一套 .glow-line.glow-line-h），
-                     不與任何 .glass-panel 共用節點，避免流光邊框的 ::after 偽元素互相覆蓋。 -->
-                <div class="glow-line glow-line-h"></div>
-
-                <div id="ai-commander" class="glass-panel">
-                    <div class="ai-header">
-                        <span><img src="gemini.png" width="10" height="10"> ASK GEMINI</span>
-                        <span style="color:#666; font-size:11px;">4 Hydrogen</span>
-                    </div>
-                    
-                    <div class="ai-quick-buttons-wrap" style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px;">
-                        <!-- 🖱️ 兩顆快速按鈕都加上 onmousedown="event.preventDefault()"：
-                             預設點擊按鈕會把輸入焦點從 #chat-input 搶走（連帶手機上可能收起虛擬鍵盤），
-                             攔截 mousedown 的預設行為可以避免搶走焦點，讓使用者點完還能接著在輸入框打字。 -->
-                        <div id="ai-quick-buttons-row" style="display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; flex: 1; transition: opacity 0.2s;">
-                            <button class="qp-btn" onmousedown="event.preventDefault()" onclick="quickAskAI('diagnostic')" style="padding: 4px 10px; flex-shrink:0;"><span class="hide-on-mobile"><i class="fa-solid fa-list-check"></i> </span>綜合體檢</button>
-                            <button class="qp-btn" onmousedown="event.preventDefault()" onclick="quickAskMarketEvent()" style="padding: 4px 10px; flex-shrink:0;"><span class="hide-on-mobile"><i class="fa-solid fa-newspaper"></i> </span>市場事件</button>
-                            <button class="qp-btn" onmousedown="event.preventDefault()" onclick="quickAskLedger()" style="padding: 4px 10px; flex-shrink:0;"><span class="hide-on-mobile"><i class="fa-solid fa-clock-rotate-left"></i> </span>歷史帳本</button>
+                <div id="ai-commander" class="dash-gemini-bar">
+                    <div class="dash-gemini-reply-card" id="dash-gemini-reply-card">
+                        <div class="dash-gemini-reply-head">
+                            <span><img src="gemini.png" width="10" height="10" alt=""> ASK GEMINI <small style="color:#666; font-size:11px; font-weight:normal; margin-left:4px;">4 Hydrogen</small></span>
+                            <button type="button" class="ch-gemini-reply-close" onclick="closeDashboardGeminiPopup()" title="收起回覆"><i class="fa-solid fa-xmark"></i></button>
                         </div>
-                        
-                        <div class="mobile-only custom-select-wrapper ai-mini-ticker" id="ai-ticker-wrapper" style="width: 75px; flex-shrink: 0; margin-left: 6px;">
-                            <div class="select-input-box">
-                                <input type="text" id="ai-mini-ticker-input" value="NVDA" autocomplete="off" placeholder="代號">
-                                <button class="select-dropdown-btn" onclick="toggleAiTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
-                            </div>
-                            <div class="opaque-dropdown-list" id="ai-ticker-dropdown" style="width: 140px; top: calc(100% + 5px); right: 0; left: auto; z-index: 10000;">
-                                <div id="ai-live-search-list"></div>
-                            </div>
-                        </div>
-                    </div>
+                        <div class="chat-output-wrapper">
+                            <div class="chat-display" id="chat-output"></div>
 
-                    <div class="chat-output-wrapper">
-                        <div class="chat-display" id="chat-output">
-                            <span style="color: rgba(255,255,255,0.4)">[SYSTEM]</span> 已同步 <strong style="color:#fff" id="ai-current-ticker">未選擇</strong> 之 RSI、持倉成本與帳戶資金。<br>
-                        </div>
-
-                        <!-- 📒 歷史帳本 / 市場事件 共用同一個時間範圍選擇器：依偵測到的標記類型顯示不同標題（見 openLedgerRangePicker） -->
-                        <div class="ledger-range-picker" id="ledger-range-picker" style="display:none;">
-                            <div class="lr-header">
-                                <span class="lr-title" id="lr-title"><i class="fa-solid fa-clock-rotate-left" style="color:var(--color-acc)"></i> 選擇歷史帳本時間範圍</span>
-                                <i class="fa-solid fa-xmark lr-close-btn" onclick="cancelLedgerRangePicker()"></i>
-                            </div>
-                            <div class="lr-preset-row">
-                                <button type="button" class="lr-preset-btn" data-preset="today" onclick="setLedgerRangePreset('today')">今日</button>
-                                <button type="button" class="lr-preset-btn" data-preset="7d" onclick="setLedgerRangePreset('7d')">近7天</button>
-                                <button type="button" class="lr-preset-btn" data-preset="30d" onclick="setLedgerRangePreset('30d')">近30天</button>
-                                <button type="button" class="lr-preset-btn" data-preset="month" onclick="setLedgerRangePreset('month')">本月</button>
-                                <button type="button" class="lr-preset-btn" data-preset="all" onclick="setLedgerRangePreset('all')">全部</button>
-                            </div>
-                            <div class="lr-date-row">
-                                <div class="lr-date-box">
-                                    <label>起始日期</label>
-                                    <span class="dp-wrap" id="lr-start-date-wrap" style="width:100%;">
-                                        <input type="date" id="lr-start-date" onchange="onLedgerRangeDateChange()" onkeypress="if(event.key==='Enter') askAI()">
-                                        <span class="dp-fake" id="lr-start-date-fake"></span>
-                                    </span>
+                            <!-- 📒 歷史帳本 / 市場事件 共用同一個時間範圍選擇器：依偵測到的標記類型顯示不同標題（見 openLedgerRangePicker） -->
+                            <div class="ledger-range-picker" id="ledger-range-picker" style="display:none;">
+                                <div class="lr-header">
+                                    <span class="lr-title" id="lr-title"><i class="fa-solid fa-clock-rotate-left" style="color:var(--color-acc)"></i> 選擇歷史帳本時間範圍</span>
+                                    <i class="fa-solid fa-xmark lr-close-btn" onclick="cancelLedgerRangePicker()"></i>
                                 </div>
-                                <div class="lr-arrow">→</div>
-                                <div class="lr-date-box">
-                                    <label>結束日期</label>
-                                    <span class="dp-wrap" id="lr-end-date-wrap" style="width:100%;">
-                                        <input type="date" id="lr-end-date" onchange="onLedgerRangeDateChange()" onkeypress="if(event.key==='Enter') askAI()">
-                                        <span class="dp-fake" id="lr-end-date-fake"></span>
-                                    </span>
+                                <div class="lr-preset-row">
+                                    <button type="button" class="lr-preset-btn" data-preset="today" onclick="setLedgerRangePreset('today')">今日</button>
+                                    <button type="button" class="lr-preset-btn" data-preset="7d" onclick="setLedgerRangePreset('7d')">近7天</button>
+                                    <button type="button" class="lr-preset-btn" data-preset="30d" onclick="setLedgerRangePreset('30d')">近30天</button>
+                                    <button type="button" class="lr-preset-btn" data-preset="month" onclick="setLedgerRangePreset('month')">本月</button>
+                                    <button type="button" class="lr-preset-btn" data-preset="all" onclick="setLedgerRangePreset('all')">全部</button>
                                 </div>
+                                <div class="lr-date-row">
+                                    <div class="lr-date-box">
+                                        <label>起始日期</label>
+                                        <span class="dp-wrap" id="lr-start-date-wrap" style="width:100%;">
+                                            <input type="date" id="lr-start-date" onchange="onLedgerRangeDateChange()" onkeypress="if(event.key==='Enter') askAI()">
+                                            <span class="dp-fake" id="lr-start-date-fake"></span>
+                                        </span>
+                                    </div>
+                                    <div class="lr-arrow">→</div>
+                                    <div class="lr-date-box">
+                                        <label>結束日期</label>
+                                        <span class="dp-wrap" id="lr-end-date-wrap" style="width:100%;">
+                                            <input type="date" id="lr-end-date" onchange="onLedgerRangeDateChange()" onkeypress="if(event.key==='Enter') askAI()">
+                                            <span class="dp-fake" id="lr-end-date-fake"></span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="lr-match-count" id="lr-match-count"></div>
+                                <div class="lr-hint">選擇好時間範圍後，請再按一次下方「發送」送出分析</div>
                             </div>
-                            <div class="lr-match-count" id="lr-match-count"></div>
-                            <div class="lr-hint">選擇好時間範圍後，請再按一次下方「發送」送出分析</div>
                         </div>
                     </div>
 

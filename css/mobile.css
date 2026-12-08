@@ -55,27 +55,34 @@
                不透過這裡的 CSS transition 觸發（transition 搭配「先瞬間定位、強制 reflow、再改值」的寫法在部分手機瀏覽器上
                容易把起始畫面吃掉，導致新頁面像是「快到終點才突然出現」，改用 WAAPI 明確指定起訖 keyframe 可以避免這個問題）。
                這裡只需確保切換動畫進行中兩個 .view-section 能同時以 opacity:1 疊圖顯示，opacity 淡入淡出動畫仍照舊維持。 */
-            .stat-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "c1 c2" "hl hl" "c3 c4"; column-gap: 12px; row-gap: 0; height: auto; margin-bottom: 5px; }
+            .stat-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "area-cash area-nav" "hl hl" "area-holdings area-pnl"; column-gap: 12px; row-gap: 0; height: auto; margin-bottom: 5px; }
             .stat-grid .glow-line-v { display: none; }
             .stat-grid .stat-grid-hline { display: block; }
             .stat-card { padding: 12px; }
             .stat-value { font-size: 16px; }
+            .stat-bar-slot { height: 20px; }
+            .stat-mini-bar { width: 136px; height: 4.5px; }
             
             .dashboard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
             .dashboard-left-col { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
             #desktop-trade-col { display: none; }
             
-            /* 手機版同樣顯示圖表切換按鈕並進行尺寸調整 */
-            .standalone-mode-btn { display: flex; width: 28px; height: 28px; font-size: 12px; }
+            /* 手機版圖表右上角：緊湊時間區段 ＋ 小型代號選擇器，下方懸浮三顆控制鈕 */
+            .header-controls { gap: 5px; }
+            #tf-group { gap: 2px; padding: 2px; }
+            #tf-group .tf-btn { padding: 4px 7px; font-size: 10.5px; }
+            .ai-mini-ticker { width: 68px; }
+            .standalone-mode-btn { display: flex; width: 22px; height: 22px; font-size: 12px; }
+            .chart-floating-tools { top: calc(100% + 5px); right: 0; gap: 3px; }
             .chart-marker-eye-btn { top: calc(100% + 4px); }
             /* 📊 手機版首頁圖表的基準指數對標選單改為4個選項高度 */
-            #benchmark-dropdown { max-height: 144px; }
+            #benchmark-dropdown { max-height: 144px; top: calc(100% + 32px) !important; }
             
             #shared-trade-panel { height: auto !important; overflow-y: visible !important; padding: 12px !important; gap: 10px !important; }
 
             .mobile-stock-chart-box { display: flex; }
             #chart-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-            #ai-commander { height: 260px; flex-shrink: 0; }
+            #ai-commander { height: auto; flex-shrink: 0; }
 
             /* 歷史帳本選擇器：手機空間較小，縮減間距避免溢出 */
             .ledger-range-picker { padding: 10px 12px; gap: 6px; }
@@ -141,7 +148,8 @@
         body.boot-no-blur .ledger-range-picker,
         body.boot-no-blur .ch-filter-panel,
         body.boot-no-blur .ch-gemini-input-glass,
-        body.boot-no-blur .ch-gemini-reply-card {
+        body.boot-no-blur .ch-gemini-reply-card,
+        body.boot-no-blur .dash-gemini-reply-card {
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
         }

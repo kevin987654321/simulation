@@ -165,6 +165,7 @@ async function fetchLatestNewsForTicker(ticker, limit = 8) {
 
         // 等 switchView 的換頁／手機滑動動畫大致跑完再更新提示、聚焦輸入框，避免畫面還在切換時搶焦點或捲動位置跑掉
         setTimeout(() => {
+            if (typeof closeDashboardGeminiPopup === 'function') closeDashboardGeminiPopup();
             updateNewsContextChipUI();
             const input = document.getElementById('chat-input');
             if (!input) return;

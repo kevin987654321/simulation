@@ -136,6 +136,17 @@
     
     const aiTickerInput = document.getElementById("ai-mini-ticker-input");
     let aiSearchDebounceTimer = null;
+    aiTickerInput.addEventListener("focus", () => { try { aiTickerInput.select(); } catch (e) {} });
+    aiTickerInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            const val = aiTickerInput.value.trim().toUpperCase();
+            if (val) {
+                aiTickerInput.blur();
+                selectTicker(val);
+            }
+        }
+    });
     aiTickerInput.addEventListener("input", (e) => {
         const query = e.target.value.trim().toUpperCase(); 
         const dropdown = document.getElementById("ai-ticker-dropdown");

@@ -97,11 +97,29 @@
         .view-section { position: absolute; inset: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; overflow-y: auto; overflow-x: hidden; }
         .view-section.active { opacity: 1; pointer-events: auto; }
 
-        .stat-grid { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; grid-template-areas: "c1 l1 c2 l2 c3 l3 c4"; gap: 0; flex-shrink: 0; }
+        .stat-grid { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; grid-template-areas: "area-cash l1 area-holdings l2 area-nav l3 area-pnl"; gap: 0; flex-shrink: 0; }
         .stat-grid .stat-grid-hline { display: none; }
         .stat-card { padding: 14px 18px; }
         .stat-title { font-size: 11px; color: #777; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
         .stat-value { font-size: 19px; font-weight: 800; font-family: monospace; letter-spacing: -0.5px; transition: color 0.3s; }
+        .stat-bar-card { cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        .stat-bar-slot { position: relative; height: 23px; display: flex; align-items: center; }
+        .stat-mini-bar {
+            width: 168px; max-width: 100%; height: 5px; border-radius: 999px;
+            background: #282828; overflow: hidden; flex-shrink: 0;
+            opacity: 1; transition: opacity 0.14s ease;
+        }
+        .stat-mini-bar-fill {
+            height: 100%; width: 0%; border-radius: 999px; background: #ffffff;
+            transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .stat-bar-slot .stat-hold-value {
+            position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+            opacity: 0; pointer-events: none; white-space: nowrap;
+            transition: opacity 0.14s ease;
+        }
+        .stat-bar-card.pressing .stat-mini-bar { opacity: 0; }
+        .stat-bar-card.pressing .stat-hold-value { opacity: 1; }
 
         .dashboard-body { display: grid; grid-template-columns: 3fr 1fr; gap: 14px; flex: 1; min-height: 0; }
         /* 🩹 修復「展開後卡在螢幕外」的真正根因：#dashboard-left-col 是 Grid 子項目，預設
@@ -124,7 +142,7 @@
             white-space: pre-line; pointer-events: none; border: 1px solid rgba(255,255,255,0.12);
             box-shadow: 0 6px 20px rgba(0,0,0,0.4);
         }
-        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-shrink: 0; }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-shrink: 0; position: relative; z-index: 15; }
         
         .chart-wrapper, canvas { flex: 1; min-height: 0; position: relative; -webkit-touch-callout: none !important; -webkit-user-select: none !important; user-select: none !important; touch-action: none !important; }
 
@@ -132,11 +150,7 @@
            在「設定 → 圖表與外觀 → 還原圖表卡片樣式」開啟後，由下方 body.chart-classic-style 規則還原成原本樣式。 */
         #chart-container { background: transparent; border-color: transparent; box-shadow: none; }
 
-        /* ✨ Gemini 顧問室卡片：改為與上方圖表卡片一致的無底色／無框線效果（仍保留 .glass-panel 的滑鼠流光邊框特效）。
-           改用獨立的 .glow-line.glow-line-h 分隔線元件（與首頁上方四個統計區塊之間的分隔線同一套元件），
-           而不是把 .glow-divide-top 直接掛在 #ai-commander 本身上——因為 #ai-commander 同時也是 .glass-panel，
-           兩者都會用到同一個 ::after 偽元素，掛在同一個節點上會互相覆蓋，導致外框流光消失、分隔線又重複顯示。
-           分隔線元件本身寬 100%／高 21px（線置中），.dashboard-left-col 的 gap 因此改為 0，改由這個獨立元件產生間距。 */
+        /* ✨ 指揮操盤中心 Gemini：僅保留底部輸入框，無區塊化設計 */
         #ai-commander { background: transparent; border-color: transparent; box-shadow: none; }
 
         /* ✨ 下單區收合／展開：游標移到下單區最左緣會浮現極小的右三角手把，點擊後將下單區滑出畫面外，
@@ -226,7 +240,8 @@
         .tf-btn:focus, .standalone-mode-btn:focus, .chart-marker-eye-btn:focus { outline: none; }
         .tf-btn:focus-visible, .standalone-mode-btn:focus-visible, .chart-marker-eye-btn:focus-visible { outline: 2px solid var(--color-acc); outline-offset: 2px; }
 
-        .standalone-mode-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: #aaa; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); -webkit-tap-highlight-color: transparent; }
+        .chart-floating-tools { position: absolute; top: calc(100% + 6px); right: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; z-index: 8; }
+        .standalone-mode-btn { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: #888; border-radius: 5px; cursor: pointer; font-size: 12px; transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); -webkit-tap-highlight-color: transparent; }
         /* 🩹 修復：手機觸控沒有真正的「滑鼠移開」事件，:hover 套用後會像殘留底色一樣卡住不消失，
            因此 hover 樣式只在「真的有滑鼠且為精準指標」的裝置上套用；觸控裝置改用 :active 做按下瞬間的回饋，
            放開手指後就會自動清除，不會殘留。 */
@@ -238,10 +253,11 @@
         body.chart-classic-style .standalone-mode-btn:active { border-color: var(--color-acc); background: rgba(0,212,255,0.15); }
         .standalone-mode-btn i { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
-        /* 👁️ 歷史買賣點標記開關：浮動於切換按鈕（standalone-mode-btn）正下方，置頂於圖表之上，
-           不佔用 chart-header 的排版空間，避免手機版窄螢幕擠壓代號/時間區段。
-           維持原本（未搬移前）的極簡樣式：無底色、無邊框，僅圖示本身變色，不做成切換按鈕的方塊外觀。 */
+        /* 👁️ 歷史買賣點／對標基準開關：隨 .chart-floating-tools 懸浮於圖表右上角（小型代號選擇器正下方），
+           置頂於圖表之上，不佔用 chart-header 的排版空間。 */
         .chart-marker-eye-btn { position: absolute; top: calc(100% + 6px); right: 0; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: #666; border-radius: 5px; cursor: pointer; font-size: 12px; z-index: 8; transition: all 0.2s ease; -webkit-tap-highlight-color: transparent; }
+        .chart-floating-tools .standalone-mode-btn,
+        .chart-floating-tools .chart-marker-eye-btn { position: relative; top: auto; right: auto; }
         @media (hover: hover) and (pointer: fine) {
             .chart-marker-eye-btn:hover { color: #ccc; }
             .chart-marker-eye-btn.active:hover { color: var(--color-acc); }
