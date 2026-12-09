@@ -236,15 +236,17 @@
     let butterfly = null;
 
     // 小山豬主角狀態
+    const INITIAL_BOAR_X = 548;
     const boar = {
-        x: 548,
-        y: groundY(548),
+        x: INITIAL_BOAR_X,
+        y: groundY(INITIAL_BOAR_X),
         scale: 0.86,
         facing: 1, // 1: 朝左（原始 SVG 方向）, -1: 朝右
         visualFacing: 1,
         state: 'idle', // 'idle' | 'walk' | 'trot' | 'dash' | 'eat' | 'sleep'
-        targetX: 548,
+        targetX: INITIAL_BOAR_X,
         targetAcorn: null,
+        returnEntrancePhase: null, // 'waiting' | 'walking' | null（手機版點擊右上角返回首頁時的進場序列）
         gaitPhase: 0,
         hopY: 0,
         vy: 0,
@@ -481,7 +483,7 @@
     }
 
     function assignNearestAcorn() {
-        if (boar.state === 'eat') return;
+        if (boar.state === 'eat' || boar.returnEntrancePhase) return;
         let best = null;
         let bestDist = Infinity;
         for (const a of acorns) {
@@ -640,15 +642,27 @@
         triggerMushroomBounce(true);
     });
 
-    boarActor.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        const pt = clientToSvg(e.clientX, e.clientY);
-        boar.isPetting = true;
-        boar.lastPetX = pt.x;
+    // 首頁互動區小山豬：短按跳躍／三連擊翻滾、拖曳撫摸冒愛心、長按（550ms，手機與電腦版皆可用）執行儲存並播放慶祝回饋動作
+    const BOAR_LONG_PRESS_MS = 550;
+    let boarPressTimer = null;
+    let boarPressActive = false;
+    let boarLongPressFired = false;
+    let boarSavingInProgress = false;
+    let boarDownClientX = 0;
+    let boarDownClientY = 0;
 
+    function clearBoarPressTimer() {
+        if (boarPressTimer !== null) {
+            clearTimeout(boarPressTimer);
+            boarPressTimer = null;
+        }
+    }
+
+    function performBoarTapJump() {
+        boar.returnEntrancePhase = null;
         wakeBoar();
         boar.clickCombo += 1;
-        boar.clickComboTimer = 0.65;
+        boar.clickComboTimer = 0.75;
         boar.happyTimer = 1.35;
         boar.stretchX = 1.15;
         boar.stretchY = 0.84;
@@ -665,6 +679,82 @@
         }
         spawnDust(boar.x - 10, boar.y, -1);
         spawnDust(boar.x + 10, boar.y, 1);
+    }
+
+    async function triggerInteractiveBoarSave() {
+        if (boarSavingInProgress) return;
+        const dashSection = document.getElementById('view-dashboard');
+        if (dashSection && !dashSection.classList.contains('active')) return;
+        if (typeof drillActive !== 'undefined' && drillActive) return;
+        const acc = (typeof getActiveAccount === 'function') ? getActiveAccount() : null;
+        if (!acc || typeof manualSyncAccount !== 'function') return;
+
+        boarSavingInProgress = true;
+        if (navigator.vibrate) navigator.vibrate(18);
+
+        // 儲存回饋動作：歡快後空翻跳躍＋愛心與星芒迸發＋地面漣漪＋中段二次開心小跳
+        boar.returnEntrancePhase = null;
+        wakeBoar();
+        boar.state = 'idle';
+        boar.happyTimer = 2.5;
+        boar.stretchX = 1.2;
+        boar.stretchY = 0.8;
+        boar.vy = -245;
+        boar.spinTarget += 360 * boar.facing;
+        spawnBoarExpression('heart');
+        spawnBoarExpression('spark');
+        spawnRipple(boar.x, boar.y);
+        spawnDust(boar.x - 12, boar.y, -1);
+        spawnDust(boar.x + 12, boar.y, 1);
+
+        const midHopTimer = setTimeout(() => {
+            if (!boarSavingInProgress) return;
+            boar.happyTimer = Math.max(boar.happyTimer, 1.4);
+            if (boar.hopY === 0 && boar.vy === 0) {
+                boar.vy = -135;
+                boar.stretchX = 1.12;
+                boar.stretchY = 0.88;
+            }
+            spawnBoarExpression('heart');
+        }, 900);
+
+        try {
+            await manualSyncAccount(acc.id);
+            boar.happyTimer = Math.max(boar.happyTimer, 0.9);
+            spawnBoarExpression('perk');
+        } finally {
+            clearTimeout(midHopTimer);
+            boarSavingInProgress = false;
+        }
+    }
+
+    svg.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+    });
+
+    boarActor.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.stopPropagation();
+        const pt = clientToSvg(e.clientX, e.clientY);
+        boarPressActive = true;
+        boarLongPressFired = false;
+        boarDownClientX = e.clientX;
+        boarDownClientY = e.clientY;
+        boar.lastPetX = pt.x;
+        boar.isPetting = false;
+
+        // 按下瞬間微蹲蓄力回饋
+        boar.stretchX = 1.09;
+        boar.stretchY = 0.9;
+
+        clearBoarPressTimer();
+        boarPressTimer = setTimeout(() => {
+            boarPressTimer = null;
+            if (!boarPressActive) return;
+            boarLongPressFired = true;
+            boar.isPetting = false;
+            triggerInteractiveBoarSave();
+        }, BOAR_LONG_PRESS_MS);
     });
 
     let lastGroundClickTime = 0;
@@ -679,6 +769,7 @@
     }
 
     svg.addEventListener('pointerdown', (e) => {
+        boar.returnEntrancePhase = null;
         const pt = clientToSvg(e.clientX, e.clientY);
 
         if (pt.y < 138) {
@@ -708,7 +799,29 @@
     let prevPointerX = null;
 
     window.addEventListener('pointerup', () => {
+        if (boarPressActive) {
+            const shouldTapJump = !boarLongPressFired && boarPressTimer !== null;
+            clearBoarPressTimer();
+            boarPressActive = false;
+            if (shouldTapJump) {
+                performBoarTapJump();
+            }
+        }
         boar.isPetting = false;
+    });
+
+    window.addEventListener('pointercancel', () => {
+        clearBoarPressTimer();
+        boarPressActive = false;
+        boar.isPetting = false;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+        if (!boarPressActive || boarPressTimer === null) return;
+        if (Math.hypot(e.clientX - boarDownClientX, e.clientY - boarDownClientY) > 12) {
+            clearBoarPressTimer();
+            boar.isPetting = true;
+        }
     });
 
     svg.addEventListener('pointermove', (e) => {
@@ -869,7 +982,7 @@
                 butterfly.el.setAttribute('opacity', op.toFixed(2));
                 butterfly.el.setAttribute('transform', `translate(${butterfly.x.toFixed(2)}, ${butterfly.y.toFixed(2)})`);
 
-                if (acorns.length === 0 && boar.state !== 'eat' && p < 0.72) {
+                if (!boar.returnEntrancePhase && acorns.length === 0 && boar.state !== 'eat' && p < 0.72) {
                     if (Math.abs(butterfly.x - boar.x) > 26) {
                         directBoarTo(butterfly.x, 'trot');
                     } else if (boar.hopY === 0 && boar.vy === 0 && Math.random() < dt * 2.2) {
@@ -917,13 +1030,19 @@
         let gaitBounceY = 0;
         let gaitTilt = 0;
 
-        if (boar.state === 'walk' || boar.state === 'trot' || boar.state === 'dash') {
+        if (boar.returnEntrancePhase === 'waiting') {
             boar.inactivityTimer = 0;
-            const speed = boar.state === 'dash' ? 265 : boar.state === 'trot' ? 172 : 84;
-            const freq = boar.state === 'dash' ? 19 : boar.state === 'trot' ? 14.5 : 9.5;
-            const amp = boar.state === 'dash' ? 9.5 : boar.state === 'trot' ? 6.2 : 3.2;
+            boar.x = 1275;
+            boar.facing = 1;
+            boar.visualFacing = 1;
+        } else if (boar.state === 'walk' || boar.state === 'trot' || boar.state === 'dash') {
+            boar.inactivityTimer = 0;
+            const isEntranceWalk = boar.returnEntrancePhase === 'walking';
+            const speed = isEntranceWalk ? 310 : (boar.state === 'dash' ? 265 : boar.state === 'trot' ? 172 : 84);
+            const freq = isEntranceWalk ? 16.5 : (boar.state === 'dash' ? 19 : boar.state === 'trot' ? 14.5 : 9.5);
+            const amp = isEntranceWalk ? 6.8 : (boar.state === 'dash' ? 9.5 : boar.state === 'trot' ? 6.2 : 3.2);
 
-            if (boar.targetAcorn && !boar.targetAcorn.eaten) {
+            if (!isEntranceWalk && boar.targetAcorn && !boar.targetAcorn.eaten) {
                 const side = boar.x >= boar.targetAcorn.x ? 1 : -1;
                 boar.targetX = Math.max(66, Math.min(1134, boar.targetAcorn.x + side * 29 * boar.scale));
             }
@@ -933,11 +1052,37 @@
                 boar.x = boar.targetX;
                 boar.gaitPhase = 0;
 
-                if (boar.targetAcorn && !boar.targetAcorn.eaten) {
+                if (isEntranceWalk) {
+                    boar.returnEntrancePhase = null;
+                    boar.facing = 1;
+                    const waitingAcorn = (boar.targetAcorn && !boar.targetAcorn.eaten)
+                        ? boar.targetAcorn
+                        : acorns.find(a => !a.eaten) || null;
+                    if (waitingAcorn) {
+                        boar.targetAcorn = waitingAcorn;
+                        boar.facing = waitingAcorn.x < boar.x ? 1 : -1;
+                        if (waitingAcorn.landed) {
+                            boar.state = 'eat';
+                            boar.eatTimer = 0.85;
+                            boar.happyTimer = 1.1;
+                        } else {
+                            boar.state = 'idle';
+                            boar.gazeUpTimer = 0.25;
+                        }
+                    } else {
+                        boar.state = 'idle';
+                        boar.idleDecisionTimer = 4.0 + Math.random() * 3.5;
+                    }
+                } else if (boar.targetAcorn && !boar.targetAcorn.eaten) {
                     boar.facing = boar.targetAcorn.x < boar.x ? 1 : -1;
-                    boar.state = 'eat';
-                    boar.eatTimer = 0.85;
-                    boar.happyTimer = 1.1;
+                    if (boar.targetAcorn.landed) {
+                        boar.state = 'eat';
+                        boar.eatTimer = 0.85;
+                        boar.happyTimer = 1.1;
+                    } else {
+                        // 果實尚在落下中：小山豬先在原地仰頭等待果實落地，再低頭享用
+                        boar.gazeUpTimer = Math.max(boar.gazeUpTimer, 0.2);
+                    }
                 } else {
                     boar.state = 'idle';
                     boar.idleDecisionTimer = 3.5 + Math.random() * 4.0;
@@ -956,7 +1101,7 @@
                 gaitBounceY = -Math.abs(currSin) * amp;
                 gaitTilt = Math.cos(boar.gaitPhase) * (boar.state === 'walk' ? 2.0 : 3.8) * boar.facing;
 
-                if (boar.state !== 'walk' && boar.hopY === 0 && prevSin * currSin <= 0) {
+                if (boar.state !== 'walk' && boar.hopY === 0 && prevSin * currSin <= 0 && boar.x <= 1190) {
                     spawnDust(boar.x + boar.facing * 18, groundY(boar.x), boar.facing);
                 }
             }
@@ -1061,9 +1206,10 @@
         const breathY = 1 + Math.sin(t * breathRate) * breathAmt;
         const breathX = 1 - Math.sin(t * breathRate) * (breathAmt * 0.6);
 
-        boar.y = groundY(boar.x);
+        const clampedGroundX = Math.max(0, Math.min(1200, boar.x));
+        boar.y = groundY(clampedGroundX);
         const totalY = boar.y + boar.hopY + gaitBounceY;
-        const slopeTilt = groundSlopeDeg(boar.x) * 0.65;
+        const slopeTilt = groundSlopeDeg(clampedGroundX) * 0.65;
         const totalTilt = slopeTilt + gaitTilt + boar.spinAngle;
         const finalSX = safeFacing * boar.scale * boar.stretchX * breathX;
         const finalSY = boar.scale * boar.stretchY * breathY;
@@ -1177,6 +1323,79 @@
         }
     }
 
-    window.BoarScene = { setRunning };
+    // 手機版點擊右上角小山豬返回首頁時：返回首頁當下立即在初始位置落下一顆果實，待右上角小山豬走出畫面後自右側走回初始位置享用
+    function prepareReturnEntrance() {
+        if (document.body.classList.contains('hide-boar-scene')) return;
+        setRunning(true);
+        boar.returnEntrancePhase = 'waiting';
+        boar.state = 'idle';
+        boar.x = 1275;
+        boar.y = groundY(1200);
+        boar.hopY = 0;
+        boar.vy = 0;
+        boar.vxJump = 0;
+        boar.facing = 1;
+        boar.visualFacing = 1;
+        boar.targetX = INITIAL_BOAR_X;
+        boar.targetAcorn = null;
+        const offTransform = `translate(1275, ${boar.y.toFixed(2)}) scale(${boar.scale.toFixed(4)}, ${boar.scale.toFixed(4)}) translate(-52, -84.2)`;
+        boarActor.setAttribute('transform', offTransform);
+        boarMaskGroup.setAttribute('transform', offTransform);
+
+        // 返回首頁時立即在初始位置落下一顆果實（橡實）
+        const acornDropX = INITIAL_BOAR_X - 29 * boar.scale;
+        spawnAcorn(acornDropX, 22, 0, 0);
+        boar.targetAcorn = acorns[acorns.length - 1] || null;
+    }
+
+    function startReturnEntrance() {
+        if (document.body.classList.contains('hide-boar-scene')) return;
+        setRunning(true);
+        const waitingAcorn = (boar.targetAcorn && !boar.targetAcorn.eaten)
+            ? boar.targetAcorn
+            : acorns.find(a => !a.eaten) || null;
+        boar.returnEntrancePhase = 'walking';
+        boar.x = 1255;
+        boar.y = groundY(1200);
+        boar.hopY = 0;
+        boar.vy = 0;
+        boar.vxJump = 0;
+        boar.facing = 1;
+        boar.visualFacing = 1;
+        boar.targetX = INITIAL_BOAR_X;
+        boar.targetAcorn = waitingAcorn;
+        boar.state = 'trot';
+        boar.gaitPhase = 0;
+        boar.happyTimer = 0.85;
+    }
+
+    function cancelReturnEntrance() {
+        if (!boar.returnEntrancePhase) return;
+        boar.returnEntrancePhase = null;
+        boar.x = INITIAL_BOAR_X;
+        boar.y = groundY(INITIAL_BOAR_X);
+        boar.targetX = INITIAL_BOAR_X;
+        boar.facing = 1;
+        boar.visualFacing = 1;
+        boar.state = 'idle';
+    }
+
+    function getStateSnapshot() {
+        return {
+            x: boar.x,
+            targetX: boar.targetX,
+            state: boar.state,
+            returnEntrancePhase: boar.returnEntrancePhase,
+            acornCount: acorns.length
+        };
+    }
+
+    window.BoarScene = {
+        setRunning,
+        prepareReturnEntrance,
+        startReturnEntrance,
+        cancelReturnEntrance,
+        getStateSnapshot
+    };
     rafId = requestAnimationFrame(tick);
 })();

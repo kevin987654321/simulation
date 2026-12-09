@@ -16,12 +16,13 @@
 
     function switchView(id, btn, skipMobileSlideAnim) {
         const isMobile = window.innerWidth <= 768;
+        const prevViewId = currentMobileViewId;
         const targetSection = document.getElementById(id);
         document.querySelectorAll(".menu-item").forEach(m => m.classList.remove("active"));
         if(btn) btn.classList.add("active");
 
         // 僅手機版套用首尾相連的橫向滑動換頁動畫；電腦版維持原本 opacity 切換，完全不變動
-        // 🩹 skipMobileSlideAnim：手機版點擊頂端標題返回首頁時，改走跟電腦版一樣的一般切換過渡，不套用滑動翻頁動畫
+        // 🩹 skipMobileSlideAnim：手機版點擊頂端小山豬返回首頁時，改走跟電腦版一樣的一般切換過渡，不套用滑動翻頁動畫
         if (isMobile && !skipMobileSlideAnim && currentMobileViewId !== id && document.getElementById(currentMobileViewId)) {
             animateMobileViewSwitch(document.getElementById(currentMobileViewId), targetSection);
         } else {
@@ -33,6 +34,22 @@
             targetSection.classList.add("active");
         }
         currentMobileViewId = id;
+
+        // 🐗 手機版右上角小山豬進退場連動：離開首頁時從螢幕右側外走入右上角；經側邊選單回首頁時亦朝右走出螢幕
+        if (isMobile && window.MobileHeaderBoar) {
+            if (prevViewId === 'view-dashboard' && id !== 'view-dashboard') {
+                if (window.BoarScene && typeof window.BoarScene.cancelReturnEntrance === 'function') {
+                    window.BoarScene.cancelReturnEntrance();
+                }
+                window.MobileHeaderBoar.walkInFromOffscreen();
+            } else if (prevViewId !== 'view-dashboard' && id === 'view-dashboard' && !window.__returningViaHeaderBoar) {
+                if (!document.body.classList.contains('hide-boar-scene')) {
+                    window.MobileHeaderBoar.walkOutToOffscreen();
+                } else {
+                    window.MobileHeaderBoar.syncWithDashboardState();
+                }
+            }
+        }
 
         if(window.innerWidth <= 768 && sidebarEl.classList.contains('open')) toggleSidebar();
         

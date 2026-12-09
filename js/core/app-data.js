@@ -82,6 +82,9 @@
         if (window.BoarScene && typeof window.BoarScene.setRunning === 'function') {
             window.BoarScene.setRunning(enabled);
         }
+        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.syncWithDashboardState === 'function') {
+            window.MobileHeaderBoar.syncWithDashboardState();
+        }
         if (typeof relockChartHeight === 'function') {
             relockChartHeight();
         }

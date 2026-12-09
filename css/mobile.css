@@ -6,12 +6,13 @@
         @media (max-width: 768px) {
             .hide-on-mobile { display: none !important; }
             .mobile-only { display: flex !important; }
-            #mobile-header { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: rgba(10, 10, 10, 0.95); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 50; position: absolute; top: 0; left: 0; width: 100%; }
+            #mobile-header { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: rgba(10, 10, 10, 0.95); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 50; position: absolute; top: 0; left: 0; width: 100%; overflow: hidden; }
             .mobile-menu-btn { background: transparent; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 10px; margin-left: -10px; z-index: 2; }
             .mobile-pull-reload-zone { position: absolute; left: 68px; right: 68px; top: 0; height: 100%; z-index: 1; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-            .mobile-header-logo-btn { background: transparent; border: none; padding: 10px; margin-right: -10px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+            .mobile-header-logo-btn { background: transparent; border: none; padding: 8px; margin-right: -8px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: opacity 0.12s ease; }
             .mobile-header-logo-btn:focus { outline: none; }
-            .mobile-header-logo-btn img { display: block; width: 25px; height: 25px; pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+            .mobile-header-logo-btn.boar-away { opacity: 0; pointer-events: none; }
+            .mobile-header-boar-svg { display: block; width: calc((100vw - 24px) * 86 / 1200); height: calc((100vw - 24px) * 86 / 1200); max-width: 44px; max-height: 44px; overflow: visible; pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
             /* 個股詳情頁的價格顯示區塊：手機版改為靠左對齊；換行由 .detail-header-break 負責，
                這裡不再對價格區塊本身設 flex-basis:100%，讓「前往下單」按鈕能繼續跟價格同一行、排在右邊 */
             .detail-price-block { margin-left: 0; text-align: left; }

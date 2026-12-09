@@ -109,7 +109,9 @@
             }
         }
         const restoreSidebarLogo = swapElementWithSyncLogo('sidebar-logo-img', 25);
-        const restoreMobileLogo = swapElementWithSyncLogo('mobile-header-logo-img', 25);
+        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setSaving === 'function') {
+            window.MobileHeaderBoar.setSaving(true);
+        }
         try {
             const acc = ACCOUNTS.find(a => a.id === accountId);
             const canCloudSync = !!(acc && acc.syncEnabled && acc.hasPassword);
@@ -124,42 +126,412 @@
         } finally {
             if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
             if (restoreSidebarLogo) restoreSidebarLogo();
-            if (restoreMobileLogo) restoreMobileLogo();
+            if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setSaving === 'function') {
+                window.MobileHeaderBoar.setSaving(false);
+            }
         }
     }
 
 
     /* =========================================
-       ✨ 手機版右上角 logo.png「點按回首頁／長按播放 SVG 動畫並儲存」
-       長按右上角 logo.png 觸發儲存與雲端同步，進行中 logo.png 會替換成與電腦版左上角一致的
-       畫線＋填色循環動畫；完成後換回原本的 logo.png。一般短按則直接返回首頁。
+       🐗 手機版右上角小山豬：
+       - 離開首頁時：從螢幕右側外走入右上角位置待機（微呼吸＋眨眼）
+       - 點擊返回首頁：跳躍開心回饋 → 返回首頁 → 轉身朝右走出螢幕 → 互動區小山豬自螢幕外走向初始位置並落下一顆果實
+       - 長按（550ms）：維持儲存／同步功能並播放線條描繪與開心跳躍回饋
        ========================================= */
-    // 取自附帶的「動畫.html」：畫線動畫用的向量路徑（viewBox 0 0 496 496），這裡只保留 <path> 本身，
-    // 樣式與播放邏輯改由 JS 行內樣式接手，結束後動態換回原本的 logo.png。
     const MOBILE_HEADER_SYNC_SVG = `<svg class="header-sync-svg" viewBox="0 0 496 496" xmlns="http://www.w3.org/2000/svg">
         <path class="header-sync-path" d="M259.178833,91.620316 C266.152069,94.934486 272.700317,98.379951 277.908752,103.589928 C283.011871,108.694580 289.504822,108.220306 295.551880,108.523460 C344.408264,110.972809 385.764587,129.306213 418.210571,166.279938 C437.514679,188.277908 448.762573,214.225723 454.480133,242.844391 C458.486877,262.899597 459.683197,283.179657 458.057190,303.347961 C455.578064,334.098083 446.966400,363.327271 431.471344,390.274506 C425.828156,400.088501 420.326691,409.922821 411.079712,417.090759 C401.337677,424.642487 390.129456,426.322052 378.938690,423.606262 C364.540344,420.112030 355.471100,409.974640 352.789398,395.285614 C348.311829,370.759674 331.376770,359.983490 309.402649,358.832397 C295.328979,358.095123 282.177917,364.178741 270.123108,371.666809 C263.031036,376.072144 256.557739,381.220581 250.735092,387.259766 C241.262070,397.084961 231.579987,406.681915 220.445496,414.722229 C210.753357,421.721039 200.168716,425.218903 188.206848,424.324493 C183.785828,423.993866 180.937454,421.597290 180.750931,417.189270 C180.006531,399.597839 184.693558,383.705048 195.955185,369.903229 C206.505859,356.972778 220.039047,347.552246 233.303284,337.809631 C249.422501,325.970062 265.001678,313.588318 276.214508,296.636841 C279.072357,292.316376 281.273468,287.668671 283.318329,282.933533 C284.305695,280.647156 284.890503,278.276733 282.161041,276.882874 C279.273407,275.408264 277.488159,277.089111 276.189972,279.582947 C270.214691,291.061584 262.165863,300.963959 252.975311,309.986420 C231.483459,331.085205 206.158264,343.900024 175.813232,346.484253 C149.076248,348.761230 123.219795,345.956085 99.448463,332.908020 C75.099579,319.542847 55.906422,300.830475 44.203632,275.147919 C41.824776,269.927307 40.333305,264.570740 40.635674,258.772461 C40.765663,256.279724 40.864357,253.754517 40.623890,251.278397 C39.229172,236.916824 44.315315,225.222595 55.027901,215.813095 C55.636559,215.278473 56.553093,215.094360 58.105061,214.397446 C47.136478,210.994873 47.093258,206.782822 49.126503,196.286469 C58.953934,145.553680 88.471291,110.264412 135.872742,90.230148 C159.810760,80.112732 185.263123,76.740616 211.014023,78.939468 C227.458420,80.343643 243.866089,83.606644 259.178833,91.620316 M136.503616,233.121658 C144.786255,246.569733 142.371689,261.336639 141.762207,275.878571 C141.748871,276.197021 141.555679,276.506714 141.453873,276.822906 C139.672470,282.355927 135.646469,284.320007 128.203781,283.285614 C124.147514,282.721924 121.954041,279.328796 121.586708,274.190399 C121.202812,268.820343 123.540802,263.639709 122.546143,258.315155 C119.906662,244.185638 113.130081,233.393616 99.015381,227.868622 C87.272476,223.272034 76.484428,225.429337 68.034691,233.573547 C59.872730,241.440384 57.895439,251.962448 62.643532,263.040070 C69.257164,278.470093 78.753258,291.687988 92.143456,301.942200 C117.020317,320.992889 144.724258,330.928772 176.218674,325.581726 C210.863998,319.699646 237.971298,301.805145 255.688583,271.107758 C261.898224,260.348755 269.617493,255.256287 282.520325,255.260300 C293.603180,255.263733 305.389618,266.589325 305.275238,277.835114 C305.207489,284.496338 303.793732,290.647491 301.116241,296.641022 C293.077911,314.634827 279.167938,327.863403 264.887634,340.645691 C252.624786,351.622131 238.806305,360.669922 225.722229,370.631287 C216.291367,377.811310 209.236404,386.688721 204.652725,398.930786 C207.553680,396.997284 209.546921,395.812256 211.383438,394.420441 C220.291763,387.669067 228.327454,379.964722 235.997787,371.851624 C260.099091,346.359039 289.156647,334.684723 324.461945,339.600403 C347.098541,342.752197 368.546417,363.051819 372.374664,385.748535 C372.986115,389.373566 374.082428,392.838776 375.912476,396.058075 C379.849426,402.983734 387.770813,405.271545 394.696198,401.525299 C399.352203,399.006653 403.062958,395.586182 405.661835,390.927795 C408.173676,386.425354 410.909943,382.047974 413.415619,377.542206 C429.296692,348.984344 437.970459,318.240387 438.409393,285.694916 C438.726898,262.149475 433.622498,239.207993 424.412598,217.374863 C418.093170,202.393829 409.756073,188.649399 398.660065,176.685349 C378.358093,154.795135 352.980194,141.580582 324.521240,133.886292 C317.494904,131.986603 310.337006,130.067322 302.416687,130.163757 C303.233246,131.666473 303.776947,132.665833 304.319519,133.665817 C312.102661,148.009659 316.951752,163.276093 318.159485,179.563553 C318.603638,185.553360 315.583496,188.834198 310.674591,189.347061 C301.758698,190.278580 298.859619,186.426895 297.822876,180.893448 C296.963898,176.308762 295.841309,171.820633 294.606873,167.349915 C290.928406,154.027313 284.896393,141.897430 275.927246,131.317307 C274.350067,129.456818 272.912506,127.160332 269.871216,127.606369 C259.716431,129.095673 249.491623,129.949539 239.372131,131.889343 C232.066605,133.289734 225.136490,136.649414 217.489349,136.262024 C212.523285,136.010452 208.851227,132.289215 208.667328,127.338562 C208.405243,120.282173 210.736038,117.249893 217.655548,115.164734 C226.421539,112.523155 235.542526,111.445686 245.190613,109.308769 C166.206543,76.537895 76.553574,130.129715 69.132538,207.236252 C76.200897,205.167374 83.362114,205.914139 90.472656,205.622192 C111.521431,204.758011 125.457748,215.837189 136.503616,233.121658 z"></path>
         <path class="header-sync-path" d="M163.737595,208.556061 C168.357605,195.675308 183.182693,191.818542 192.254745,200.715836 C196.543381,204.921860 198.265625,214.504791 195.190323,220.696320 C192.366333,226.381836 187.732788,229.538834 180.883209,229.422821 C168.315140,229.209961 163.488083,223.690872 163.737595,208.556061 z"></path>
     </svg>`;
 
+    const MobileHeaderBoar = (() => {
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const btn = document.getElementById('mobile-header-logo-btn');
+        const mover = document.getElementById('mh-boar-mover');
+        const headPath = document.getElementById('mh-boar-head');
+        const bodyPath = document.getElementById('mh-boar-body');
+        const eyeEl = document.getElementById('mh-boar-eye');
+        const eyeHappyEl = document.getElementById('mh-boar-eye-happy');
+        const fxGroup = document.getElementById('mh-boar-fx');
+
+        const st = {
+            mode: 'offscreen', // 'offscreen' | 'walk-in' | 'idle' | 'feedback-hop' | 'walk-out'
+            x: 225,
+            facing: 1, // 1: 朝左, -1: 朝右
+            visualFacing: 1,
+            gaitPhase: 0,
+            hopY: 0,
+            vy: 0,
+            stretchX: 1,
+            stretchY: 1,
+            happyTimer: 0,
+            blinkTimer: 2.8,
+            blinkDur: 0,
+            isSaving: false,
+            onExited: null
+        };
+        const fxList = [];
+        let rafId = null;
+        let lastTs = performance.now();
+
+        function spawnHeaderFx(kind) {
+            if (!fxGroup) return;
+            if (kind === 'sparks') {
+                for (let i = -1; i <= 1; i++) {
+                    const ang = -Math.PI / 2 + i * 0.55;
+                    const p = document.createElementNS(SVG_NS, 'path');
+                    p.setAttribute('d', 'M 0 0 L 0 -11');
+                    fxGroup.appendChild(p);
+                    fxList.push({
+                        el: p,
+                        x: 42 + st.x + Math.cos(ang) * 14,
+                        y: 12 + Math.sin(ang) * 10,
+                        vx: Math.cos(ang) * 58,
+                        vy: Math.sin(ang) * 58,
+                        rot: (ang * 180) / Math.PI + 90,
+                        age: 0,
+                        life: 0.42
+                    });
+                }
+            } else if (kind === 'heart') {
+                const p = document.createElementNS(SVG_NS, 'path');
+                p.setAttribute('d', 'M 0 3 C -2 -2, -8 -2, -8 2.5 C -8 6.5, -2 9.5, 0 12 C 2 9.5, 8 6.5, 8 2.5 C 8 -2, 2 -2, 0 3 Z');
+                p.setAttribute('stroke-width', '2.8');
+                fxGroup.appendChild(p);
+                fxList.push({
+                    el: p,
+                    x: 44 + st.x,
+                    y: 6,
+                    vx: 0,
+                    vy: -38,
+                    rot: 0,
+                    scale: 1.05,
+                    age: 0,
+                    life: 0.9
+                });
+            }
+        }
+
+        function ensureRaf() {
+            if (rafId === null) {
+                lastTs = performance.now();
+                rafId = requestAnimationFrame(step);
+            }
+        }
+
+        function stopRaf() {
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+        }
+
+        function applyTransform(nowSec, bounceY, tilt) {
+            if (!mover) return;
+            const breath = (st.mode === 'idle' && !st.isSaving) ? Math.sin(nowSec * 2.8) * 0.024 : 0;
+            const sx = st.visualFacing * st.stretchX * (1 - breath * 0.6);
+            const sy = st.stretchY * (1 + breath);
+            const tx = 50 + st.x;
+            const ty = 82.8 + st.hopY + bounceY;
+            mover.setAttribute(
+                'transform',
+                `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) rotate(${tilt.toFixed(2)}) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) translate(-50, -82.8)`
+            );
+        }
+
+        function step(now) {
+            if (!btn || !mover) { rafId = null; return; }
+            const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+            lastTs = now;
+            const tSec = now * 0.001;
+
+            if (st.happyTimer > 0) st.happyTimer -= dt;
+            st.stretchX += (1 - st.stretchX) * Math.min(1, dt * 14);
+            st.stretchY += (1 - st.stretchY) * Math.min(1, dt * 14);
+
+            if (st.hopY < 0 || st.vy !== 0) {
+                st.vy += 980 * dt;
+                st.hopY += st.vy * dt;
+                if (st.hopY >= 0) {
+                    st.hopY = 0;
+                    st.vy = 0;
+                    st.stretchX = 1.15;
+                    st.stretchY = 0.86;
+                    if (st.mode === 'feedback-hop') {
+                        if (document.body.classList.contains('hide-boar-scene')) {
+                            st.mode = 'idle';
+                            st.facing = 1;
+                        } else {
+                            st.mode = 'walk-out';
+                            st.facing = -1;
+                            st.gaitPhase = 0;
+                        }
+                    }
+                }
+            }
+
+            let bounceY = 0;
+            let tilt = 0;
+
+            if (st.mode === 'walk-in') {
+                st.facing = 1;
+                const speed = 300;
+                st.x -= speed * dt;
+                st.gaitPhase += 17 * dt;
+                bounceY = -Math.abs(Math.sin(st.gaitPhase)) * 8.5;
+                tilt = Math.cos(st.gaitPhase) * 4.2;
+                if (st.x <= 0) {
+                    st.x = 0;
+                    st.mode = 'idle';
+                    st.stretchX = 1.12;
+                    st.stretchY = 0.89;
+                }
+            } else if (st.mode === 'walk-out') {
+                st.facing = -1;
+                const speed = 470;
+                st.x += speed * dt;
+                st.gaitPhase += 20 * dt;
+                bounceY = -Math.abs(Math.sin(st.gaitPhase)) * 9.5;
+                tilt = -Math.cos(st.gaitPhase) * 4.6;
+                if (st.x >= 225) {
+                    st.x = 225;
+                    st.mode = 'offscreen';
+                    btn.classList.add('boar-away');
+                    const cb = st.onExited;
+                    st.onExited = null;
+                    applyTransform(tSec, 0, 0);
+                    if (typeof cb === 'function') cb();
+                    if (fxList.length === 0 && !st.isSaving) {
+                        rafId = null;
+                        return;
+                    }
+                }
+            }
+
+            st.visualFacing += (st.facing - st.visualFacing) * Math.min(1, dt * 18);
+            if (Math.abs(st.visualFacing) < 0.08) {
+                st.visualFacing = 0.08 * (st.facing >= 0 ? 1 : -1);
+            }
+
+            st.blinkTimer -= dt;
+            if (st.blinkTimer <= 0) {
+                st.blinkDur = 0.13;
+                st.blinkTimer = 2.5 + Math.random() * 3.2;
+            }
+            if (st.blinkDur > 0) st.blinkDur -= dt;
+
+            const showHappy = st.happyTimer > 0 || st.isSaving;
+            if (eyeEl && eyeHappyEl) {
+                if (showHappy) {
+                    eyeEl.style.display = 'none';
+                    eyeHappyEl.style.display = 'block';
+                } else {
+                    eyeHappyEl.style.display = 'none';
+                    eyeEl.style.display = 'block';
+                    const bY = st.blinkDur > 0 ? 0.15 : 1;
+                    eyeEl.setAttribute('transform', `translate(36.5, 43) scale(1, ${bY}) translate(-36.5, -43)`);
+                }
+            }
+
+            applyTransform(tSec, bounceY, tilt);
+
+            for (let i = fxList.length - 1; i >= 0; i--) {
+                const f = fxList[i];
+                f.age += dt;
+                const p = f.age / f.life;
+                if (p >= 1) {
+                    f.el.remove();
+                    fxList.splice(i, 1);
+                } else {
+                    f.x += f.vx * dt;
+                    f.y += f.vy * dt;
+                    const sc = f.scale || 1;
+                    f.el.setAttribute('transform', `translate(${f.x.toFixed(1)}, ${f.y.toFixed(1)}) rotate(${(f.rot || 0).toFixed(1)}) scale(${sc})`);
+                    f.el.setAttribute('opacity', (1 - p).toFixed(2));
+                }
+            }
+
+            if (window.innerWidth > 768 && st.mode === 'idle' && !st.isSaving && fxList.length === 0) {
+                rafId = null;
+                return;
+            }
+            rafId = requestAnimationFrame(step);
+        }
+
+        function walkInFromOffscreen() {
+            if (!btn || !mover) return;
+            st.onExited = null;
+            btn.classList.remove('boar-away');
+            st.mode = 'walk-in';
+            st.x = 215;
+            st.facing = 1;
+            st.visualFacing = 1;
+            st.gaitPhase = 0;
+            st.hopY = 0;
+            st.vy = 0;
+            st.happyTimer = 0.4;
+            applyTransform(performance.now() * 0.001, 0, 0);
+            ensureRaf();
+        }
+
+        function walkOutToOffscreen(onExited) {
+            if (!btn || !mover) return;
+            st.onExited = typeof onExited === 'function' ? onExited : null;
+            if (btn.classList.contains('boar-away') || st.mode === 'offscreen') {
+                if (st.onExited) { const cb = st.onExited; st.onExited = null; cb(); }
+                return;
+            }
+            st.mode = 'walk-out';
+            st.facing = -1;
+            st.gaitPhase = 0;
+            ensureRaf();
+        }
+
+        function playReturnHomeAndExit(onExited) {
+            if (!btn || !mover) {
+                if (typeof onExited === 'function') onExited();
+                return;
+            }
+            btn.classList.remove('boar-away');
+            st.x = Math.min(st.x, 40);
+            st.onExited = typeof onExited === 'function' ? onExited : null;
+            st.mode = 'feedback-hop';
+            st.happyTimer = 1.0;
+            st.stretchX = 1.22;
+            st.stretchY = 0.78;
+            st.vy = -215;
+            spawnHeaderFx('sparks');
+            ensureRaf();
+        }
+
+        function setSaving(saving) {
+            if (!btn || !mover) return;
+            const next = !!saving;
+            st.isSaving = next;
+            if (next) {
+                if (st.mode !== 'offscreen' && !btn.classList.contains('boar-away')) {
+                    st.happyTimer = 2.4;
+                    st.vy = -190;
+                    st.stretchX = 1.18;
+                    st.stretchY = 0.82;
+                    spawnHeaderFx('heart');
+                    [headPath, bodyPath].forEach(p => {
+                        if (!p) return;
+                        const len = p.getTotalLength();
+                        p.style.strokeDasharray = len;
+                        p.style.strokeDashoffset = len;
+                        p.style.animation = 'header-sync-draw 1.25s ease-in-out infinite';
+                    });
+                    ensureRaf();
+                }
+            } else {
+                [headPath, bodyPath].forEach(p => {
+                    if (!p) return;
+                    p.style.strokeDasharray = '';
+                    p.style.strokeDashoffset = '';
+                    p.style.animation = '';
+                });
+            }
+        }
+
+        function syncWithDashboardState() {
+            if (!btn || !mover) return;
+            if (st.mode === 'feedback-hop' || st.mode === 'walk-out' || st.mode === 'walk-in') return;
+            const dashEl = document.getElementById('view-dashboard');
+            const onDash = !!(dashEl && dashEl.classList.contains('active'));
+            const sceneHidden = document.body.classList.contains('hide-boar-scene');
+            if (onDash && !sceneHidden) {
+                st.mode = 'offscreen';
+                st.x = 225;
+                btn.classList.add('boar-away');
+                applyTransform(performance.now() * 0.001, 0, 0);
+                if (!st.isSaving && fxList.length === 0) stopRaf();
+            } else {
+                btn.classList.remove('boar-away');
+                st.mode = 'idle';
+                st.x = 0;
+                st.facing = 1;
+                st.visualFacing = 1;
+                applyTransform(performance.now() * 0.001, 0, 0);
+                if (window.innerWidth <= 768) ensureRaf();
+            }
+        }
+
+        function getDebugState() {
+            return {
+                mode: st.mode,
+                x: st.x,
+                facing: st.facing,
+                isSaving: st.isSaving,
+                boarAway: btn ? btn.classList.contains('boar-away') : null
+            };
+        }
+
+        syncWithDashboardState();
+        window.addEventListener('resize', syncWithDashboardState);
+
+        return {
+            walkInFromOffscreen,
+            walkOutToOffscreen,
+            playReturnHomeAndExit,
+            setSaving,
+            syncWithDashboardState,
+            getDebugState
+        };
+    })();
+    window.MobileHeaderBoar = MobileHeaderBoar;
+
     let mobileHeaderLongPressTimer = null;
     let mobileHeaderLongPressTriggered = false; // 這次按壓是否已被判定為長按（用來擋掉放開手指後接著觸發的 click 導頁）
     let mobileHeaderSyncing = false; // 避免同步進行中被重複長按觸發
+    let mobileHeaderReturning = false;
 
-    // 一般點一下（非長按）：返回首頁。若剛剛才由長按觸發過同步儲存，這次放開手指產生的 click 忽略掉。
+    // 點擊右上角小山豬：播放跳躍開心回饋並返回首頁，接著朝右走出螢幕，再自互動區右側走入初始位置並落下一顆果實
     function handleMobileHeaderLogoClick() {
         if (mobileHeaderLongPressTriggered) { mobileHeaderLongPressTriggered = false; return; }
+        if (mobileHeaderSyncing || mobileHeaderReturning) return;
         if (typeof drillActive !== 'undefined' && drillActive) return;
+
+        mobileHeaderReturning = true;
+        if (navigator.vibrate) navigator.vibrate(10);
+
+        const sceneEnabled = !document.body.classList.contains('hide-boar-scene');
+        if (sceneEnabled && window.BoarScene && typeof window.BoarScene.prepareReturnEntrance === 'function') {
+            window.BoarScene.prepareReturnEntrance();
+        }
+
         const dashMenuItem = document.getElementById('menu-item-dashboard') || document.querySelectorAll('.menu-item')[0];
-        switchView('view-dashboard', dashMenuItem, true);
+        window.__returningViaHeaderBoar = true;
+        try {
+            switchView('view-dashboard', dashMenuItem, true);
+        } finally {
+            window.__returningViaHeaderBoar = false;
+        }
+
+        if (window.MobileHeaderBoar) {
+            window.MobileHeaderBoar.playReturnHomeAndExit(() => {
+                mobileHeaderReturning = false;
+                if (sceneEnabled && window.BoarScene && typeof window.BoarScene.startReturnEntrance === 'function') {
+                    const dashEl = document.getElementById('view-dashboard');
+                    if (dashEl && dashEl.classList.contains('active')) {
+                        window.BoarScene.startReturnEntrance();
+                    }
+                }
+            });
+            // 安全保護：確保極端情況下旗標不會永久鎖住
+            setTimeout(() => { mobileHeaderReturning = false; }, 1200);
+        } else {
+            mobileHeaderReturning = false;
+        }
     }
     function handleMobileHeaderTitleClick() {
         handleMobileHeaderLogoClick();
     }
 
     async function triggerMobileHeaderManualSync() {
-        if (mobileHeaderSyncing) return;
+        if (mobileHeaderSyncing || mobileHeaderReturning) return;
         const logoBtn = document.getElementById('mobile-header-logo-btn');
-        if (!logoBtn) return;
+        if (!logoBtn || logoBtn.classList.contains('boar-away')) return;
         const acc = (typeof getActiveAccount === 'function') ? getActiveAccount() : null;
         if (!acc) return;
         mobileHeaderSyncing = true;

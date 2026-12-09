@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v6：新增主頁小山豬極簡互動場景模組 js/features/boar-scene.js，清單變動故升版。
-const CACHE_VERSION = 'v6';
+// v8：手機版右上角小山豬與互動區等比例一致，且返回首頁時立即落下果實。
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
