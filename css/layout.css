@@ -130,6 +130,29 @@
            連帶把下單區擠出螢幕外，只剩右邊緣一條窄縫。明確蓋掉 min-width:0，圖表區永遠能自由縮放，
            不受它自己過去畫布尺寸的影響——這跟先前的畫面比例、原本排版完全無關，純粹是修這個 bug。 */
         .dashboard-left-col { display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 0; min-width: 0; }
+        /* 🐗 主頁小山豬極簡互動場景：位於四項資訊之下、圖表之上，與圖表同寬、維持 4:1 比例、透明背景 */
+        .boar-scene-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 1;
+            background: transparent;
+            overflow: hidden;
+            cursor: pointer;
+            flex-shrink: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .boar-scene-svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            aspect-ratio: 4 / 1;
+            background: transparent;
+            touch-action: manipulation;
+        }
+        .boar-scene-svg .interactive-prop { cursor: pointer; }
+        body.hide-boar-scene .boar-scene-container { display: none !important; }
         #chart-container { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px; position: relative; perspective: 1400px; }
         /* 📊 圖表切換翻轉動畫：僅作用於桌面版主圖表容器，翻轉時以底邊為軸心，避免影響其他共用 .chart-wrapper/canvas 的一般樣式 */
         #chart-container .chart-wrapper { transform-style: preserve-3d; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform-origin: center bottom; will-change: transform; position: relative; }

@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v5：手機版頂端導覽列改版（右上角 logo.png 與中間下拉重新整理）與主頁極簡數值條，並改以 cache: 'no-cache' 強制向伺服器重新驗證。
-const CACHE_VERSION = 'v5';
+// v6：新增主頁小山豬極簡互動場景模組 js/features/boar-scene.js，清單變動故升版。
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -78,6 +78,7 @@ const NETWORK_FIRST = [
     './js/charts/charts-core.js',
     './js/charts/charts-render.js',
     './js/features/card-history.js',
+    './js/features/boar-scene.js',
     './js/ui/settings-bindings.js',
     './js/ai/gemini-advisor.js',
     './js/ui/numpad.js',

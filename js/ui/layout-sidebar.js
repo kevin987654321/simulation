@@ -187,7 +187,8 @@
     function relockChartHeight() {
         const chartContainer = document.getElementById('chart-container');
         if (!chartContainer) return;
-        if (window.innerWidth <= 768) {
+        const boarVisible = !document.body.classList.contains('hide-boar-scene') && !!document.getElementById('boar-scene-container');
+        if (window.innerWidth <= 768 || boarVisible) {
             chartContainer.style.flex = '';
             chartContainer.style.height = '';
             chartHeightLockedForViewportH = null;
@@ -259,7 +260,7 @@
     // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單
     function isTouchInsideScrollableBlock(target) {
         if (!target || typeof target.closest !== 'function') return false;
-        if (target.closest('#mobile-pull-reload-zone, #mobile-header-logo-btn, canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
+        if (target.closest('#boar-scene-container, #mobile-pull-reload-zone, #mobile-header-logo-btn, canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
             return true;
         }
         let el = target;

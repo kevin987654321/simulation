@@ -75,6 +75,18 @@
         document.body.classList.toggle('chart-classic-style', !!classic);
     }
 
+    // 🐗 主頁小山豬互動場景開關（預設開啟；關閉時隱藏容器並暫停動畫迴圈，同步重算圖表高度）
+    function applyBoarSceneShow(show) {
+        const enabled = !!show;
+        document.body.classList.toggle('hide-boar-scene', !enabled);
+        if (window.BoarScene && typeof window.BoarScene.setRunning === 'function') {
+            window.BoarScene.setRunning(enabled);
+        }
+        if (typeof relockChartHeight === 'function') {
+            relockChartHeight();
+        }
+    }
+
     function updateTimeframeButtons() {
         const type = document.getElementById("cfg-chart-type").value;
         const interval = document.getElementById("cfg-kline-interval").value;
@@ -267,6 +279,10 @@
         const savedColorInvert = localStorage.getItem('SETTING_COLOR_INVERT'); document.getElementById("cfg-color-invert").checked = savedColorInvert === 'true'; applyColorInvert(savedColorInvert === 'true');
         const savedGlowTouchEnable = localStorage.getItem('SETTING_GLOW_TOUCH_ENABLE'); document.getElementById("cfg-glow-touch-enable").checked = savedGlowTouchEnable !== 'false'; // 預設開啟
         const savedChartClassicStyle = localStorage.getItem('SETTING_CHART_CLASSIC_STYLE'); document.getElementById("cfg-chart-classic-style").checked = savedChartClassicStyle === 'true'; applyChartClassicStyle(savedChartClassicStyle === 'true');
+        const savedBoarSceneShow = localStorage.getItem('SETTING_BOAR_SCENE_SHOW');
+        const boarSceneEnabled = savedBoarSceneShow !== 'false'; // 預設開啟
+        if (document.getElementById("cfg-boar-scene-show")) document.getElementById("cfg-boar-scene-show").checked = boarSceneEnabled;
+        applyBoarSceneShow(boarSceneEnabled);
         const savedSidebarWheelMode = localStorage.getItem('SETTING_SIDEBAR_WHEEL_MODE');
         sidebarWheelMode = (savedSidebarWheelMode === 'fixed') ? 'fixed' : 'dynamic';
         document.getElementById("cfg-sidebar-wheel-mode").value = sidebarWheelMode;

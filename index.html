@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=5').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=6').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=5">
-    <link rel="stylesheet" href="css/glow-fx.css?v=5">
-    <link rel="stylesheet" href="css/layout.css?v=5">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=5">
-    <link rel="stylesheet" href="css/components.css?v=5">
-    <link rel="stylesheet" href="css/mobile.css?v=5">
+    <link rel="stylesheet" href="css/base.css?v=6">
+    <link rel="stylesheet" href="css/glow-fx.css?v=6">
+    <link rel="stylesheet" href="css/layout.css?v=6">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=6">
+    <link rel="stylesheet" href="css/components.css?v=6">
+    <link rel="stylesheet" href="css/mobile.css?v=6">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -128,6 +128,129 @@
 
         <div class="dashboard-body">
             <div class="dashboard-left-col">
+                <div class="boar-scene-container" id="boar-scene-container">
+                    <svg
+                        id="boar-scene-svg"
+                        class="boar-scene-svg"
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 1200 300"
+                        role="img"
+                        aria-label="小山豬極簡互動場景"
+                    >
+                        <defs>
+                            <!-- 遮罩：讓小山豬經過造景前方時保持乾淨的極簡留白，透明背景依然有效 -->
+                            <mask id="boar-occlusion-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="300">
+                                <rect x="0" y="0" width="1200" height="300" fill="#FFFFFF" />
+                                <g id="boar-mask-group">
+                                    <path
+                                        d="M 12.0 41.4
+                                           C 15.2 25.5, 25.8 18.2, 39.5 18.2
+                                           C 50.0 18.2, 54.5 21.5, 57.0 24.2
+                                           C 75.5 24.2, 90.0 36.0, 90.0 56.5
+                                           C 90.0 71.0, 83.2 82.8, 78.0 82.8
+                                           C 73.0 82.8, 71.5 69.8, 62.5 69.8
+                                           C 51.5 69.8, 45.8 82.5, 38.5 82.8
+                                           C 40.2 73.0, 50.5 65.0, 51.2 58.8
+                                           C 48.0 63.8, 42.5 67.6, 33.0 67.6
+                                           C 20.8 67.6, 10.6 61.5, 10.6 50.8
+                                           C 10.6 46.4, 11.2 43.8, 12.0 41.4 Z"
+                                        fill="#000000"
+                                        stroke="#000000"
+                                        stroke-width="9"
+                                        stroke-linejoin="round"
+                                    />
+                                </g>
+                            </mask>
+                        </defs>
+
+                        <!-- 1. 遠景與夜空層 -->
+                        <g id="sky-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+                            <g mask="url(#boar-occlusion-mask)">
+                                <path id="distant-ridge-left" d="M 352 198 C 430 148, 512 146, 598 196" stroke-width="1.5" opacity="0.15" />
+                                <path id="distant-ridge-right" d="M 748 194 C 838 140, 928 142, 1024 195" stroke-width="1.5" opacity="0.13" />
+                            </g>
+                            <g id="stars-group" stroke="none" fill="#FFFFFF"></g>
+                            <g id="meteors-group"></g>
+                            <g id="celestial-prop" class="interactive-prop" transform="translate(965, 62)">
+                                <circle cx="0" cy="0" r="26" fill="transparent" stroke="none" />
+                                <g id="celestial-visual"></g>
+                            </g>
+                        </g>
+
+                        <!-- 2. 中景造景與地面層（套用小山豬留白遮罩） -->
+                        <g id="landscape-layer" mask="url(#boar-occlusion-mask)" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+                            <path id="ground-line" stroke-width="2.5" opacity="0.88" />
+                            <g id="ground-details" stroke-width="1.7" opacity="0.24"></g>
+
+                            <g id="tree-prop" class="interactive-prop">
+                                <rect x="-44" y="-116" width="92" height="120" fill="transparent" stroke="none" />
+                                <g id="tree-sway-group" stroke-width="2.5" opacity="0.92">
+                                    <path d="M -6 0 C -3 -14, -2 -28, -3 -42 C -18 -43, -31 -54, -30 -70 C -29 -86, -15 -96, -2 -93 C 4 -105, 21 -107, 31 -95 C 41 -83, 37 -63, 23 -55 C 16 -51, 10 -49, 5 -49" />
+                                    <path d="M 6 0 C 3 -14, 2 -28, 3 -44 C 4 -56, 11 -65, 18 -71" />
+                                </g>
+                            </g>
+
+                            <g id="stones-prop" class="interactive-prop">
+                                <rect x="-48" y="-34" width="102" height="38" fill="transparent" stroke="none" />
+                                <path id="stone-sprout" d="M -27 0 C -27 -10, -31 -18, -38 -22 C -43 -24, -44 -18, -39 -16 C -35 -15, -31 -16, -29 -13" stroke-width="2.0" opacity="0.78" />
+                                <path id="stone-main" d="M -22 0 C -24 -15, -11 -25, 4 -24 C 18 -23, 25 -12, 23 0" stroke-width="2.4" opacity="0.9" />
+                                <g id="stone-pebble">
+                                    <path d="M 27 0 C 26 -9, 32 -14, 40 -13 C 47 -12, 49 -6, 47 0" stroke-width="2.3" opacity="0.9" />
+                                </g>
+                            </g>
+
+                            <g id="mushroom-prop" class="interactive-prop">
+                                <rect x="-26" y="-48" width="68" height="52" fill="transparent" stroke="none" />
+                                <g id="mushroom-bounce-group" stroke-width="2.3" opacity="0.92">
+                                    <path d="M -18 -19 C -19 -31, -11 -39, -2 -39 C 8 -39, 15 -31, 14 -19 C 9 -17, -13 -17, -18 -19 Z" />
+                                    <path d="M -5 -17.5 C -5 -11, -6 -5, -7 0" />
+                                    <path d="M 2 -17.5 C 2 -11, 3 -5, 4 0" />
+                                    <path d="M 13 -12 C 13 -20, 18 -25, 24 -25 C 30 -25, 35 -19, 34 -11 C 30 -10, 16 -10, 13 -12 Z" />
+                                    <path d="M 21 -10.2 C 21 -6, 20 -3, 20 0" />
+                                    <path d="M 26 -10.2 C 26 -6, 27 -3, 28 0" />
+                                </g>
+                            </g>
+
+                            <g id="grass-layer"></g>
+                        </g>
+
+                        <!-- 3. 地面漣漪與掉落物（橡實、落葉） -->
+                        <g id="ground-fx-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
+                        <g id="acorns-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
+
+                        <!-- 4. 主角：小山豬 -->
+                        <g id="boar-actor" class="interactive-prop">
+                            <path id="boar-hit-area" d="M 8 15 L 93 15 L 93 86 L 8 86 Z" fill="transparent" stroke="none" />
+                            <g id="single-line-strokes" fill="none" stroke="#FFFFFF" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
+                                <path id="head-arch" d="M 12.0 41.4 C 15.2 25.5, 25.8 18.2, 39.5 18.2 C 51.5 18.2, 60.2 25.5, 62.2 36.2" />
+                                <path
+                                    id="body-contour"
+                                    d="M 26.6 54.8
+                                       C 27.8 49.0, 23.8 43.5, 18.2 43.5
+                                       C 13.6 43.5, 10.6 46.4, 10.6 50.8
+                                       C 10.6 61.5, 20.8 67.6, 33.0 67.6
+                                       C 42.5 67.6, 48.0 63.8, 51.2 58.8
+                                       C 53.12 55.8, 54.6 53.5, 56.6 53.5
+                                       C 58.6 53.5, 59.8 55.0, 59.4 56.8
+                                       C 57.7 64.4, 40.5 72.0, 38.5 82.8
+                                       C 45.8 82.5, 51.5 69.8, 62.5 69.8
+                                       C 71.5 69.8, 73.0 82.8, 78.0 82.8
+                                       C 83.2 82.8, 90.0 71.0, 90.0 56.5
+                                       C 90.0 36.0, 75.5 24.2, 57.0 24.2
+                                       C 52.0 24.2, 47.5 24.8, 44.0 25.6"
+                                />
+                            </g>
+                            <g id="eye-feature">
+                                <circle id="boar-eye" cx="36.5" cy="43.0" r="3.2" fill="#FFFFFF" stroke="none" />
+                                <path id="boar-eye-happy" d="M 32.4 44.0 Q 36.5 39.2 40.6 44.0" fill="none" stroke="#FFFFFF" stroke-width="3.3" stroke-linecap="round" style="display: none;" />
+                            </g>
+                        </g>
+
+                        <!-- 5. 前景微粒子層 -->
+                        <g id="foreground-fx-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
+                    </svg>
+                </div>
+
                 <div class="glass-panel" id="chart-container">
                     <div class="chart-header">
                         <span style="font-weight: bold; font-size: 13px; cursor: pointer;" id="main-chart-title" onclick="quickToggleChartType(false)" title="點擊切換 K線圖／折線圖"></span>
@@ -889,6 +1012,11 @@
             <div class="settings-category-title">圖表與外觀</div>
 
             <div class="setting-item">
+                <div><div style="font-weight:bold;">小山豬互動場景</div><div style="font-size:11px; color:#777; margin-top:2px;">於主頁四項資訊下方、圖表上方顯示極簡小山豬互動場景</div></div>
+                <label class="switch"><input type="checkbox" id="cfg-boar-scene-show" checked><span class="slider"></span></label>
+            </div>
+
+            <div class="glow-divide-top setting-item">
                 <div><div style="font-weight:bold;">還原圖表卡片樣式</div><div style="font-size:11px; color:#777; margin-top:2px;">預設已移除主頁圖表卡片與按鈕的底色/框線（按鈕改為滑鼠移到上面時顯示流光細框線）；開啟後還原為原本的玻璃底色與框線樣式</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-chart-classic-style"><span class="slider"></span></label>
             </div>
@@ -1853,53 +1981,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=5"></script>
-<script src="js/core/fx-currency.js?v=5"></script>
-<script src="js/ui/layout-sidebar.js?v=5"></script>
-<script src="js/features/achievements.js?v=5"></script>
-<script src="js/drill/drill-state.js?v=5"></script>
-<script src="js/sim/open-simulator.js?v=5"></script>
-<script src="js/sim/relay-optimizer.js?v=5"></script>
-<script src="js/sim/sim-intraday-data.js?v=5"></script>
-<script src="js/sim/open-optimizer.js?v=5"></script>
-<script src="js/sim/regime-engine.js?v=5"></script>
-<script src="js/sim/swing-module.js?v=5"></script>
-<script src="js/sim/text-export.js?v=5"></script>
-<script src="js/drill/practice-drill.js?v=5"></script>
-<script src="js/features/friends.js?v=5"></script>
-<script src="js/ui/navigation.js?v=5"></script>
-<script src="js/charts/chart-plugins.js?v=5"></script>
-<script src="js/core/state-storage.js?v=5"></script>
-<script src="js/account/cloud-sync.js?v=5"></script>
-<script src="js/account/qr-login.js?v=5"></script>
-<script src="js/account/accounts.js?v=5"></script>
-<script src="js/core/app-data.js?v=5"></script>
-<script src="js/features/reports.js?v=5"></script>
-<script src="js/core/ledger-recalc.js?v=5"></script>
-<script src="js/features/dividends-splits.js?v=5"></script>
-<script src="js/ui/watchlist-cards.js?v=5"></script>
-<script src="js/features/ticker-detail.js?v=5"></script>
-<script src="js/features/order-flow.js?v=5"></script>
-<script src="js/features/news.js?v=5"></script>
-<script src="js/trade/ticker-search.js?v=5"></script>
-<script src="js/trade/price-history.js?v=5"></script>
-<script src="js/trade/fees-settlement.js?v=5"></script>
-<script src="js/trade/orders.js?v=5"></script>
-<script src="js/trade/dca.js?v=5"></script>
-<script src="js/ui/views.js?v=5"></script>
-<script src="js/features/ledger.js?v=5"></script>
-<script src="js/charts/charts-core.js?v=5"></script>
-<script src="js/charts/charts-render.js?v=5"></script>
-<script src="js/features/card-history.js?v=5"></script>
-<script src="js/ui/settings-bindings.js?v=5"></script>
-<script src="js/ai/gemini-advisor.js?v=5"></script>
-<script src="js/ui/numpad.js?v=5"></script>
-<script src="js/boot/boot.js?v=5"></script>
-<script src="js/ui/glow-fx.js?v=5"></script>
-<script src="js/main.js?v=5"></script>
-<script src="js/sim/sim-hub.js?v=5"></script>
-<script src="js/sim/alpaca-key-panel.js?v=5"></script>
-<script src="js/sim/live-intraday-monitor.js?v=5"></script>
+<script src="js/ui/mobile-num-input.js?v=6"></script>
+<script src="js/core/fx-currency.js?v=6"></script>
+<script src="js/ui/layout-sidebar.js?v=6"></script>
+<script src="js/features/achievements.js?v=6"></script>
+<script src="js/drill/drill-state.js?v=6"></script>
+<script src="js/sim/open-simulator.js?v=6"></script>
+<script src="js/sim/relay-optimizer.js?v=6"></script>
+<script src="js/sim/sim-intraday-data.js?v=6"></script>
+<script src="js/sim/open-optimizer.js?v=6"></script>
+<script src="js/sim/regime-engine.js?v=6"></script>
+<script src="js/sim/swing-module.js?v=6"></script>
+<script src="js/sim/text-export.js?v=6"></script>
+<script src="js/drill/practice-drill.js?v=6"></script>
+<script src="js/features/friends.js?v=6"></script>
+<script src="js/ui/navigation.js?v=6"></script>
+<script src="js/charts/chart-plugins.js?v=6"></script>
+<script src="js/core/state-storage.js?v=6"></script>
+<script src="js/account/cloud-sync.js?v=6"></script>
+<script src="js/account/qr-login.js?v=6"></script>
+<script src="js/account/accounts.js?v=6"></script>
+<script src="js/core/app-data.js?v=6"></script>
+<script src="js/features/reports.js?v=6"></script>
+<script src="js/core/ledger-recalc.js?v=6"></script>
+<script src="js/features/dividends-splits.js?v=6"></script>
+<script src="js/ui/watchlist-cards.js?v=6"></script>
+<script src="js/features/ticker-detail.js?v=6"></script>
+<script src="js/features/order-flow.js?v=6"></script>
+<script src="js/features/news.js?v=6"></script>
+<script src="js/trade/ticker-search.js?v=6"></script>
+<script src="js/trade/price-history.js?v=6"></script>
+<script src="js/trade/fees-settlement.js?v=6"></script>
+<script src="js/trade/orders.js?v=6"></script>
+<script src="js/trade/dca.js?v=6"></script>
+<script src="js/ui/views.js?v=6"></script>
+<script src="js/features/ledger.js?v=6"></script>
+<script src="js/charts/charts-core.js?v=6"></script>
+<script src="js/charts/charts-render.js?v=6"></script>
+<script src="js/features/card-history.js?v=6"></script>
+<script src="js/features/boar-scene.js?v=6"></script>
+<script src="js/ui/settings-bindings.js?v=6"></script>
+<script src="js/ai/gemini-advisor.js?v=6"></script>
+<script src="js/ui/numpad.js?v=6"></script>
+<script src="js/boot/boot.js?v=6"></script>
+<script src="js/ui/glow-fx.js?v=6"></script>
+<script src="js/main.js?v=6"></script>
+<script src="js/sim/sim-hub.js?v=6"></script>
+<script src="js/sim/alpaca-key-panel.js?v=6"></script>
+<script src="js/sim/live-intraday-monitor.js?v=6"></script>
 
 </body>
 </html>
