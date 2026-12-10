@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=8').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=9').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=8">
-    <link rel="stylesheet" href="css/glow-fx.css?v=8">
-    <link rel="stylesheet" href="css/layout.css?v=8">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=8">
-    <link rel="stylesheet" href="css/components.css?v=8">
-    <link rel="stylesheet" href="css/mobile.css?v=8">
+    <link rel="stylesheet" href="css/base.css?v=9">
+    <link rel="stylesheet" href="css/glow-fx.css?v=9">
+    <link rel="stylesheet" href="css/layout.css?v=9">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=9">
+    <link rel="stylesheet" href="css/components.css?v=9">
+    <link rel="stylesheet" href="css/mobile.css?v=9">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -263,7 +263,7 @@
 
                 <div class="glass-panel" id="chart-container">
                     <div class="chart-header">
-                        <span style="font-weight: bold; font-size: 13px; cursor: pointer;" id="main-chart-title" onclick="quickToggleChartType(false)" title="點擊切換 K線圖／折線圖"></span>
+                        <span style="font-weight: bold; font-size: 13px;" id="main-chart-title"></span>
                         <div class="header-controls" style="position:relative;">
                             <!-- 🚀 動態時間區段 -->
                             <div class="timeframe-selector chart-glow-btn" id="tf-group"></div>
@@ -285,7 +285,7 @@
                                 <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="benchmark-toggle-btn" onclick="toggleBenchmarkDropdown()" title="對標基準指數" style="display:none;">
                                     <i class="fa-solid fa-chart-line" id="benchmark-toggle-icon"></i>
                                 </button>
-                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="chart-trade-marker-toggle" onclick="toggleTradeMarkersOnChart()" title="標記歷史買賣點" style="display:none;">
+                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="chart-trade-marker-toggle" onclick="handleTradeMarkerEyeClick(event)" oncontextmenu="return false;" title="點擊：標記歷史買賣點／長按：切換 K線圖・折線圖" style="display:none;">
                                     <i class="fa-regular fa-eye" id="chart-trade-marker-icon"></i>
                                 </button>
                             </div>
@@ -1948,8 +1948,8 @@
         <div class="mobile-chart-header">
             <span style="font-size:11px; color:#aaa; font-weight:bold; display:flex; align-items:center; gap:6px;">
                 <span id="m-main-chart-title" onclick="quickToggleChartType(true)" style="cursor:pointer;" title="點擊切換 K線圖／折線圖"></span>
-                <!-- 👁️ 歷史買賣點標記開關（手機版下單櫃檯走勢圖），與主頁圖表共用同一份開關狀態 -->
-                <button class="chart-marker-eye-btn chart-marker-eye-btn-mobile" id="chart-trade-marker-toggle-mobile" onclick="toggleTradeMarkersOnChart()" title="標記歷史買賣點">
+                <!-- 👁️ 歷史買賣點標記開關（手機版下單櫃檯走勢圖），與主頁圖表共用同一份開關狀態；長按可快速切換 K線圖／折線圖 -->
+                <button class="chart-marker-eye-btn chart-marker-eye-btn-mobile" id="chart-trade-marker-toggle-mobile" onclick="handleTradeMarkerEyeClick(event)" oncontextmenu="return false;" title="點擊：標記歷史買賣點／長按：切換 K線圖・折線圖">
                     <i class="fa-regular fa-eye" id="chart-trade-marker-icon-mobile"></i>
                 </button>
                 <!-- 📊 基準指數對標開關（手機版下單櫃檯走勢圖），放在小眼睛右邊，與主頁圖表共用同一份對標設定與資料 -->
@@ -1991,54 +1991,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=8"></script>
-<script src="js/core/fx-currency.js?v=8"></script>
-<script src="js/ui/layout-sidebar.js?v=8"></script>
-<script src="js/features/achievements.js?v=8"></script>
-<script src="js/drill/drill-state.js?v=8"></script>
-<script src="js/sim/open-simulator.js?v=8"></script>
-<script src="js/sim/relay-optimizer.js?v=8"></script>
-<script src="js/sim/sim-intraday-data.js?v=8"></script>
-<script src="js/sim/open-optimizer.js?v=8"></script>
-<script src="js/sim/regime-engine.js?v=8"></script>
-<script src="js/sim/swing-module.js?v=8"></script>
-<script src="js/sim/text-export.js?v=8"></script>
-<script src="js/drill/practice-drill.js?v=8"></script>
-<script src="js/features/friends.js?v=8"></script>
-<script src="js/ui/navigation.js?v=8"></script>
-<script src="js/charts/chart-plugins.js?v=8"></script>
-<script src="js/core/state-storage.js?v=8"></script>
-<script src="js/account/cloud-sync.js?v=8"></script>
-<script src="js/account/qr-login.js?v=8"></script>
-<script src="js/account/accounts.js?v=8"></script>
-<script src="js/core/app-data.js?v=8"></script>
-<script src="js/features/reports.js?v=8"></script>
-<script src="js/core/ledger-recalc.js?v=8"></script>
-<script src="js/features/dividends-splits.js?v=8"></script>
-<script src="js/ui/watchlist-cards.js?v=8"></script>
-<script src="js/features/ticker-detail.js?v=8"></script>
-<script src="js/features/order-flow.js?v=8"></script>
-<script src="js/features/news.js?v=8"></script>
-<script src="js/trade/ticker-search.js?v=8"></script>
-<script src="js/trade/price-history.js?v=8"></script>
-<script src="js/trade/fees-settlement.js?v=8"></script>
-<script src="js/trade/orders.js?v=8"></script>
-<script src="js/trade/dca.js?v=8"></script>
-<script src="js/ui/views.js?v=8"></script>
-<script src="js/features/ledger.js?v=8"></script>
-<script src="js/charts/charts-core.js?v=8"></script>
-<script src="js/charts/charts-render.js?v=8"></script>
-<script src="js/features/card-history.js?v=8"></script>
-<script src="js/features/boar-scene.js?v=8"></script>
-<script src="js/ui/settings-bindings.js?v=8"></script>
-<script src="js/ai/gemini-advisor.js?v=8"></script>
-<script src="js/ui/numpad.js?v=8"></script>
-<script src="js/boot/boot.js?v=8"></script>
-<script src="js/ui/glow-fx.js?v=8"></script>
-<script src="js/main.js?v=8"></script>
-<script src="js/sim/sim-hub.js?v=8"></script>
-<script src="js/sim/alpaca-key-panel.js?v=8"></script>
-<script src="js/sim/live-intraday-monitor.js?v=8"></script>
+<script src="js/ui/mobile-num-input.js?v=9"></script>
+<script src="js/core/fx-currency.js?v=9"></script>
+<script src="js/ui/layout-sidebar.js?v=9"></script>
+<script src="js/features/achievements.js?v=9"></script>
+<script src="js/drill/drill-state.js?v=9"></script>
+<script src="js/sim/open-simulator.js?v=9"></script>
+<script src="js/sim/relay-optimizer.js?v=9"></script>
+<script src="js/sim/sim-intraday-data.js?v=9"></script>
+<script src="js/sim/open-optimizer.js?v=9"></script>
+<script src="js/sim/regime-engine.js?v=9"></script>
+<script src="js/sim/swing-module.js?v=9"></script>
+<script src="js/sim/text-export.js?v=9"></script>
+<script src="js/drill/practice-drill.js?v=9"></script>
+<script src="js/features/friends.js?v=9"></script>
+<script src="js/ui/navigation.js?v=9"></script>
+<script src="js/charts/chart-plugins.js?v=9"></script>
+<script src="js/core/state-storage.js?v=9"></script>
+<script src="js/account/cloud-sync.js?v=9"></script>
+<script src="js/account/qr-login.js?v=9"></script>
+<script src="js/account/accounts.js?v=9"></script>
+<script src="js/core/app-data.js?v=9"></script>
+<script src="js/features/reports.js?v=9"></script>
+<script src="js/core/ledger-recalc.js?v=9"></script>
+<script src="js/features/dividends-splits.js?v=9"></script>
+<script src="js/ui/watchlist-cards.js?v=9"></script>
+<script src="js/features/ticker-detail.js?v=9"></script>
+<script src="js/features/order-flow.js?v=9"></script>
+<script src="js/features/news.js?v=9"></script>
+<script src="js/trade/ticker-search.js?v=9"></script>
+<script src="js/trade/price-history.js?v=9"></script>
+<script src="js/trade/fees-settlement.js?v=9"></script>
+<script src="js/trade/orders.js?v=9"></script>
+<script src="js/trade/dca.js?v=9"></script>
+<script src="js/ui/views.js?v=9"></script>
+<script src="js/features/ledger.js?v=9"></script>
+<script src="js/charts/charts-core.js?v=9"></script>
+<script src="js/charts/charts-render.js?v=9"></script>
+<script src="js/features/card-history.js?v=9"></script>
+<script src="js/features/boar-scene.js?v=9"></script>
+<script src="js/ui/settings-bindings.js?v=9"></script>
+<script src="js/ai/gemini-advisor.js?v=9"></script>
+<script src="js/ui/numpad.js?v=9"></script>
+<script src="js/boot/boot.js?v=9"></script>
+<script src="js/ui/glow-fx.js?v=9"></script>
+<script src="js/main.js?v=9"></script>
+<script src="js/sim/sim-hub.js?v=9"></script>
+<script src="js/sim/alpaca-key-panel.js?v=9"></script>
+<script src="js/sim/live-intraday-monitor.js?v=9"></script>
 
 </body>
 </html>

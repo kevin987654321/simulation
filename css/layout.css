@@ -248,7 +248,7 @@
             .drill-day-label { display: none; } /* 螢幕太窄時先隱藏天數標籤，保留時間與操作按鈕優先 */
         }
 
-        .header-controls { display: flex; align-items: center; gap: 8px; }
+        .header-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
         /* ✨ 圖表按鈕（時間區段選單／模式切換）：預設移除底色與框線，改由 .chart-glow-btn 提供
            hover 時的流光細框線（與其他區塊的流光特效相同技法），設定中可還原為原本的底色/框線樣式。 */
         .timeframe-selector { position: relative; display: flex; align-items: center; gap: 4px; background: transparent; padding: 3px; border-radius: 6px; border: 1px solid transparent; }
@@ -278,7 +278,7 @@
 
         /* 👁️ 歷史買賣點／對標基準開關：隨 .chart-floating-tools 懸浮於圖表右上角（小型代號選擇器正下方），
            置頂於圖表之上，不佔用 chart-header 的排版空間。 */
-        .chart-marker-eye-btn { position: absolute; top: calc(100% + 6px); right: 0; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: #666; border-radius: 5px; cursor: pointer; font-size: 12px; z-index: 8; transition: all 0.2s ease; -webkit-tap-highlight-color: transparent; }
+        .chart-marker-eye-btn { position: absolute; top: calc(100% + 6px); right: 0; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; color: #666; border-radius: 5px; cursor: pointer; font-size: 12px; z-index: 8; transition: all 0.2s ease; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         .chart-floating-tools .standalone-mode-btn,
         .chart-floating-tools .chart-marker-eye-btn { position: relative; top: auto; right: auto; }
         @media (hover: hover) and (pointer: fine) {
@@ -295,7 +295,7 @@
                整區都設了 touch-action:none 與 user-select:none（!important）。這些屬性會被子元素繼承／套用範圍涵蓋整個區塊，
                導致按鈕本身的點擊／輕觸手勢也一併被瀏覽器吃掉，變成「看起來能按但完全沒反應」。
                這裡針對按鈕本身覆寫回正常的點擊手勢，讓小眼睛按鈕確實可以被點到，同時不影響圖表其餘區域原本的防誤觸行為。 */
-            touch-action: manipulation !important; -webkit-user-select: auto !important; user-select: auto !important; -webkit-touch-callout: default !important; position: relative; z-index: 2; }
+            touch-action: manipulation !important; -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; position: relative; z-index: 2; }
         @media (hover: hover) and (pointer: fine) {
             .chart-marker-eye-btn-mobile:hover { background: rgba(255,255,255,0.1); }
         }

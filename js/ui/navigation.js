@@ -14,10 +14,35 @@
     }
     (function () { try { if (localStorage.getItem('acorn_sim_nav_open') === '1') toggleSimNav(true); } catch (e) {} })();
 
+    let headerBoarWalkInTimer = null;
+    let boarCancelEntranceTimer = null;
+    function cancelHeaderBoarNavTimers() {
+        if (headerBoarWalkInTimer !== null) {
+            clearTimeout(headerBoarWalkInTimer);
+            headerBoarWalkInTimer = null;
+        }
+        if (boarCancelEntranceTimer !== null) {
+            clearTimeout(boarCancelEntranceTimer);
+            boarCancelEntranceTimer = null;
+        }
+    }
+    window.__cancelHeaderBoarNavTimers = cancelHeaderBoarNavTimers;
+
     function switchView(id, btn, skipMobileSlideAnim) {
         const isMobile = window.innerWidth <= 768;
         const prevViewId = currentMobileViewId;
         const targetSection = document.getElementById(id);
+        const sceneEnabled = !document.body.classList.contains('hide-boar-scene');
+        const isQuietMenuReturnToDash = isMobile && prevViewId !== 'view-dashboard' && id === 'view-dashboard' && !window.__returningViaHeaderBoar && sceneEnabled;
+
+        cancelHeaderBoarNavTimers();
+
+        // 🐗 直接透過選單（非點擊右上角小山豬）切回首頁時：先將互動區小山豬移至畫面右側外待命（不掉果實、無特效），
+        // 避免首頁滑入與右上角小山豬退場期間出現兩隻小山豬同時存在
+        if (isQuietMenuReturnToDash && window.BoarScene && typeof window.BoarScene.prepareQuietReturnEntrance === 'function') {
+            window.BoarScene.prepareQuietReturnEntrance();
+        }
+
         document.querySelectorAll(".menu-item").forEach(m => m.classList.remove("active"));
         if(btn) btn.classList.add("active");
 
@@ -35,16 +60,41 @@
         }
         currentMobileViewId = id;
 
-        // 🐗 手機版右上角小山豬進退場連動：離開首頁時從螢幕右側外走入右上角；經側邊選單回首頁時亦朝右走出螢幕
+        // 🐗 手機版右上角小山豬進退場連動：確保離開或經選單返回首頁時，畫面上永遠不會同時出現兩隻小山豬
         if (isMobile && window.MobileHeaderBoar) {
             if (prevViewId === 'view-dashboard' && id !== 'view-dashboard') {
-                if (window.BoarScene && typeof window.BoarScene.cancelReturnEntrance === 'function') {
-                    window.BoarScene.cancelReturnEntrance();
+                if (!skipMobileSlideAnim && sceneEnabled) {
+                    if (typeof window.MobileHeaderBoar.hideOffscreen === 'function') {
+                        window.MobileHeaderBoar.hideOffscreen();
+                    }
+                    headerBoarWalkInTimer = setTimeout(() => {
+                        headerBoarWalkInTimer = null;
+                        if (currentMobileViewId !== 'view-dashboard' && window.MobileHeaderBoar) {
+                            window.MobileHeaderBoar.walkInFromOffscreen();
+                        }
+                    }, 220);
+                    boarCancelEntranceTimer = setTimeout(() => {
+                        boarCancelEntranceTimer = null;
+                        if (currentMobileViewId !== 'view-dashboard' && window.BoarScene && typeof window.BoarScene.cancelReturnEntrance === 'function') {
+                            window.BoarScene.cancelReturnEntrance();
+                        }
+                    }, 330);
+                } else {
+                    if (window.BoarScene && typeof window.BoarScene.cancelReturnEntrance === 'function') {
+                        window.BoarScene.cancelReturnEntrance();
+                    }
+                    window.MobileHeaderBoar.walkInFromOffscreen();
                 }
-                window.MobileHeaderBoar.walkInFromOffscreen();
             } else if (prevViewId !== 'view-dashboard' && id === 'view-dashboard' && !window.__returningViaHeaderBoar) {
-                if (!document.body.classList.contains('hide-boar-scene')) {
-                    window.MobileHeaderBoar.walkOutToOffscreen();
+                if (sceneEnabled) {
+                    window.MobileHeaderBoar.walkOutToOffscreen(() => {
+                        const dashEl = document.getElementById('view-dashboard');
+                        if (dashEl && dashEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene')) {
+                            if (window.BoarScene && typeof window.BoarScene.startQuietReturnEntrance === 'function') {
+                                window.BoarScene.startQuietReturnEntrance();
+                            }
+                        }
+                    });
                 } else {
                     window.MobileHeaderBoar.syncWithDashboardState();
                 }

@@ -9,7 +9,7 @@
         if (selectedBenchmark) fetchBenchmarkHistoryData(); // 📊 圖表類型/區段變動時同步更新對標指數資料範圍
     });
 
-    // 🖱️ 點擊個股走勢圖表左上角圖標（main-chart-title / m-main-chart-title）快速切換 K線圖／折線圖模式，
+    // 🖱️ 長按小眼睛（標記歷史買賣點）按鈕快速切換 K線圖／折線圖模式，
     // 等同於直接改動設定頁的「個股圖表類型切換」下拉選單，兩者共用同一份設定與後續更新流程。
     // isFromMobile 僅用來知道是從哪個圖表觸發（目前兩者行為一致，保留參數以利未來擴充）。
     function quickToggleChartType(isFromMobile) {
@@ -20,6 +20,7 @@
         localStorage.setItem('SETTING_CHART_TYPE', nextType);
         updateChartSettingsUI();
         updateTimeframeButtons();
+        if (typeof renderAllCharts === 'function') renderAllCharts(false);
         fetchStockHistoryData(currentTicker, true);
         if (selectedBenchmark) fetchBenchmarkHistoryData();
     }

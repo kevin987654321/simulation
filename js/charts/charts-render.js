@@ -258,7 +258,127 @@
         updateTradeMarkerToggleUI();
         renderAllCharts(false);
     }
+
+    // 👁️ 小眼睛按鈕：短按切換「標記歷史買賣點」，長按（500ms）快速切換「K線圖／折線圖」
+    function handleTradeMarkerEyeClick(e) {
+        const btn = e && e.currentTarget ? e.currentTarget : null;
+        if (btn && btn._eyeLongPressTriggered) {
+            btn._eyeLongPressTriggered = false;
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        toggleTradeMarkersOnChart();
+    }
+    window.handleTradeMarkerEyeClick = handleTradeMarkerEyeClick;
+
+    function setupTradeMarkerEyeLongPress() {
+        const LONG_PRESS_MS = 500;
+        ['chart-trade-marker-toggle', 'chart-trade-marker-toggle-mobile'].forEach((btnId) => {
+            const btn = document.getElementById(btnId);
+            if (!btn || btn._eyeLongPressBound) return;
+            btn._eyeLongPressBound = true;
+            btn._eyeLongPressTriggered = false;
+
+            let pressTimer = null;
+            let startX = 0;
+            let startY = 0;
+            let lastTouchTs = 0;
+            const isMobileBtn = btnId === 'chart-trade-marker-toggle-mobile';
+
+            function clearTimer() {
+                if (pressTimer !== null) {
+                    clearTimeout(pressTimer);
+                    pressTimer = null;
+                }
+            }
+
+            function fireLongPress() {
+                pressTimer = null;
+                btn._eyeLongPressTriggered = true;
+                if (navigator.vibrate) navigator.vibrate(14);
+                const iconEl = btn.querySelector('i');
+                if (iconEl && typeof iconEl.animate === 'function') {
+                    iconEl.animate(
+                        [{ transform: 'scale(1)' }, { transform: 'scale(1.38)' }, { transform: 'scale(1)' }],
+                        { duration: 240, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+                    );
+                }
+                if (typeof quickToggleChartType === 'function') {
+                    quickToggleChartType(isMobileBtn);
+                }
+            }
+
+            btn.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+            });
+
+            btn.addEventListener('touchstart', (e) => {
+                lastTouchTs = Date.now();
+                const t = e.touches && e.touches[0];
+                startX = t ? t.clientX : 0;
+                startY = t ? t.clientY : 0;
+                btn._eyeLongPressTriggered = false;
+                clearTimer();
+                pressTimer = setTimeout(fireLongPress, LONG_PRESS_MS);
+            }, { passive: true });
+
+            btn.addEventListener('touchmove', (e) => {
+                if (!pressTimer) return;
+                const t = e.touches && e.touches[0];
+                if (t && Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+                    clearTimer();
+                }
+            }, { passive: true });
+
+            btn.addEventListener('touchend', (e) => {
+                lastTouchTs = Date.now();
+                clearTimer();
+                if (btn._eyeLongPressTriggered) {
+                    if (e.cancelable) e.preventDefault();
+                    setTimeout(() => { btn._eyeLongPressTriggered = false; }, 350);
+                }
+            }, { passive: false });
+
+            btn.addEventListener('touchcancel', () => {
+                clearTimer();
+                btn._eyeLongPressTriggered = false;
+            }, { passive: true });
+
+            btn.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || Date.now() - lastTouchTs < 600) return;
+                startX = e.clientX;
+                startY = e.clientY;
+                btn._eyeLongPressTriggered = false;
+                clearTimer();
+                pressTimer = setTimeout(fireLongPress, LONG_PRESS_MS);
+            });
+
+            btn.addEventListener('mousemove', (e) => {
+                if (!pressTimer) return;
+                if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+                    clearTimer();
+                }
+            });
+
+            btn.addEventListener('mouseup', () => {
+                clearTimer();
+                if (btn._eyeLongPressTriggered) {
+                    setTimeout(() => { btn._eyeLongPressTriggered = false; }, 350);
+                }
+            });
+
+            btn.addEventListener('mouseleave', () => {
+                clearTimer();
+                if (btn._eyeLongPressTriggered) {
+                    setTimeout(() => { btn._eyeLongPressTriggered = false; }, 350);
+                }
+            });
+        });
+    }
+
     updateTradeMarkerToggleUI(); // 頁面載入時依已記住的設定同步兩個開關按鈕的初始外觀
+    setupTradeMarkerEyeLongPress();
 
     // 依目前圖表資料點的時間戳記，比對該股票的歷史買賣紀錄（state.ledger），
     // 找出每筆交易最接近的資料點索引並標記；超出目前圖表涵蓋時間範圍的交易則略過不標記。
@@ -399,7 +519,7 @@
         let stockOverlay = null; // 個股走勢對標疊圖資料（在 STOCK 分支計算，於下方手機版走勢圖共用）
 
         if (showNav) {
-            document.getElementById("main-chart-title").innerHTML = `<img src="走勢圖.png" width="12" height="12"> <span class="hide-on-mobile" style="margin-left:4px;"></span>`;
+            document.getElementById("main-chart-title").innerHTML = '';
             let cutoff = 0; const now = Date.now();
             if (currentRange === '1D') cutoff = now - 86400000; 
             else if (currentRange === '1W') cutoff = now - 86400000 * 7; 
@@ -473,7 +593,7 @@
             stockOverlay = stockBenchmarkActive ? computeBenchmarkOverlay(stockHistData.prices, stockHistData.timestamps) : null;
 
             if (stockOverlay) {
-                document.getElementById("main-chart-title").innerHTML = `<i class="fa-solid fa-chart-line" style="color:${getMarketStateColor()}" title="${getMarketStateLabel()}"></i> <span class="hide-on-mobile" style="margin-left:4px;">${currentTicker}</span> <span class="hide-on-mobile">對標比較中</span>`;
+                document.getElementById("main-chart-title").innerHTML = `<span class="hide-on-mobile">${currentTicker}</span> <span class="hide-on-mobile">對標比較中</span>`;
                 navChart.data.labels = stockHistData.labels;
 
                 const navPctData = stockOverlay.navPctData, benchPctData = stockOverlay.benchPctData;
@@ -495,7 +615,7 @@
                         <span style="font-weight:bold; color:${isAhead ? 'var(--color-up)' : 'var(--color-down)'};">${isAhead ? '領先大盤 ' : '落後大盤 '}${isAhead ? '+' : ''}${diffPct.toFixed(2)}%</span>`;
                 }
             } else {
-                document.getElementById("main-chart-title").innerHTML = `<i class="fa-solid fa-chart-line" style="color:${getMarketStateColor()}" title="${getMarketStateLabel()}"></i> <span class="hide-on-mobile" style="margin-left:4px;">${currentTicker}</span> <span class="hide-on-mobile">${titlePrefix}</span>`;
+                document.getElementById("main-chart-title").innerHTML = `<span class="hide-on-mobile">${currentTicker}</span> <span class="hide-on-mobile">${titlePrefix}</span>`;
                 navChart.data.labels = stockHistData.labels;
                 const tradeMarkerDatasets = buildTradeMarkerDatasets(stockHistData);
                 applyChartDatasets(navChart, getStockDatasets(stockHistData, showNodes, densityVal, 'navChart').concat(tradeMarkerDatasets));

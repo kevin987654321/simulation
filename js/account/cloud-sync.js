@@ -369,9 +369,22 @@
             st.gaitPhase = 0;
             st.hopY = 0;
             st.vy = 0;
-            st.happyTimer = 0.4;
+            st.happyTimer = 0;
             applyTransform(performance.now() * 0.001, 0, 0);
             ensureRaf();
+        }
+
+        function hideOffscreen() {
+            if (!btn || !mover) return;
+            st.onExited = null;
+            st.mode = 'offscreen';
+            st.x = 225;
+            st.hopY = 0;
+            st.vy = 0;
+            st.happyTimer = 0;
+            btn.classList.add('boar-away');
+            applyTransform(performance.now() * 0.001, 0, 0);
+            if (!st.isSaving && fxList.length === 0) stopRaf();
         }
 
         function walkOutToOffscreen(onExited) {
@@ -472,6 +485,7 @@
 
         return {
             walkInFromOffscreen,
+            hideOffscreen,
             walkOutToOffscreen,
             playReturnHomeAndExit,
             setSaving,
@@ -492,6 +506,9 @@
         if (mobileHeaderSyncing || mobileHeaderReturning) return;
         if (typeof drillActive !== 'undefined' && drillActive) return;
 
+        if (typeof window.__cancelHeaderBoarNavTimers === 'function') {
+            window.__cancelHeaderBoarNavTimers();
+        }
         mobileHeaderReturning = true;
         if (navigator.vibrate) navigator.vibrate(10);
 

@@ -193,11 +193,12 @@
 
         g.addEventListener('pointerdown', (e) => {
             e.stopPropagation();
-            wakeBoar();
             tuft.bendVel += (Math.random() > 0.5 ? 1 : -1) * 165;
             for (let i = 0; i < 3; i++) {
                 spawnSpore(tuft.x + (Math.random() - 0.5) * 14, tuft.y - 14, 'seed');
             }
+            if (boar.returnEntrancePhase === 'waiting' || boar.returnEntrancePhase === 'waiting-quiet') return;
+            wakeBoar();
             if (boar.state === 'idle' && Math.abs(boar.x - tuft.x) > 36) {
                 directBoarTo(tuft.x + (boar.x > tuft.x ? 30 : -30), 'trot');
             }
@@ -622,7 +623,7 @@
                 'spore'
             );
         }
-        if (attractBoar) {
+        if (attractBoar && boar.returnEntrancePhase !== 'waiting' && boar.returnEntrancePhase !== 'waiting-quiet') {
             wakeBoar();
             if (Math.abs(boar.x - MUSHROOM_X) < 72) {
                 boar.facing = boar.x < MUSHROOM_X ? -1 : 1;
@@ -769,7 +770,9 @@
     }
 
     svg.addEventListener('pointerdown', (e) => {
-        boar.returnEntrancePhase = null;
+        if (boar.returnEntrancePhase === 'walking' || boar.returnEntrancePhase === 'walking-quiet') {
+            boar.returnEntrancePhase = null;
+        }
         const pt = clientToSvg(e.clientX, e.clientY);
 
         if (pt.y < 138) {
@@ -1030,17 +1033,31 @@
         let gaitBounceY = 0;
         let gaitTilt = 0;
 
-        if (boar.returnEntrancePhase === 'waiting') {
+        if (boar.returnEntrancePhase === 'waiting' || boar.returnEntrancePhase === 'waiting-quiet') {
             boar.inactivityTimer = 0;
             boar.x = 1275;
             boar.facing = 1;
             boar.visualFacing = 1;
         } else if (boar.state === 'walk' || boar.state === 'trot' || boar.state === 'dash') {
             boar.inactivityTimer = 0;
-            const isEntranceWalk = boar.returnEntrancePhase === 'walking';
-            const speed = isEntranceWalk ? 310 : (boar.state === 'dash' ? 265 : boar.state === 'trot' ? 172 : 84);
-            const freq = isEntranceWalk ? 16.5 : (boar.state === 'dash' ? 19 : boar.state === 'trot' ? 14.5 : 9.5);
-            const amp = isEntranceWalk ? 6.8 : (boar.state === 'dash' ? 9.5 : boar.state === 'trot' ? 6.2 : 3.2);
+            const isHappyEntranceWalk = boar.returnEntrancePhase === 'walking';
+            const isQuietEntranceWalk = boar.returnEntrancePhase === 'walking-quiet';
+            const isEntranceWalk = isHappyEntranceWalk || isQuietEntranceWalk;
+            const speed = isHappyEntranceWalk
+                ? 310
+                : isQuietEntranceWalk
+                ? 250
+                : (boar.state === 'dash' ? 265 : boar.state === 'trot' ? 172 : 84);
+            const freq = isHappyEntranceWalk
+                ? 16.5
+                : isQuietEntranceWalk
+                ? 12.5
+                : (boar.state === 'dash' ? 19 : boar.state === 'trot' ? 14.5 : 9.5);
+            const amp = isHappyEntranceWalk
+                ? 6.8
+                : isQuietEntranceWalk
+                ? 4.2
+                : (boar.state === 'dash' ? 9.5 : boar.state === 'trot' ? 6.2 : 3.2);
 
             if (!isEntranceWalk && boar.targetAcorn && !boar.targetAcorn.eaten) {
                 const side = boar.x >= boar.targetAcorn.x ? 1 : -1;
@@ -1052,7 +1069,13 @@
                 boar.x = boar.targetX;
                 boar.gaitPhase = 0;
 
-                if (isEntranceWalk) {
+                if (isQuietEntranceWalk) {
+                    boar.returnEntrancePhase = null;
+                    boar.facing = 1;
+                    boar.happyTimer = 0;
+                    boar.state = 'idle';
+                    boar.idleDecisionTimer = 4.0 + Math.random() * 3.5;
+                } else if (isHappyEntranceWalk) {
                     boar.returnEntrancePhase = null;
                     boar.facing = 1;
                     const waitingAcorn = (boar.targetAcorn && !boar.targetAcorn.eaten)
@@ -1099,9 +1122,10 @@
                 boar.gaitPhase += freq * dt;
                 const currSin = Math.sin(boar.gaitPhase);
                 gaitBounceY = -Math.abs(currSin) * amp;
-                gaitTilt = Math.cos(boar.gaitPhase) * (boar.state === 'walk' ? 2.0 : 3.8) * boar.facing;
+                const tiltFactor = isQuietEntranceWalk ? 2.2 : (boar.state === 'walk' ? 2.0 : 3.8);
+                gaitTilt = Math.cos(boar.gaitPhase) * tiltFactor * boar.facing;
 
-                if (boar.state !== 'walk' && boar.hopY === 0 && prevSin * currSin <= 0 && boar.x <= 1190) {
+                if (!isQuietEntranceWalk && boar.state !== 'walk' && boar.hopY === 0 && prevSin * currSin <= 0 && boar.x <= 1190) {
                     spawnDust(boar.x + boar.facing * 18, groundY(boar.x), boar.facing);
                 }
             }
@@ -1369,6 +1393,57 @@
         boar.happyTimer = 0.85;
     }
 
+    // 直接透過選單切回首頁時：先移至畫面右側外待命（無掉落果實、無特殊互動效果），待右上角小山豬退場後平靜走到初始位置
+    function prepareQuietReturnEntrance() {
+        if (document.body.classList.contains('hide-boar-scene')) return;
+        setRunning(true);
+        boar.returnEntrancePhase = 'waiting-quiet';
+        boar.state = 'idle';
+        boar.x = 1275;
+        boar.y = groundY(1200);
+        boar.hopY = 0;
+        boar.vy = 0;
+        boar.vxJump = 0;
+        boar.spinAngle = 0;
+        boar.spinTarget = 0;
+        boar.stretchX = 1;
+        boar.stretchY = 1;
+        boar.happyTimer = 0;
+        boar.gazeUpTimer = 0;
+        boar.sniffPhase = 0;
+        boar.facing = 1;
+        boar.visualFacing = 1;
+        boar.targetX = INITIAL_BOAR_X;
+        boar.targetAcorn = null;
+        eyeHappy.style.display = 'none';
+        eyeCircle.style.display = 'block';
+        const offTransform = `translate(1275, ${boar.y.toFixed(2)}) scale(${boar.scale.toFixed(4)}, ${boar.scale.toFixed(4)}) translate(-52, -84.2)`;
+        boarActor.setAttribute('transform', offTransform);
+        boarMaskGroup.setAttribute('transform', offTransform);
+    }
+
+    function startQuietReturnEntrance() {
+        if (document.body.classList.contains('hide-boar-scene')) return;
+        setRunning(true);
+        boar.returnEntrancePhase = 'walking-quiet';
+        boar.x = 1255;
+        boar.y = groundY(1200);
+        boar.hopY = 0;
+        boar.vy = 0;
+        boar.vxJump = 0;
+        boar.spinAngle = 0;
+        boar.spinTarget = 0;
+        boar.stretchX = 1;
+        boar.stretchY = 1;
+        boar.facing = 1;
+        boar.visualFacing = 1;
+        boar.targetX = INITIAL_BOAR_X;
+        boar.targetAcorn = null;
+        boar.state = 'walk';
+        boar.gaitPhase = 0;
+        boar.happyTimer = 0;
+    }
+
     function cancelReturnEntrance() {
         if (!boar.returnEntrancePhase) return;
         boar.returnEntrancePhase = null;
@@ -1377,6 +1452,7 @@
         boar.targetX = INITIAL_BOAR_X;
         boar.facing = 1;
         boar.visualFacing = 1;
+        boar.happyTimer = 0;
         boar.state = 'idle';
     }
 
@@ -1386,6 +1462,7 @@
             targetX: boar.targetX,
             state: boar.state,
             returnEntrancePhase: boar.returnEntrancePhase,
+            happyTimer: boar.happyTimer,
             acornCount: acorns.length
         };
     }
@@ -1394,6 +1471,8 @@
         setRunning,
         prepareReturnEntrance,
         startReturnEntrance,
+        prepareQuietReturnEntrance,
+        startQuietReturnEntrance,
         cancelReturnEntrance,
         getStateSnapshot
     };
