@@ -224,30 +224,455 @@
     }
     window.editCardTags = editCardTags;
     
+    // ============================================================
+    // 🎨 共用迷你圖表 SVG 漸層、漲跌%／精確漲跌值全域同步切換、開收正反白三角形、4:3 獨立上色迷你圖與日K棒
+    // （由「自選資產卡片」與「歷史」分頁共用同一套尺寸與繪製邏輯）
+    // ============================================================
+    (function ensureSharedCardSvgDefs() {
+        if (document.getElementById('ch-shared-svg-defs')) return;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<svg id="ch-shared-svg-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+            <defs>
+                <linearGradient id="ch-mini-grad-up" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" style="stop-color:var(--color-up);stop-opacity:0.24" />
+                    <stop offset="100%" style="stop-color:var(--color-up);stop-opacity:0" />
+                </linearGradient>
+                <linearGradient id="ch-mini-grad-down" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" style="stop-color:var(--color-down);stop-opacity:0.24" />
+                    <stop offset="100%" style="stop-color:var(--color-down);stop-opacity:0" />
+                </linearGradient>
+            </defs>
+        </svg>`;
+        if (document.body) {
+            document.body.appendChild(wrap.firstElementChild);
+        } else {
+            document.addEventListener('DOMContentLoaded', () => {
+                if (!document.getElementById('ch-shared-svg-defs')) {
+                    document.body.appendChild(wrap.firstElementChild);
+                }
+            }, { once: true });
+        }
+    })();
+
+    // 點按百分比的紅綠圓角矩形：全域同步切換「±X.XX%」↔「精確漲跌數值（如 +12.34）」
+    window.pctPillShowExact = false;
+
+    function formatPctAndDiffStrings(changePct, changeDiff, isUp) {
+        const pctR = Math.round((Number(changePct) || 0) * 100) / 100;
+        const diffR = Math.round((Number(changeDiff) || 0) * 100) / 100;
+        const pctSign = pctR > 0 ? '+' : (pctR < 0 ? '' : (isUp ? '+' : '-'));
+        const diffSign = diffR > 0 ? '+' : (diffR < 0 ? '' : (isUp ? '+' : '-'));
+        return {
+            pctStr: `${pctSign}${pctR === 0 ? '0.00' : pctR.toFixed(2)}%`,
+            diffStr: `${diffSign}${diffR === 0 ? '0.00' : diffR.toFixed(2)}`
+        };
+    }
+    window.formatPctAndDiffStrings = formatPctAndDiffStrings;
+
+    function togglePctPillDisplayMode(e) {
+        if (e) {
+            e.stopPropagation();
+        }
+        window.pctPillShowExact = !window.pctPillShowExact;
+        document.querySelectorAll('.ch-pct-pill[data-pct][data-diff]').forEach(el => {
+            el.textContent = window.pctPillShowExact ? el.getAttribute('data-diff') : el.getAttribute('data-pct');
+        });
+    }
+    window.togglePctPillDisplayMode = togglePctPillDisplayMode;
+
+    function buildPctPillHtml(changePct, changeDiff, isUp, hasData = true) {
+        if (!hasData) {
+            return `<div class="ch-pct-pill flat" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()">--</div>`;
+        }
+        const { pctStr, diffStr } = formatPctAndDiffStrings(changePct, changeDiff, isUp);
+        const pillClass = isUp ? 'up' : 'down';
+        const displayStr = window.pctPillShowExact ? diffStr : pctStr;
+        return `<div class="ch-pct-pill ${pillClass}" data-pct="${pctStr}" data-diff="${diffStr}" onclick="togglePctPillDisplayMode(event)" ondblclick="event.stopPropagation()" title="點擊切換百分比／漲跌數值">${displayStr}</div>`;
+    }
+    window.buildPctPillHtml = buildPctPillHtml;
+
+    // 「開」右側對比昨收價、「收」右側對比開盤價的白色正反三角形
+    function buildOhlcTriHtml(val, refVal) {
+        if (!(typeof val === 'number' && isFinite(val) && val > 0 && typeof refVal === 'number' && isFinite(refVal) && refVal > 0)) {
+            return `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
+        }
+        const diff = val - refVal;
+        if (diff > 1e-6) {
+            return `<span class="ohlc-tri-slot" aria-hidden="true"><svg class="ohlc-tri" viewBox="0 0 8 7"><polygon points="4,0.6 7.6,6.6 0.4,6.6" fill="#ffffff"></polygon></svg></span>`;
+        }
+        if (diff < -1e-6) {
+            return `<span class="ohlc-tri-slot" aria-hidden="true"><svg class="ohlc-tri" viewBox="0 0 8 7"><polygon points="0.4,0.6 7.6,0.6 4,6.6" fill="#ffffff"></polygon></svg></span>`;
+        }
+        return `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
+    }
+    window.buildOhlcTriHtml = buildOhlcTriHtml;
+
+    function downsampleMiniPrices(bars, finalClose) {
+        const safeClose = (typeof finalClose === 'number' && isFinite(finalClose)) ? finalClose : 0;
+        if (!bars || bars.length === 0) return [safeClose, safeClose];
+        if (bars.length === 1) return [bars[0].o ?? safeClose, safeClose];
+        const MAX_PTS = 52;
+        if (bars.length <= MAX_PTS) {
+            const arr = bars.map(b => b.c);
+            arr[arr.length - 1] = safeClose;
+            return arr;
+        }
+        const out = [bars[0].c];
+        const buckets = Math.floor((MAX_PTS - 2) / 2);
+        const step = (bars.length - 2) / buckets;
+        for (let i = 0; i < buckets; i++) {
+            const s = 1 + Math.floor(i * step);
+            const e = Math.min(bars.length - 2, 1 + Math.floor((i + 1) * step));
+            let minIdx = s, maxIdx = s;
+            for (let j = s; j <= e; j++) {
+                if (bars[j].c < bars[minIdx].c) minIdx = j;
+                if (bars[j].c > bars[maxIdx].c) maxIdx = j;
+            }
+            if (minIdx === maxIdx) {
+                out.push(bars[minIdx].c);
+            } else if (minIdx < maxIdx) {
+                out.push(bars[minIdx].c, bars[maxIdx].c);
+            } else {
+                out.push(bars[maxIdx].c, bars[minIdx].c);
+            }
+        }
+        out.push(safeClose);
+        return out;
+    }
+    window.downsampleMiniPrices = downsampleMiniPrices;
+
+    // 4:3 迷你折線圖：含灰白色昨收虛線（全程高於昨收置於最底部、全程低於昨收置於最頂部），
+    // 高於昨收與低於昨收的區段獨立上綠色（--color-up）與紅色（--color-down）
+    function buildSharedMiniLineSvg(day) {
+        if (!day || !(day.close > 0)) {
+            return `<svg viewBox="0 0 64 48" preserveAspectRatio="none" aria-hidden="true">
+                <line x1="1" y1="24" x2="63" y2="24" stroke="rgba(235,238,245,0.35)" stroke-width="1" stroke-dasharray="2.4 2.2"></line>
+            </svg>`;
+        }
+        const pts = downsampleMiniPrices(day.bars, day.close);
+        const W = 64, H = 48, PAD_Y = 4, DRAW_H = H - PAD_Y * 2;
+        const prev = (typeof day.prevClose === 'number' && isFinite(day.prevClose) && day.prevClose > 0)
+            ? day.prevClose
+            : (day.open > 0 ? day.open : pts[0]);
+
+        let minP = Infinity, maxP = -Infinity;
+        for (let i = 0; i < pts.length; i++) {
+            if (pts[i] < minP) minP = pts[i];
+            if (pts[i] > maxP) maxP = pts[i];
+        }
+        const span = maxP - minP;
+        const n = pts.length;
+        const xs = new Array(n);
+        const ys = new Array(n);
+
+        let yPrev;
+        let allAbove = false;
+        let allBelow = false;
+
+        if (span > 1e-9) {
+            for (let i = 0; i < n; i++) {
+                xs[i] = 1 + (n > 1 ? (i / (n - 1)) * (W - 2) : (W - 2) / 2);
+                ys[i] = PAD_Y + ((maxP - pts[i]) / span) * DRAW_H;
+            }
+            if (minP >= prev - 1e-9) {
+                yPrev = PAD_Y + DRAW_H; // 全程高於（或觸及）昨收 → 昨收虛線置於最底部
+                allAbove = true;
+            } else if (maxP <= prev + 1e-9) {
+                yPrev = PAD_Y;          // 全程低於（或觸及）昨收 → 昨收虛線置於最頂部
+                allBelow = true;
+            } else {
+                yPrev = PAD_Y + ((maxP - prev) / span) * DRAW_H;
+            }
+        } else {
+            const p0 = pts[0];
+            let yFixed = H / 2;
+            if (p0 > prev + 1e-9) {
+                yFixed = PAD_Y;
+                yPrev = PAD_Y + DRAW_H;
+                allAbove = true;
+            } else if (p0 < prev - 1e-9) {
+                yFixed = PAD_Y + DRAW_H;
+                yPrev = PAD_Y;
+                allBelow = true;
+            } else {
+                yFixed = H / 2;
+                yPrev = H / 2;
+                if (day.isUp !== false) allAbove = true; else allBelow = true;
+            }
+            for (let i = 0; i < n; i++) {
+                xs[i] = 1 + (n > 1 ? (i / (n - 1)) * (W - 2) : (W - 2) / 2);
+                ys[i] = yFixed;
+            }
+        }
+
+        const runs = [];
+        if (allAbove || allBelow) {
+            const side = allAbove ? 'up' : 'down';
+            const rPts = [];
+            for (let i = 0; i < n; i++) rPts.push({ x: xs[i], y: ys[i] });
+            runs.push({ side, points: rPts });
+        } else {
+            let curSide = pts[0] >= prev ? 'up' : 'down';
+            let curPts = [{ x: xs[0], y: ys[0] }];
+            let decided = Math.abs(pts[0] - prev) > 1e-9;
+
+            for (let i = 0; i < n - 1; i++) {
+                const d0 = pts[i] - prev;
+                const d1 = pts[i + 1] - prev;
+                if (!decided && Math.abs(d1) > 1e-9) {
+                    curSide = d1 > 0 ? 'up' : 'down';
+                    decided = true;
+                }
+                if ((d0 > 1e-9 && d1 < -1e-9) || (d0 < -1e-9 && d1 > 1e-9)) {
+                    const ratio = (prev - pts[i]) / (pts[i + 1] - pts[i]);
+                    const xCross = xs[i] + ratio * (xs[i + 1] - xs[i]);
+                    const crossPt = { x: xCross, y: yPrev };
+                    curPts.push(crossPt);
+                    runs.push({ side: curSide, points: curPts });
+                    curSide = d1 > 0 ? 'up' : 'down';
+                    curPts = [crossPt, { x: xs[i + 1], y: ys[i + 1] }];
+                    decided = true;
+                } else if (Math.abs(d1) <= 1e-9) {
+                    curPts.push({ x: xs[i + 1], y: yPrev });
+                } else {
+                    const nextSide = d1 > 0 ? 'up' : 'down';
+                    if (nextSide !== curSide) {
+                        runs.push({ side: curSide, points: curPts });
+                        curSide = nextSide;
+                        curPts = [{ x: xs[i], y: yPrev }, { x: xs[i + 1], y: ys[i + 1] }];
+                    } else {
+                        curPts.push({ x: xs[i + 1], y: ys[i + 1] });
+                    }
+                    decided = true;
+                }
+            }
+            if (curPts.length >= 2) runs.push({ side: curSide, points: curPts });
+        }
+
+        let upLineD = '', downLineD = '', upAreaD = '', downAreaD = '';
+        for (let r = 0; r < runs.length; r++) {
+            const { side, points } = runs[r];
+            if (points.length < 2) continue;
+            let seg = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+            for (let k = 1; k < points.length; k++) {
+                seg += `L${points[k].x.toFixed(1)},${points[k].y.toFixed(1)}`;
+            }
+            const firstX = points[0].x.toFixed(1);
+            const lastX = points[points.length - 1].x.toFixed(1);
+            const area = `${seg}L${lastX},${H}L${firstX},${H}Z`;
+            if (side === 'up') {
+                upLineD += seg;
+                upAreaD += area;
+            } else {
+                downLineD += seg;
+                downAreaD += area;
+            }
+        }
+
+        return `<svg viewBox="0 0 64 48" preserveAspectRatio="none" aria-hidden="true">` +
+            (upAreaD ? `<path d="${upAreaD}" fill="url(#ch-mini-grad-up)"></path>` : '') +
+            (downAreaD ? `<path d="${downAreaD}" fill="url(#ch-mini-grad-down)"></path>` : '') +
+            `<line x1="1" y1="${yPrev.toFixed(1)}" x2="${(W - 1).toFixed(1)}" y2="${yPrev.toFixed(1)}" stroke="rgba(235,238,245,0.58)" stroke-width="1.05" stroke-dasharray="2.5 2.2"></line>` +
+            (upLineD ? `<path d="${upLineD}" fill="none" style="stroke:var(--color-up);" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>` : '') +
+            (downLineD ? `<path d="${downLineD}" fill="none" style="stroke:var(--color-down);" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>` : '') +
+            `</svg>`;
+    }
+    window.buildSharedMiniLineSvg = buildSharedMiniLineSvg;
+
+    function buildSharedDailyKBarSvg(day) {
+        if (!day || !(day.close > 0)) {
+            return `<svg viewBox="0 0 16 48" aria-hidden="true">
+                <rect x="3" y="23" width="10" height="2" rx="1" fill="rgba(255,255,255,0.18)"></rect>
+            </svg>`;
+        }
+        const H = 48, PAD_Y = 4, DRAW_H = H - PAD_Y * 2;
+        const isCandleUp = typeof day.isCandleUp === 'boolean'
+            ? day.isCandleUp
+            : (Math.abs(day.close - day.open) > 1e-9 ? day.close > day.open : day.isUp !== false);
+        const colorVar = isCandleUp ? 'var(--color-up)' : 'var(--color-down)';
+        const span = day.high - day.low;
+
+        if (!(span > 1e-9)) {
+            return `<svg viewBox="0 0 16 48" aria-hidden="true">
+                <rect x="3" y="23" width="10" height="2" rx="1" style="fill:${colorVar};"></rect>
+            </svg>`;
+        }
+
+        const topVal = Math.max(day.open, day.close);
+        const botVal = Math.min(day.open, day.close);
+        let yTop = PAD_Y + ((day.high - topVal) / span) * DRAW_H;
+        const yBot = PAD_Y + ((day.high - botVal) / span) * DRAW_H;
+        const bodyH = Math.max(2.2, yBot - yTop);
+        if (yTop + bodyH > PAD_Y + DRAW_H) yTop = PAD_Y + DRAW_H - bodyH;
+
+        return `<svg viewBox="0 0 16 48" aria-hidden="true">
+            <line x1="8" y1="${PAD_Y}" x2="8" y2="${PAD_Y + DRAW_H}" stroke-width="1.6" stroke-linecap="round" style="stroke:${colorVar};"></line>
+            <rect x="3" y="${yTop.toFixed(1)}" width="10" height="${bodyH.toFixed(1)}" rx="1.2" style="fill:${colorVar};"></rect>
+        </svg>`;
+    }
+    window.buildSharedDailyKBarSvg = buildSharedDailyKBarSvg;
+
     function addCardPrompt() {
         const grid = document.getElementById('cards-grid'), box = document.createElement('div');
-        box.style = "border: 2px dashed var(--color-acc); border-radius: 12px; background: rgba(0,212,255,0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 220px; padding: 20px;";
-        box.innerHTML = `<input type="text" id="new-card-input" placeholder="代號 (如 AAPL)" autocomplete="off" style="width:80%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.6); color:#fff; text-align:center; font-weight:bold; font-size:14px; outline:none; text-transform:uppercase; margin-bottom:12px;"> <div style="display:flex; gap:10px;"><button onclick="confirmAddCard()" style="background:var(--color-acc); color:#000; border:none; padding:6px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">新增</button><button onclick="renderCards()" style="background:rgba(255,255,255,0.1); color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer;">取消</button></div>`;
+        box.style = "border: 2px dashed var(--color-acc); border-radius: 12px; background: rgba(0,212,255,0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 124px; padding: 14px;";
+        box.innerHTML = `<input type="text" id="new-card-input" placeholder="代號 (如 AAPL)" autocomplete="off" style="width:82%; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.6); color:#fff; text-align:center; font-weight:bold; font-size:14px; outline:none; text-transform:uppercase; margin-bottom:10px;"> <div style="display:flex; gap:10px;"><button onclick="confirmAddCard()" style="background:var(--color-acc); color:#000; border:none; padding:5px 15px; border-radius:6px; font-weight:bold; cursor:pointer;">新增</button><button onclick="renderCards()" style="background:rgba(255,255,255,0.1); color:#fff; border:none; padding:5px 15px; border-radius:6px; cursor:pointer;">取消</button></div>`;
         grid.replaceChild(box, grid.lastElementChild); document.getElementById('new-card-input').focus();
     }
     function confirmAddCard() { const val = document.getElementById('new-card-input').value.trim().toUpperCase(); if(val && !state.cardTickers.includes(val)) { state.cardTickers.push(val); saveData(); renderPinnedTickers(); fetchAllCardsData(); } else { renderCards(); } }
 
+    function cardDayKeyInTz(utcSec, tz) {
+        try {
+            const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+            return fmt.format(new Date(utcSec * 1000));
+        } catch (e) {
+            return new Date(utcSec * 1000).toISOString().slice(0, 10);
+        }
+    }
+
     async function fetchAllCardsData() {
         if (state.cardTickers.length === 0) return;
-        
+        const nowMs = Date.now();
+
         const promises = state.cardTickers.map(async (t) => {
             try {
-                const res = await fetch(`${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=1mo&interval=1d`)}`, { cache: "no-store" });
-                if(res.ok) { 
-                    const json = await res.json(), result = json.chart.result[0], price = result.meta.regularMarketPrice, prices = result.indicators.quote[0].close || [], rsi = calculateRSI(prices.filter(p => p !== null), 14);
-                    if (price) globalPriceCache[t] = price;
-                    cardsDataCache[t] = { price, rsi };
+                const prevCached = cardsDataCache[t] || null;
+                const needDaily = !prevCached || !prevCached._dailyLoadedAt || (nowMs - prevCached._dailyLoadedAt > 45000);
+
+                const [dailyJson, intraJson] = await Promise.all([
+                    needDaily
+                        ? fetch(`${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=1mo&interval=1d`)}`, { cache: "no-store" })
+                            .then(r => r.ok ? r.json() : null).catch(() => null)
+                        : Promise.resolve(null),
+                    fetch(`${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=5d&interval=5m`)}`, { cache: "no-store" })
+                        .then(r => r.ok ? r.json() : null).catch(() => null)
+                ]);
+
+                const dRes = dailyJson && dailyJson.chart && dailyJson.chart.result ? dailyJson.chart.result[0] : null;
+                const iRes = intraJson && intraJson.chart && intraJson.chart.result ? intraJson.chart.result[0] : null;
+                if (!dRes && !iRes && !prevCached) return;
+
+                const meta = (iRes && iRes.meta) || (dRes && dRes.meta) || {};
+                const dMeta = (dRes && dRes.meta) || {};
+                const tz = meta.exchangeTimezoneName || dMeta.exchangeTimezoneName || (/\.TW(O)?$/i.test(t) ? 'Asia/Taipei' : 'America/New_York');
+
+                let rsi = prevCached ? prevCached.rsi : null;
+                let dailyBars = (prevCached && prevCached._dailyBars) ? prevCached._dailyBars : [];
+                let dailyLoadedAt = prevCached ? prevCached._dailyLoadedAt : 0;
+
+                if (dRes) {
+                    const dq = (dRes.indicators && dRes.indicators.quote && dRes.indicators.quote[0]) || {};
+                    const dTs = dRes.timestamp || [];
+                    const parsedDaily = [];
+                    for (let i = 0; i < dTs.length; i++) {
+                        const c = dq.close ? dq.close[i] : null;
+                        if (c == null || !isFinite(c)) continue;
+                        const o = (dq.open && dq.open[i] != null && isFinite(dq.open[i])) ? dq.open[i] : c;
+                        const h = (dq.high && dq.high[i] != null && isFinite(dq.high[i])) ? dq.high[i] : Math.max(o, c);
+                        const l = (dq.low && dq.low[i] != null && isFinite(dq.low[i])) ? dq.low[i] : Math.min(o, c);
+                        parsedDaily.push({ dateStr: cardDayKeyInTz(dTs[i], tz), o, h, l, c });
+                    }
+                    if (parsedDaily.length > 0) {
+                        dailyBars = parsedDaily;
+                        dailyLoadedAt = nowMs;
+                        rsi = calculateRSI(parsedDaily.map(b => b.c), 14);
+                    }
                 }
-            } catch(e) {}
+
+                let latestIntraDate = null;
+                let intraDayBars = [];
+                if (iRes && iRes.timestamp && iRes.timestamp.length > 0) {
+                    const iq = (iRes.indicators && iRes.indicators.quote && iRes.indicators.quote[0]) || {};
+                    const iTs = iRes.timestamp;
+                    const byDay = new Map();
+                    for (let i = 0; i < iTs.length; i++) {
+                        const c = iq.close ? iq.close[i] : null;
+                        if (c == null || !isFinite(c)) continue;
+                        const o = (iq.open && iq.open[i] != null && isFinite(iq.open[i])) ? iq.open[i] : c;
+                        const h = (iq.high && iq.high[i] != null && isFinite(iq.high[i])) ? iq.high[i] : Math.max(o, c);
+                        const l = (iq.low && iq.low[i] != null && isFinite(iq.low[i])) ? iq.low[i] : Math.min(o, c);
+                        const dk = cardDayKeyInTz(iTs[i], tz);
+                        let arr = byDay.get(dk);
+                        if (!arr) { arr = []; byDay.set(dk, arr); }
+                        arr.push({ tSec: iTs[i], o, h, l, c });
+                    }
+                    const sortedDays = [...byDay.keys()].sort();
+                    if (sortedDays.length > 0) {
+                        latestIntraDate = sortedDays[sortedDays.length - 1];
+                        intraDayBars = byDay.get(latestIntraDate) || [];
+                    }
+                }
+
+                const lastDaily = dailyBars.length > 0 ? dailyBars[dailyBars.length - 1] : null;
+                let open, high, low, close, prevClose;
+
+                if (intraDayBars.length > 0 && (!lastDaily || latestIntraDate >= lastDaily.dateStr)) {
+                    let iHigh = -Infinity, iLow = Infinity;
+                    for (let k = 0; k < intraDayBars.length; k++) {
+                        if (intraDayBars[k].h > iHigh) iHigh = intraDayBars[k].h;
+                        if (intraDayBars[k].l < iLow) iLow = intraDayBars[k].l;
+                    }
+                    const sameDayDaily = (lastDaily && lastDaily.dateStr === latestIntraDate) ? lastDaily : null;
+                    open = sameDayDaily ? sameDayDaily.o : intraDayBars[0].o;
+                    close = (typeof meta.regularMarketPrice === 'number' && isFinite(meta.regularMarketPrice))
+                        ? meta.regularMarketPrice
+                        : intraDayBars[intraDayBars.length - 1].c;
+                    high = Math.max(iHigh, sameDayDaily ? sameDayDaily.h : -Infinity, (typeof meta.regularMarketDayHigh === 'number' && isFinite(meta.regularMarketDayHigh)) ? meta.regularMarketDayHigh : -Infinity, close);
+                    low = Math.min(iLow, (sameDayDaily && sameDayDaily.l > 0) ? sameDayDaily.l : Infinity, (typeof meta.regularMarketDayLow === 'number' && meta.regularMarketDayLow > 0) ? meta.regularMarketDayLow : Infinity, close);
+
+                    if (sameDayDaily && dailyBars.length >= 2) {
+                        prevClose = dailyBars[dailyBars.length - 2].c;
+                    } else if (!sameDayDaily && lastDaily) {
+                        prevClose = lastDaily.c;
+                    } else {
+                        prevClose = meta.previousClose ?? dMeta.previousClose ?? open;
+                    }
+                } else if (lastDaily) {
+                    open = lastDaily.o;
+                    close = (typeof dMeta.regularMarketPrice === 'number' && isFinite(dMeta.regularMarketPrice)) ? dMeta.regularMarketPrice : lastDaily.c;
+                    high = Math.max(lastDaily.h, close);
+                    low = Math.min(lastDaily.l, close);
+                    prevClose = dailyBars.length >= 2 ? dailyBars[dailyBars.length - 2].c : (dMeta.previousClose ?? open);
+                } else if (prevCached) {
+                    return;
+                } else {
+                    const p = meta.regularMarketPrice || dMeta.regularMarketPrice || 0;
+                    open = p; high = p; low = p; close = p; prevClose = meta.previousClose || p;
+                }
+
+                if (!(intraDayBars.length > 0) && close > 0) {
+                    intraDayBars = [{ o: open, h: high, l: low, c: open }, { o: open, h: high, l: low, c: close }];
+                }
+
+                const changeDiff = (prevClose && prevClose > 0) ? (close - prevClose) : 0;
+                const changePct = (prevClose && prevClose > 0) ? ((changeDiff / prevClose) * 100) : 0;
+                const isUp = (prevClose && prevClose > 0) ? (close >= prevClose) : (close >= open);
+                const isCandleUp = Math.abs(close - open) > 1e-9 ? (close > open) : isUp;
+
+                if (close > 0) globalPriceCache[t] = close;
+                cardsDataCache[t] = {
+                    price: close,
+                    open,
+                    high,
+                    low,
+                    close,
+                    prevClose,
+                    changeDiff,
+                    changePct,
+                    isUp,
+                    isCandleUp,
+                    bars: intraDayBars,
+                    rsi,
+                    fiftyTwoWeekHigh: dMeta.fiftyTwoWeekHigh ?? meta.fiftyTwoWeekHigh ?? (prevCached && prevCached.fiftyTwoWeekHigh) ?? null,
+                    fiftyTwoWeekLow: dMeta.fiftyTwoWeekLow ?? meta.fiftyTwoWeekLow ?? (prevCached && prevCached.fiftyTwoWeekLow) ?? null,
+                    volume: meta.regularMarketVolume ?? dMeta.regularMarketVolume ?? (prevCached && prevCached.volume) ?? null,
+                    _dailyBars: dailyBars,
+                    _dailyLoadedAt: dailyLoadedAt
+                };
+            } catch (e) {}
         });
-        
+
         await Promise.all(promises);
-        
+
         if (document.getElementById('view-cards').classList.contains('active') && !isCardEditMode) {
             renderCards();
         }
@@ -261,39 +686,58 @@
         // 如果編輯時畫面因篩選而只顯示部分卡片，排序結果會把「篩選掉、沒顯示出來」的代號直接弄丟。
         const visibleTickers = (activeCardTagFilter === null || isCardEditMode) ? state.cardTickers : state.cardTickers.filter(t => (state.cardTags[t] || []).includes(activeCardTagFilter));
         visibleTickers.forEach(t => {
-            const rate = getCurrencyMultiplier(t);
-            const cData = cardsDataCache[t] || { price: 0, rsi: null }, h = state.holdings[t] || { shares: 0, avgPrice: 0 };
-            const gross = h.shares * cData.price * rate, { feeRate, taxRate } = getMarketFeeConfig(t, h.shares, cData.price);
-            const netValue = gross > 0 ? (gross - (gross * feeRate) - (gross * taxRate)) : 0, totalCost = h.shares * h.avgPrice * rate, pnl = netValue - totalCost;
-            const pnlColor = pnl >= 0 ? 'var(--color-up)' : 'var(--color-down)';
+            const cData = cardsDataCache[t] || { price: 0, open: 0, high: 0, low: 0, close: 0, prevClose: 0, changeDiff: 0, changePct: 0, isUp: true, isCandleUp: true, bars: [], rsi: null };
+            const hasPrice = cData.price > 0;
+            const hasPrev = hasPrice && cData.prevClose > 0;
             const deleteBtn = isCardEditMode ? `<div class="delete-btn" onclick="event.stopPropagation(); removeCard('${t}')" style="position:absolute; top:-8px; right:-8px; background:var(--color-sell); color:#fff; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:10; box-shadow:0 0 10px rgba(0,0,0,0.5);"><i class="fa-solid fa-minus"></i></div>` : '';
             // 🏷️ 編輯模式下卡片左上角顯示標籤編輯按鈕；非編輯模式下若這張卡片有掛標籤，就在代號旁顯示標籤徽章
             const tagEditBtn = isCardEditMode ? `<div class="card-tag-edit-btn" onclick="event.stopPropagation(); editCardTags('${t}')" title="編輯分類標籤"><i class="fa-solid fa-tag"></i></div>` : '';
             const cardTags = state.cardTags[t] || [];
-            const tagBadges = (!isCardEditMode && cardTags.length > 0) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:-4px;">${cardTags.map(tag => `<span class="card-tag-badge">${escapeHtml(tag)}</span>`).join('')}</div>` : '';
+            const tagBadges = (!isCardEditMode && cardTags.length > 0) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:-2px;">${cardTags.map(tag => `<span class="card-tag-badge">${escapeHtml(tag)}</span>`).join('')}</div>` : '';
+
+            const openTri = hasPrice ? buildOhlcTriHtml(cData.open, cData.prevClose) : `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
+            const closeTri = hasPrice ? buildOhlcTriHtml(cData.close, cData.open) : `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
+            const fmtVal = (v) => (hasPrice && typeof v === 'number' && isFinite(v) && v > 0) ? v.toFixed(2) : '--';
 
             html += `
-            <div class="glass-panel draggable-card ${isCardEditMode ? '' : 'clickable-card'}" data-ticker="${t}" onclick="handleCardClick(event, '${t}')" ondblclick="handleCardDblClick(event, '${t}')" title="${isCardEditMode ? '' : '點擊查看詳情；Ctrl+點擊（手機雙擊）直接前往下單'}" style="padding: 18px; display:flex; flex-direction:column; gap:12px; cursor:${isCardEditMode ? 'grab' : 'pointer'}; position:relative;">
+            <div class="glass-panel draggable-card wc-card ${isCardEditMode ? '' : 'clickable-card'}" data-ticker="${t}" onclick="handleCardClick(event, '${t}')" ondblclick="handleCardDblClick(event, '${t}')" title="${isCardEditMode ? '' : '點擊查看詳情；Ctrl+點擊（手機雙擊）直接前往下單'}" style="cursor:${isCardEditMode ? 'grab' : 'pointer'}; position:relative;">
                 ${deleteBtn}
                 ${tagEditBtn}
-                <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:10px;">
-                    <span style="font-size:18px; font-weight:900; color:var(--color-acc); letter-spacing:0.5px;">${t}</span>
-                    <span style="font-size:22px; font-weight:bold; font-family:monospace;">$${cData.price > 0 ? cData.price.toFixed(2) : '----'}</span>
+                <div class="wc-top-row">
+                    <span class="wc-ticker">${t}</span>
+                    <div class="wc-price-group">
+                        <span class="wc-price-num">${hasPrice ? cData.price.toFixed(2) : '----'}</span>
+                        ${buildPctPillHtml(cData.changePct, cData.changeDiff, cData.isUp, hasPrev)}
+                    </div>
                 </div>
                 ${tagBadges}
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; font-size:12px;">
-                    <div style="display:flex; flex-direction:column; gap:4px;"><span style="color:#777;">14日 RSI</span><span style="font-family:monospace; font-weight:bold; font-size:13px; color:${cData.rsi >= 70 ? 'var(--color-sell)' : cData.rsi <= 30 ? 'var(--color-buy)' : 'var(--color-acc)'}">${cData.rsi !== null ? cData.rsi.toFixed(1) : '--'}</span></div>
-                    <div style="display:flex; flex-direction:column; gap:4px; text-align:right;"><span style="color:#777;">持有數量</span><span style="font-family:monospace; font-weight:bold; font-size:13px;">${h.shares} 股</span></div>
-                    <div style="display:flex; flex-direction:column; gap:4px;"><span style="color:#777;">買入均價</span><span style="font-family:monospace; font-weight:bold; font-size:13px;">$${h.avgPrice.toFixed(2)}</span></div>
-                    <div style="display:flex; flex-direction:column; gap:4px; text-align:right;"><span style="color:#777;">買入總成本(TWD)</span><span style="font-family:monospace; font-weight:bold; font-size:13px;">$${totalCost.toLocaleString(undefined, {minimumFractionDigits:2})}</span></div>
-                    <div style="display:flex; flex-direction:column; gap:6px; grid-column: span 2; background:rgba(0,0,0,0.4); padding:10px 12px; border-radius:8px; margin-top:4px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;"><span style="color:#888;">實收總價值 <span style="font-size:10px">(扣稅費)</span></span><span style="font-family:monospace; font-weight:bold; font-size:14px; color:${netValue > 0 ? '#fff' : '#888'};">$${netValue.toLocaleString(undefined, {minimumFractionDigits:2})}</span></div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.05); padding-top:6px;"><span style="color:#888;">預估淨損益</span><span style="font-family:monospace; font-weight:bold; font-size:14px; color:${pnlColor};">${pnl >= 0 ? '+' : ''}$${pnl.toLocaleString(undefined, {minimumFractionDigits:2})}</span></div>
+                <div class="wc-bottom-row">
+                    <div class="wc-ohlc-grid">
+                        <div class="wc-ohlc-item">
+                            <span class="wc-ohlc-lbl">開${openTri}</span>
+                            <span class="wc-ohlc-val">${fmtVal(cData.open)}</span>
+                        </div>
+                        <div class="wc-ohlc-item">
+                            <span class="wc-ohlc-lbl">收${closeTri}</span>
+                            <span class="wc-ohlc-val">${fmtVal(cData.close)}</span>
+                        </div>
+                        <div class="wc-ohlc-item">
+                            <span class="wc-ohlc-lbl">高</span>
+                            <span class="wc-ohlc-val">${fmtVal(cData.high)}</span>
+                        </div>
+                        <div class="wc-ohlc-item">
+                            <span class="wc-ohlc-lbl">低</span>
+                            <span class="wc-ohlc-val">${fmtVal(cData.low)}</span>
+                        </div>
+                    </div>
+                    <div class="wc-charts-right">
+                        <div class="ch-mini-chart-box">${buildSharedMiniLineSvg(cData)}</div>
+                        <div class="ch-kbar-box">${buildSharedDailyKBarSvg(cData)}</div>
                     </div>
                 </div>
             </div>`;
         });
-        if (isCardEditMode) html += `<div onclick="addCardPrompt()" style="border: 2px dashed rgba(255,255,255,0.15); border-radius: 12px; background: rgba(0,0,0,0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; min-height: 220px; color: #888; transition: all 0.2s;"><i class="fa-solid fa-plus" style="font-size:35px; margin-bottom:12px; color:var(--color-acc);"></i><span style="font-weight:bold; font-size:14px; letter-spacing:1px;">新增自選資產</span></div>`;
+        if (isCardEditMode) html += `<div onclick="addCardPrompt()" style="border: 2px dashed rgba(255,255,255,0.15); border-radius: 12px; background: rgba(0,0,0,0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; min-height: 124px; color: #888; transition: all 0.2s;"><i class="fa-solid fa-plus" style="font-size:26px; margin-bottom:8px; color:var(--color-acc);"></i><span style="font-weight:bold; font-size:13px; letter-spacing:1px;">新增自選資產</span></div>`;
         grid.innerHTML = html || (!isCardEditMode ? `<div style="color:#666; font-size:14px; grid-column:1/-1; text-align:center; padding:50px;">${activeCardTagFilter !== null ? `此標籤「${activeCardTagFilter}」目前沒有卡片` : '目前無監控卡片，請點擊右上角「編輯」進行新增'}</div>` : '');
         attachCardDragEvents();
     }

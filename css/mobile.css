@@ -178,6 +178,12 @@
             .ch-price-col { width: 72px; flex: 0 0 72px; }
             .ch-close-price { font-size: 14.5px; }
             .ch-pct-pill { width: 64px; height: 20px; font-size: 10.5px; }
+            .ch-ohlc-col .ohlc-tri-slot { width: 6px; height: 6px; }
+            .ch-ohlc-col .ohlc-tri { width: 5.5px; height: 5px; }
+            .wc-card { padding: 14px; gap: 10px; }
+            .wc-price-num { font-size: 18.5px; }
+            .wc-bottom-row { min-height: 42px; gap: 8px; }
+            .wc-charts-right { gap: 7px; }
             #ch-day-chart-container { padding: 10px 8px; }
         }
         /* 🩹 頁面初次繪製階段（body.boot-no-blur）整批停用所有 backdrop-filter，避免手機版載入時頂部出現霧化殘影。

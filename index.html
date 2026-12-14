@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=9').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=10').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=9">
-    <link rel="stylesheet" href="css/glow-fx.css?v=9">
-    <link rel="stylesheet" href="css/layout.css?v=9">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=9">
-    <link rel="stylesheet" href="css/components.css?v=9">
-    <link rel="stylesheet" href="css/mobile.css?v=9">
+    <link rel="stylesheet" href="css/base.css?v=10">
+    <link rel="stylesheet" href="css/glow-fx.css?v=10">
+    <link rel="stylesheet" href="css/layout.css?v=10">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=10">
+    <link rel="stylesheet" href="css/components.css?v=10">
+    <link rel="stylesheet" href="css/mobile.css?v=10">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -545,7 +545,7 @@
             </div>
             <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
                 <span id="ch-day-close-val" style="font-size:18px; font-weight:800; font-family:monospace; color:#fff;">--</span>
-                <span id="ch-day-pct-pill" class="ch-pct-pill up">--</span>
+                <span id="ch-day-pct-pill" class="ch-pct-pill up" onclick="togglePctPillDisplayMode(event)" title="點擊切換百分比／漲跌數值">--</span>
             </div>
         </div>
 
@@ -594,14 +594,33 @@
 
         <div class="glass-panel" style="padding:16px;">
             <div id="detail-info-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:14px; font-size:12px;"></div>
+            <div id="detail-holdings-summary" class="detail-holdings-summary"></div>
         </div>
 
-        <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <!-- 🇺🇸 美股詳情頁專屬：今日波幅 ＆ 52週範圍（取代美股無逐筆來源的五檔報價／資金分佈／買賣力／資金流向） -->
+        <div id="detail-us-ranges-wrap" class="detail-us-ranges-wrap">
+            <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-arrows-left-right" style="color:var(--color-acc); margin-right:5px;"></i>今日波幅</span>
+                    <span id="detail-day-range-meta" style="font-size:11px; color:#888; font-family:monospace;"></span>
+                </div>
+                <div id="detail-day-range-body"></div>
+            </div>
+            <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-calendar-week" style="color:var(--color-acc); margin-right:5px;"></i>52週範圍</span>
+                    <span id="detail-52w-range-meta" style="font-size:11px; color:#888; font-family:monospace;"></span>
+                </div>
+                <div id="detail-52w-range-body"></div>
+            </div>
+        </div>
+
+        <div class="glass-panel" id="detail-panel-bidask" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
             <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-scale-balanced" style="color:var(--color-acc)"></i> 五檔報價</span>
             <div id="detail-bidask-panel"><div style="color:#666; font-size:12px; text-align:center; padding:10px;"><i class="fa-solid fa-spinner fa-spin"></i> 讀取中...</div></div>
         </div>
 
-        <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <div class="glass-panel" id="detail-panel-flow-dist" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
             <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-chart-pie" style="color:var(--color-acc)"></i> 資金分佈 <span style="font-size:10px; color:#777; font-weight:normal;">（估算）</span></span>
             <div id="detail-flow-date" style="font-size:11px; color:#888;"></div>
             <div id="detail-flow-settings"></div>
@@ -612,12 +631,12 @@
             </div>
         </div>
 
-        <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <div class="glass-panel" id="detail-panel-strength" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
             <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-user-tie" style="color:var(--color-acc)"></i> 大戶／散戶買賣力 <span style="font-size:10px; color:#777; font-weight:normal;">（累計・估算）</span></span>
             <div id="detail-strength-panel" style="display:flex; gap:12px; flex-wrap:wrap;"></div>
         </div>
 
-        <div class="glass-panel" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <div class="glass-panel" id="detail-panel-flow-line" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
             <span style="font-size:13px; font-weight:bold;"><i class="fa-solid fa-chart-line" style="color:var(--color-acc)"></i> 資金流向 <span style="font-size:10px; color:#777; font-weight:normal;">（累計淨流入・估算）</span></span>
             <div style="height:240px; position:relative;"><canvas id="detailFlowLine"></canvas></div>
             <div style="font-size:10px; color:#666; line-height:1.5;">台股使用富果 Fugle 逐筆成交：金額＝成交價×張數×1000（零股不乘）；成交價≥委賣價為外盤（流入）、≤委買價為內盤（流出），缺買賣價時以 tick rule 判斷。成交筆數超過 3,000 的熱門股會「全天等距抽樣」最多 6 頁（約 3,000 筆），再依總筆數（或總成交金額）等比放大還原，屬估算。非台股無逐筆資料，改以 Yahoo 1 分 K 估算。</div>
@@ -1991,54 +2010,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=9"></script>
-<script src="js/core/fx-currency.js?v=9"></script>
-<script src="js/ui/layout-sidebar.js?v=9"></script>
-<script src="js/features/achievements.js?v=9"></script>
-<script src="js/drill/drill-state.js?v=9"></script>
-<script src="js/sim/open-simulator.js?v=9"></script>
-<script src="js/sim/relay-optimizer.js?v=9"></script>
-<script src="js/sim/sim-intraday-data.js?v=9"></script>
-<script src="js/sim/open-optimizer.js?v=9"></script>
-<script src="js/sim/regime-engine.js?v=9"></script>
-<script src="js/sim/swing-module.js?v=9"></script>
-<script src="js/sim/text-export.js?v=9"></script>
-<script src="js/drill/practice-drill.js?v=9"></script>
-<script src="js/features/friends.js?v=9"></script>
-<script src="js/ui/navigation.js?v=9"></script>
-<script src="js/charts/chart-plugins.js?v=9"></script>
-<script src="js/core/state-storage.js?v=9"></script>
-<script src="js/account/cloud-sync.js?v=9"></script>
-<script src="js/account/qr-login.js?v=9"></script>
-<script src="js/account/accounts.js?v=9"></script>
-<script src="js/core/app-data.js?v=9"></script>
-<script src="js/features/reports.js?v=9"></script>
-<script src="js/core/ledger-recalc.js?v=9"></script>
-<script src="js/features/dividends-splits.js?v=9"></script>
-<script src="js/ui/watchlist-cards.js?v=9"></script>
-<script src="js/features/ticker-detail.js?v=9"></script>
-<script src="js/features/order-flow.js?v=9"></script>
-<script src="js/features/news.js?v=9"></script>
-<script src="js/trade/ticker-search.js?v=9"></script>
-<script src="js/trade/price-history.js?v=9"></script>
-<script src="js/trade/fees-settlement.js?v=9"></script>
-<script src="js/trade/orders.js?v=9"></script>
-<script src="js/trade/dca.js?v=9"></script>
-<script src="js/ui/views.js?v=9"></script>
-<script src="js/features/ledger.js?v=9"></script>
-<script src="js/charts/charts-core.js?v=9"></script>
-<script src="js/charts/charts-render.js?v=9"></script>
-<script src="js/features/card-history.js?v=9"></script>
-<script src="js/features/boar-scene.js?v=9"></script>
-<script src="js/ui/settings-bindings.js?v=9"></script>
-<script src="js/ai/gemini-advisor.js?v=9"></script>
-<script src="js/ui/numpad.js?v=9"></script>
-<script src="js/boot/boot.js?v=9"></script>
-<script src="js/ui/glow-fx.js?v=9"></script>
-<script src="js/main.js?v=9"></script>
-<script src="js/sim/sim-hub.js?v=9"></script>
-<script src="js/sim/alpaca-key-panel.js?v=9"></script>
-<script src="js/sim/live-intraday-monitor.js?v=9"></script>
+<script src="js/ui/mobile-num-input.js?v=10"></script>
+<script src="js/core/fx-currency.js?v=10"></script>
+<script src="js/ui/layout-sidebar.js?v=10"></script>
+<script src="js/features/achievements.js?v=10"></script>
+<script src="js/drill/drill-state.js?v=10"></script>
+<script src="js/sim/open-simulator.js?v=10"></script>
+<script src="js/sim/relay-optimizer.js?v=10"></script>
+<script src="js/sim/sim-intraday-data.js?v=10"></script>
+<script src="js/sim/open-optimizer.js?v=10"></script>
+<script src="js/sim/regime-engine.js?v=10"></script>
+<script src="js/sim/swing-module.js?v=10"></script>
+<script src="js/sim/text-export.js?v=10"></script>
+<script src="js/drill/practice-drill.js?v=10"></script>
+<script src="js/features/friends.js?v=10"></script>
+<script src="js/ui/navigation.js?v=10"></script>
+<script src="js/charts/chart-plugins.js?v=10"></script>
+<script src="js/core/state-storage.js?v=10"></script>
+<script src="js/account/cloud-sync.js?v=10"></script>
+<script src="js/account/qr-login.js?v=10"></script>
+<script src="js/account/accounts.js?v=10"></script>
+<script src="js/core/app-data.js?v=10"></script>
+<script src="js/features/reports.js?v=10"></script>
+<script src="js/core/ledger-recalc.js?v=10"></script>
+<script src="js/features/dividends-splits.js?v=10"></script>
+<script src="js/ui/watchlist-cards.js?v=10"></script>
+<script src="js/features/ticker-detail.js?v=10"></script>
+<script src="js/features/order-flow.js?v=10"></script>
+<script src="js/features/news.js?v=10"></script>
+<script src="js/trade/ticker-search.js?v=10"></script>
+<script src="js/trade/price-history.js?v=10"></script>
+<script src="js/trade/fees-settlement.js?v=10"></script>
+<script src="js/trade/orders.js?v=10"></script>
+<script src="js/trade/dca.js?v=10"></script>
+<script src="js/ui/views.js?v=10"></script>
+<script src="js/features/ledger.js?v=10"></script>
+<script src="js/charts/charts-core.js?v=10"></script>
+<script src="js/charts/charts-render.js?v=10"></script>
+<script src="js/features/card-history.js?v=10"></script>
+<script src="js/features/boar-scene.js?v=10"></script>
+<script src="js/ui/settings-bindings.js?v=10"></script>
+<script src="js/ai/gemini-advisor.js?v=10"></script>
+<script src="js/ui/numpad.js?v=10"></script>
+<script src="js/boot/boot.js?v=10"></script>
+<script src="js/ui/glow-fx.js?v=10"></script>
+<script src="js/main.js?v=10"></script>
+<script src="js/sim/sim-hub.js?v=10"></script>
+<script src="js/sim/alpaca-key-panel.js?v=10"></script>
+<script src="js/sim/live-intraday-monitor.js?v=10"></script>
 
 </body>
 </html>

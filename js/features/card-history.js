@@ -1133,7 +1133,8 @@ ${histCtx}
     }
 
     function buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars) {
-        const changePct = (prevClose && prevClose > 0) ? ((close - prevClose) / prevClose) * 100 : 0;
+        const changeDiff = (prevClose && prevClose > 0) ? (close - prevClose) : 0;
+        const changePct = (prevClose && prevClose > 0) ? (changeDiff / prevClose) * 100 : 0;
         const isUp = (prevClose && prevClose > 0) ? (close >= prevClose) : (close >= open);
         const isCandleUp = Math.abs(close - open) > 1e-9 ? (close > open) : isUp;
         const ratios = computeCandleRatios(open, high, low, close);
@@ -1146,6 +1147,7 @@ ${histCtx}
             low,
             close,
             prevClose,
+            changeDiff,
             changePct,
             isUp,
             isCandleUp,
@@ -1589,60 +1591,17 @@ ${histCtx}
     }
 
     function buildMiniLineSvg(day) {
-        const pts = downsampleDayPrices(day.bars, day.close);
-        const W = 64, H = 48, PAD_Y = 4, DRAW_H = H - PAD_Y * 2;
-        let minP = Infinity, maxP = -Infinity;
-        for (let i = 0; i < pts.length; i++) {
-            if (pts[i] < minP) minP = pts[i];
-            if (pts[i] > maxP) maxP = pts[i];
-        }
-        const span = maxP - minP;
-        const n = pts.length;
-        const coords = new Array(n);
-        for (let i = 0; i < n; i++) {
-            const x = 1 + (n > 1 ? (i / (n - 1)) * (W - 2) : (W - 2) / 2);
-            const y = span > 1e-9 ? (PAD_Y + ((maxP - pts[i]) / span) * DRAW_H) : (H / 2);
-            coords[i] = `${x.toFixed(1)},${y.toFixed(1)}`;
-        }
-        const linePath = 'M' + coords.join('L');
-        const areaPath = `${linePath}L${(W - 1).toFixed(1)},${H}L1.0,${H}Z`;
-        const strokeVar = day.isUp ? 'var(--color-up)' : 'var(--color-down)';
-        const gradId = day.isUp ? 'ch-mini-grad-up' : 'ch-mini-grad-down';
-
-        return `<svg viewBox="0 0 64 48" preserveAspectRatio="none" aria-hidden="true">
-            <path d="${areaPath}" fill="url(#${gradId})"></path>
-            <path d="${linePath}" fill="none" style="stroke:${strokeVar};" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
-        </svg>`;
+        return window.buildSharedMiniLineSvg(day);
     }
 
     function buildDailyKBarSvg(day) {
-        const H = 48, PAD_Y = 4, DRAW_H = H - PAD_Y * 2;
-        const colorVar = day.isCandleUp ? 'var(--color-up)' : 'var(--color-down)';
-        const span = day.high - day.low;
-
-        if (!(span > 1e-9)) {
-            return `<svg viewBox="0 0 16 48" aria-hidden="true">
-                <rect x="3" y="23" width="10" height="2" rx="1" style="fill:${colorVar};"></rect>
-            </svg>`;
-        }
-
-        const topVal = Math.max(day.open, day.close);
-        const botVal = Math.min(day.open, day.close);
-        let yTop = PAD_Y + ((day.high - topVal) / span) * DRAW_H;
-        const yBot = PAD_Y + ((day.high - botVal) / span) * DRAW_H;
-        const bodyH = Math.max(2.2, yBot - yTop);
-        if (yTop + bodyH > PAD_Y + DRAW_H) yTop = PAD_Y + DRAW_H - bodyH;
-
-        return `<svg viewBox="0 0 16 48" aria-hidden="true">
-            <line x1="8" y1="${PAD_Y}" x2="8" y2="${PAD_Y + DRAW_H}" stroke-width="1.6" stroke-linecap="round" style="stroke:${colorVar};"></line>
-            <rect x="3" y="${yTop.toFixed(1)}" width="10" height="${bodyH.toFixed(1)}" rx="1.2" style="fill:${colorVar};"></rect>
-        </svg>`;
+        return window.buildSharedDailyKBarSvg(day);
     }
 
     function buildSingleRowHtml(escapedSym, day, origIdx) {
-        const sign = day.changePct >= 0 ? '+' : '';
-        const pctStr = `${sign}${day.changePct.toFixed(2)}%`;
-        const pillClass = day.isUp ? 'up' : 'down';
+        const openTri = window.buildOhlcTriHtml(day.open, day.prevClose);
+        const closeTri = window.buildOhlcTriHtml(day.close, day.open);
+        const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
 
         return `<div class="ch-row" id="ch-row-${day.dateStr}" data-date="${day.dateStr}" onclick="openCardHistoryDayDetail('${escapedSym}', ${origIdx})">
             <div class="ch-row-left">
@@ -1651,8 +1610,8 @@ ${histCtx}
                     <span class="ch-date-md">${day.mmdd}</span>
                 </div>
                 <div class="ch-ohlc-col">
-                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span></div>
-                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開${openTri}</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收${closeTri}</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span></div>
                     <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">高</span><span class="ch-ohlc-val">${day.high.toFixed(2)}</span></div>
                     <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">低</span><span class="ch-ohlc-val">${day.low.toFixed(2)}</span></div>
                 </div>
@@ -1662,7 +1621,7 @@ ${histCtx}
                 <div class="ch-kbar-box">${buildDailyKBarSvg(day)}</div>
                 <div class="ch-price-col">
                     <div class="ch-close-price">${day.close.toFixed(2)}</div>
-                    <div class="ch-pct-pill ${pillClass}">${pctStr}</div>
+                    ${window.buildPctPillHtml(day.changePct, diffVal, day.isUp, true)}
                 </div>
             </div>
         </div>`;
@@ -1678,8 +1637,8 @@ ${histCtx}
             const len = payload.days[i].high.toFixed(2).length;
             if (len > maxPriceChars) maxPriceChars = len;
         }
-        const colW = Math.round(Math.max(82, 22 + maxPriceChars * 8.2));
-        const colWSm = Math.round(Math.max(68, 18 + maxPriceChars * 7.2));
+        const colW = Math.round(Math.max(92, 31 + maxPriceChars * 8.2));
+        const colWSm = Math.round(Math.max(76, 25 + maxPriceChars * 7.2));
         listEl.style.setProperty('--ch-ohlc-col-w', `${colW}px`);
         listEl.style.setProperty('--ch-ohlc-col-w-sm', `${colWSm}px`);
 
@@ -2222,13 +2181,19 @@ ${histCtx}
     function updateChDayHeaderDom(cached, day, dayIndex) {
         document.getElementById('ch-day-symbol').innerText = cached.symbol;
         document.getElementById('ch-day-date-label').innerText = `${day.year}/${day.mmdd}`;
+        const openTri = window.buildOhlcTriHtml ? window.buildOhlcTriHtml(day.open, day.prevClose) : '';
+        const closeTri = window.buildOhlcTriHtml ? window.buildOhlcTriHtml(day.close, day.open) : '';
         document.getElementById('ch-day-ohlc-summary').innerHTML =
-            `開 <b style="color:#ddd">${day.open.toFixed(2)}</b> · 收 <b style="color:#ddd">${day.close.toFixed(2)}</b> · 高 <b style="color:#ddd">${day.high.toFixed(2)}</b> · 低 <b style="color:#ddd">${day.low.toFixed(2)}</b> · 昨收 <b style="color:#aaa">${day.prevClose.toFixed(2)}</b>`;
+            `開${openTri} <b style="color:#ddd">${day.open.toFixed(2)}</b> · 收${closeTri} <b style="color:#ddd">${day.close.toFixed(2)}</b> · 高 <b style="color:#ddd">${day.high.toFixed(2)}</b> · 低 <b style="color:#ddd">${day.low.toFixed(2)}</b> · 昨收 <b style="color:#aaa">${day.prevClose.toFixed(2)}</b>`;
 
         document.getElementById('ch-day-close-val').innerText = day.close.toFixed(2);
         const pctPill = document.getElementById('ch-day-pct-pill');
+        const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
+        const { pctStr, diffStr } = window.formatPctAndDiffStrings(day.changePct, diffVal, day.isUp);
         pctPill.className = `ch-pct-pill ${day.isUp ? 'up' : 'down'}`;
-        pctPill.innerText = `${day.changePct >= 0 ? '+' : ''}${day.changePct.toFixed(2)}%`;
+        pctPill.setAttribute('data-pct', pctStr);
+        pctPill.setAttribute('data-diff', diffStr);
+        pctPill.innerText = window.pctPillShowExact ? diffStr : pctStr;
 
         const prevBtn = document.getElementById('ch-day-prev-btn');
         const nextBtn = document.getElementById('ch-day-next-btn');

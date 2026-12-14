@@ -165,8 +165,11 @@
             
             fetchStockHistoryData(currentTicker, false);
             fetchAllCardsData();
-            // 🔁 個股詳情頁開著時，委買委賣資料也跟著每輪報價輪詢一起更新
-            if (detailTicker && document.getElementById('view-ticker-detail').classList.contains('active')) { loadTickerDetailQuoteExtra(detailTicker); loadTickerDetailFlow(detailTicker, false); }
+            // 🔁 個股詳情頁開著時，非美股標的之委買委賣／資金流向資料也跟著每輪報價輪詢一起更新
+            if (detailTicker && document.getElementById('view-ticker-detail').classList.contains('active') && !(typeof isUsDetailTicker === 'function' && isUsDetailTicker(detailTicker))) {
+                loadTickerDetailQuoteExtra(detailTicker);
+                loadTickerDetailFlow(detailTicker, false);
+            }
         }, 8000);
 
         // 每 30 分鐘檢查一次是否已跨過一天，達成「每天自動查詢一次」股息 / 股票分割
