@@ -165,10 +165,15 @@
             
             fetchStockHistoryData(currentTicker, false);
             fetchAllCardsData();
-            // 🔁 個股詳情頁開著時，非美股標的之委買委賣／資金流向資料也跟著每輪報價輪詢一起更新
-            if (detailTicker && document.getElementById('view-ticker-detail').classList.contains('active') && !(typeof isUsDetailTicker === 'function' && isUsDetailTicker(detailTicker))) {
-                loadTickerDetailQuoteExtra(detailTicker);
-                loadTickerDetailFlow(detailTicker, false);
+            // 🔁 個股詳情頁開著時，1D 當日走勢圖與非美股標的之委買委賣／資金流向資料跟著每輪報價輪詢更新
+            if (detailTicker && document.getElementById('view-ticker-detail').classList.contains('active')) {
+                if (detailRangeLabel === '1D' && typeof loadTickerDetailChart === 'function') {
+                    loadTickerDetailChart();
+                }
+                if (!(typeof isUsDetailTicker === 'function' && isUsDetailTicker(detailTicker))) {
+                    loadTickerDetailQuoteExtra(detailTicker);
+                    loadTickerDetailFlow(detailTicker, false);
+                }
             }
         }, 8000);
 

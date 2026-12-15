@@ -4,17 +4,29 @@
     const chartTooltipConfig = {
         enabled: true, mode: 'index', intersect: false,
         callbacks: {
-            title: function(context) { return context[0].label; },
+            title: function(context) { return context && context[0] ? context[0].label : ''; },
             label: function(context) {
+                const py = context.parsed ? context.parsed.y : undefined;
                 // 📊 基準指數對標模式：投組與指數皆以相對報酬率(%)顯示，方便直接比較
-                if (context.dataset.label === 'NAV_PCT') { const v = context.parsed.y, nm = (desktopChartMode === 'NAV') ? '投組' : currentTicker; return nm + ': ' + (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
-                if (context.dataset.label === 'BENCH_PCT') { const v = context.parsed.y, meta = BENCHMARK_LIST.find(b => b.symbol === selectedBenchmark); return (meta ? meta.name : '大盤') + ': ' + (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
-                if (context.chart.canvas.id === 'navChart' && desktopChartMode === 'NAV') { return '淨: $' + Math.floor(context.parsed.y).toLocaleString(); }
+                if (context.dataset.label === 'NAV_PCT') {
+                    if (py === null || py === undefined || isNaN(py)) return null;
+                    const nm = (desktopChartMode === 'NAV') ? '投組' : currentTicker;
+                    return nm + ': ' + (py >= 0 ? '+' : '') + py.toFixed(2) + '%';
+                }
+                if (context.dataset.label === 'BENCH_PCT') {
+                    if (py === null || py === undefined || isNaN(py)) return null;
+                    const meta = BENCHMARK_LIST.find(b => b.symbol === selectedBenchmark);
+                    return (meta ? meta.name : '大盤') + ': ' + (py >= 0 ? '+' : '') + py.toFixed(2) + '%';
+                }
+                if (context.chart.canvas.id === 'navChart' && desktopChartMode === 'NAV') {
+                    if (py === null || py === undefined || isNaN(py)) return null;
+                    return '淨: $' + Math.floor(py).toLocaleString();
+                }
                 if (context.dataset.label === 'Wick') return null; 
 
                 // 👁️ 歷史買賣點標記：顯示該筆/該時間點所有買進或賣出的明細
                 if (context.dataset.label === 'BuyMarker' || context.dataset.label === 'SellMarker') {
-                    if (context.parsed.y === null || context.parsed.y === undefined) return null;
+                    if (py === null || py === undefined || isNaN(py)) return null;
                     const info = chartTradeMarkerInfo[context.dataIndex];
                     const recs = info ? (context.dataset.label === 'BuyMarker' ? info.buys : info.sells) : null;
                     if (!recs || recs.length === 0) return null;
@@ -26,10 +38,12 @@
                 
                 if (type === 'KLINE' && context.dataset.label === 'Body') {
                     const ohlc = stockHistData.ohlc[context.dataIndex];
-                    if(ohlc) return [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
+                    if (!ohlc) return null;
+                    return [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
                 }
                 
-                let val = context.parsed.y !== undefined ? context.parsed.y : context.raw;
+                let val = py !== undefined ? py : context.raw;
+                if (val === null || val === undefined || typeof val !== 'number' || !isFinite(val)) return null;
                 return '價: $' + val.toFixed(2);
             }
         }
@@ -393,7 +407,12 @@
             layout: { padding: { top: 15, bottom: 10, left: 10, right: 10 } },
             plugins: {
                 legend: { display: false },
-                tooltip: { enabled: true, mode: 'index', intersect: false, callbacks: { label: (ctx) => '價: $' + ctx.parsed.y.toFixed(2) } }
+                tooltip: {
+                    enabled: true, mode: 'index', intersect: false,
+                    callbacks: {
+                        label: (ctx) => (ctx.parsed && typeof ctx.parsed.y === 'number' && isFinite(ctx.parsed.y)) ? ('價: $' + ctx.parsed.y.toFixed(2)) : null
+                    }
+                }
             },
             scales: {
                 x: { grid: { display: false }, offset: true, ticks: { maxTicksLimit: 6, color: '#666', font: { size: 10 } } },
@@ -572,11 +591,35 @@
         }
     }
 
-    function computePointRadiusArray(dataLength, showNodes, densityVal) {
-        if (!showNodes) return new Array(dataLength).fill(0);
-        if (densityVal === 'All' || densityVal >= 60) return new Array(dataLength).fill(4);
-        const step = Math.max(1, Math.ceil(dataLength / densityVal));
-        return Array.from({ length: dataLength }, (_, i) => (i % step === 0 || i === dataLength - 1) ? 4 : 0);
+    function computePointRadiusArray(dataOrLen, showNodes, densityVal) {
+        const isArr = Array.isArray(dataOrLen);
+        const dataLength = isArr ? dataOrLen.length : (Number(dataOrLen) || 0);
+        if (!showNodes || dataLength <= 0) return new Array(dataLength).fill(0);
+        if (!isArr) {
+            if (densityVal === 'All' || densityVal >= 60) return new Array(dataLength).fill(4);
+            const step = Math.max(1, Math.ceil(dataLength / densityVal));
+            return Array.from({ length: dataLength }, (_, i) => (i % step === 0 || i === dataLength - 1) ? 4 : 0);
+        }
+        let lastValidIdx = -1;
+        let validCount = 0;
+        for (let i = 0; i < dataLength; i++) {
+            if (dataOrLen[i] !== null && dataOrLen[i] !== undefined && !isNaN(dataOrLen[i])) {
+                lastValidIdx = i;
+                validCount++;
+            }
+        }
+        if (lastValidIdx < 0) return new Array(dataLength).fill(0);
+        if (densityVal === 'All' || densityVal >= 60) {
+            return dataOrLen.map(v => (v !== null && v !== undefined && !isNaN(v)) ? 4 : 0);
+        }
+        const step = Math.max(1, Math.ceil(validCount / densityVal));
+        let seenValid = 0;
+        return dataOrLen.map((v, i) => {
+            if (v === null || v === undefined || isNaN(v)) return 0;
+            const show = (seenValid % step === 0 || i === lastValidIdx);
+            seenValid++;
+            return show ? 4 : 0;
+        });
     }
 
     function applyChartDatasets(chart, newDatasets) {

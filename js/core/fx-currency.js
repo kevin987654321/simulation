@@ -514,3 +514,355 @@
             input.addEventListener('change', () => syncDatePickerDisplay(input));
         });
     }
+
+    // ============================================================
+    // ⏱️ 當日盤中固定時間軸工具（預先預留全天每一根 1 分 K／分時槽位，未走完的未來區段留空不硬拉伸）
+    // 例：美股正規盤 09:30~16:00 共 390 根 1 分 K，開盤 1 小時只畫出左側 60/390，右側 330/390 保持空白。
+    // ============================================================
+    window.IntradaySessionUtils = (function createIntradaySessionUtils() {
+        const dtfMap = new Map();
+        const offsetCache = new Map();
+
+        function getFormatter(tz) {
+            let fmt = dtfMap.get(tz);
+            if (!fmt) {
+                try {
+                    fmt = new Intl.DateTimeFormat('en-US', {
+                        timeZone: tz,
+                        hourCycle: 'h23',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                } catch (e) {
+                    fmt = new Intl.DateTimeFormat('en-US', {
+                        timeZone: 'America/New_York',
+                        hourCycle: 'h23',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                }
+                dtfMap.set(tz, fmt);
+            }
+            return fmt;
+        }
+
+        function getTzOffsetSec(tz, utcSec) {
+            const hourBucket = Math.floor(utcSec / 3600);
+            const key = `${tz}|${hourBucket}`;
+            const hit = offsetCache.get(key);
+            if (hit !== undefined) return hit;
+
+            const fmt = getFormatter(tz);
+            const probeSec = hourBucket * 3600;
+            const parts = fmt.formatToParts(new Date(probeSec * 1000));
+            let y = 1970, m = 1, d = 1, hh = 0, mm = 0, ss = 0;
+            for (let i = 0; i < parts.length; i++) {
+                const p = parts[i];
+                if (p.type === 'year') y = +p.value;
+                else if (p.type === 'month') m = +p.value;
+                else if (p.type === 'day') d = +p.value;
+                else if (p.type === 'hour') hh = +p.value % 24;
+                else if (p.type === 'minute') mm = +p.value;
+                else if (p.type === 'second') ss = +p.value;
+            }
+            const asUtcSec = Math.floor(Date.UTC(y, m - 1, d, hh, mm, ss) / 1000);
+            const off = asUtcSec - probeSec;
+            if (offsetCache.size > 12000) offsetCache.clear();
+            offsetCache.set(key, off);
+            return off;
+        }
+
+        function guessExchangeTz(symbol, meta) {
+            if (meta && typeof meta.exchangeTimezoneName === 'string' && meta.exchangeTimezoneName) {
+                return meta.exchangeTimezoneName;
+            }
+            const s = String(symbol || '').trim().toUpperCase();
+            if (/\.(TW|TWO)$/.test(s) || s === '^TWII') return 'Asia/Taipei';
+            if (/\.T$/.test(s)) return 'Asia/Tokyo';
+            if (/\.HK$/.test(s)) return 'Asia/Hong_Kong';
+            if (/\.(SS|SZ)$/.test(s)) return 'Asia/Shanghai';
+            if (/\.(KS|KQ)$/.test(s)) return 'Asia/Seoul';
+            if (/\.L$/.test(s)) return 'Europe/London';
+            if (/-USD$/.test(s)) return 'UTC';
+            return 'America/New_York';
+        }
+
+        function localPartsInTz(utcSec, tz) {
+            const off = getTzOffsetSec(tz, utcSec);
+            const localSec = utcSec + off;
+            const d = new Date(localSec * 1000);
+            const yyyy = String(d.getUTCFullYear());
+            const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const dd = String(d.getUTCDate()).padStart(2, '0');
+            const hh = d.getUTCHours();
+            const mi = d.getUTCMinutes();
+            return {
+                dateStr: `${yyyy}-${mm}-${dd}`,
+                hhmm: `${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`,
+                minuteOfDay: hh * 60 + mi
+            };
+        }
+
+        function getDayMidnightUtcSec(dateStr, tz) {
+            const [y, m, d] = String(dateStr).split('-').map(Number);
+            const approxNoonUtc = Math.floor(Date.UTC(y, m - 1, d, 12, 0, 0) / 1000);
+            const off = getTzOffsetSec(tz, approxNoonUtc);
+            const guessMidnight = Math.floor(Date.UTC(y, m - 1, d, 0, 0, 0) / 1000) - off;
+            const exactOff = getTzOffsetSec(tz, guessMidnight + 3600);
+            return Math.floor(Date.UTC(y, m - 1, d, 0, 0, 0) / 1000) - exactOff;
+        }
+
+        function intervalToSec(intervalStr) {
+            const s = String(intervalStr || '1m').trim().toLowerCase();
+            if (s === '1m' || s === '1min') return 60;
+            if (s === '2m' || s === '2min') return 120;
+            if (s === '5m' || s === '5min') return 300;
+            if (s === '15m' || s === '15min') return 900;
+            if (s === '30m' || s === '30min') return 1800;
+            if (s === '60m' || s === '1h' || s === '1hour') return 3600;
+            return 60;
+        }
+
+        function getSessionSegmentsUtcSec(symbol, tz, dateStr, meta) {
+            const sym = String(symbol || '').trim().toUpperCase();
+            const isLunchBreakMarket = (tz === 'Asia/Tokyo' || tz === 'Asia/Hong_Kong' || tz === 'Asia/Shanghai');
+
+            // 若 Yahoo meta.currentTradingPeriod.regular 正好對應同一天（可自動涵蓋美股提前收盤半日市等特殊日）
+            const reg = meta && meta.currentTradingPeriod && meta.currentTradingPeriod.regular;
+            if (!isLunchBreakMarket && reg && typeof reg.start === 'number' && typeof reg.end === 'number' && reg.end > reg.start) {
+                const regDate = localPartsInTz(reg.start + 60, tz).dateStr;
+                const dur = reg.end - reg.start;
+                if (regDate === dateStr && dur >= 120 * 60 && dur <= 1440 * 60) {
+                    const s0 = Math.floor(reg.start / 60) * 60;
+                    const e0 = Math.ceil(reg.end / 60) * 60;
+                    return [[s0, e0]];
+                }
+            }
+
+            const day0 = getDayMidnightUtcSec(dateStr, tz);
+            if (/-USD$/.test(sym) || tz === 'UTC') {
+                return [[day0, day0 + 1440 * 60]];
+            }
+            if (tz === 'Asia/Taipei') {
+                return [[day0 + 540 * 60, day0 + 810 * 60]]; // 09:00 ~ 13:30（270 根 1分K）
+            }
+            if (tz === 'Asia/Tokyo') {
+                return [[day0 + 540 * 60, day0 + 690 * 60], [day0 + 750 * 60, day0 + 930 * 60]]; // 09:00~11:30 + 12:30~15:30
+            }
+            if (tz === 'Asia/Hong_Kong') {
+                return [[day0 + 570 * 60, day0 + 720 * 60], [day0 + 780 * 60, day0 + 960 * 60]]; // 09:30~12:00 + 13:00~16:00
+            }
+            if (tz === 'Asia/Shanghai') {
+                return [[day0 + 570 * 60, day0 + 690 * 60], [day0 + 780 * 60, day0 + 900 * 60]]; // 09:30~11:30 + 13:00~15:00
+            }
+            if (tz === 'Asia/Seoul') {
+                return [[day0 + 540 * 60, day0 + 930 * 60]]; // 09:00 ~ 15:30
+            }
+            if (tz === 'Europe/London') {
+                return [[day0 + 480 * 60, day0 + 990 * 60]]; // 08:00 ~ 16:30
+            }
+            // 美股預設：09:30 ~ 16:00（390 根 1分K）
+            return [[day0 + 570 * 60, day0 + 960 * 60]];
+        }
+
+        function alignBarsToIntradayGrid(rawBars, stepSec, symbol, meta) {
+            if (!Array.isArray(rawBars) || rawBars.length === 0) {
+                return { labels: [], prices: [], ohlc: [], timestamps: [], totalSlots: 0, populatedSlots: 0, lastValidIdx: -1 };
+            }
+            const step = Math.max(60, Number(stepSec) || 60);
+            const tz = guessExchangeTz(symbol, meta);
+            const sorted = rawBars.slice().sort((a, b) => a.tSec - b.tSec);
+            const targetDateStr = localPartsInTz(sorted[sorted.length - 1].tSec, tz).dateStr;
+            const dayBars = sorted.filter(b => localPartsInTz(b.tSec, tz).dateStr === targetDateStr);
+            const useBars = dayBars.length > 0 ? dayBars : sorted;
+
+            const segments = getSessionSegmentsUtcSec(symbol, tz, targetDateStr, meta);
+            const slotRanges = [];
+            for (let s = 0; s < segments.length; s++) {
+                const [segStart, segEnd] = segments[s];
+                for (let t = segStart; t < segEnd; t += step) {
+                    slotRanges.push({ start: t, end: Math.min(segEnd, t + step), segIdx: s });
+                }
+            }
+
+            if (slotRanges.length === 0) {
+                return {
+                    labels: useBars.map(b => localPartsInTz(b.tSec, tz).hhmm),
+                    prices: useBars.map(b => b.c),
+                    ohlc: useBars.map(b => ({ o: b.o, h: b.h, l: b.l, c: b.c })),
+                    timestamps: useBars.map(b => b.tSec * 1000),
+                    totalSlots: useBars.length,
+                    populatedSlots: useBars.length,
+                    lastValidIdx: useBars.length - 1,
+                    dateStr: targetDateStr,
+                    tz
+                };
+            }
+
+            const slotData = new Array(slotRanges.length).fill(null);
+            let matchedCount = 0;
+
+            for (let i = 0; i < useBars.length; i++) {
+                const b = useBars[i];
+                const t = b.tSec;
+                let slotIdx = -1;
+
+                for (let k = 0; k < slotRanges.length; k++) {
+                    const sr = slotRanges[k];
+                    if (t >= sr.start && t < sr.end) {
+                        slotIdx = k;
+                        break;
+                    }
+                }
+                // 收盤集合競價或收盤定價（例如台股 13:30:00~13:35 或美股 16:00:00）併入該段最後一格，不丟失收盤價
+                if (slotIdx === -1) {
+                    for (let s = 0; s < segments.length; s++) {
+                        const segEnd = segments[s][1];
+                        if (t >= segEnd && t <= segEnd + 360) {
+                            for (let k = slotRanges.length - 1; k >= 0; k--) {
+                                if (slotRanges[k].segIdx === s) { slotIdx = k; break; }
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (slotIdx === -1) continue;
+
+                const prev = slotData[slotIdx];
+                if (!prev) {
+                    slotData[slotIdx] = { o: b.o, h: b.h, l: b.l, c: b.c };
+                    matchedCount++;
+                } else {
+                    slotData[slotIdx] = {
+                        o: prev.o,
+                        h: Math.max(prev.h, b.h),
+                        l: Math.min(prev.l, b.l),
+                        c: b.c
+                    };
+                }
+            }
+
+            // 若該標的交易時段特殊（全部 K 棒皆落在推估時段外），退回原始序列避免空白
+            if (matchedCount === 0) {
+                return {
+                    labels: useBars.map(b => localPartsInTz(b.tSec, tz).hhmm),
+                    prices: useBars.map(b => b.c),
+                    ohlc: useBars.map(b => ({ o: b.o, h: b.h, l: b.l, c: b.c })),
+                    timestamps: useBars.map(b => b.tSec * 1000),
+                    totalSlots: useBars.length,
+                    populatedSlots: useBars.length,
+                    lastValidIdx: useBars.length - 1,
+                    dateStr: targetDateStr,
+                    tz
+                };
+            }
+
+            const total = slotRanges.length;
+            const labels = new Array(total);
+            const prices = new Array(total);
+            const ohlc = new Array(total);
+            const timestamps = new Array(total);
+            let lastValidIdx = -1;
+
+            for (let k = 0; k < total; k++) {
+                const startSec = slotRanges[k].start;
+                labels[k] = localPartsInTz(startSec, tz).hhmm;
+                timestamps[k] = startSec * 1000;
+                const d = slotData[k];
+                if (d) {
+                    prices[k] = d.c;
+                    ohlc[k] = d;
+                    lastValidIdx = k;
+                } else {
+                    prices[k] = null;
+                    ohlc[k] = null;
+                }
+            }
+
+            return {
+                labels,
+                prices,
+                ohlc,
+                timestamps,
+                totalSlots: total,
+                populatedSlots: matchedCount,
+                lastValidIdx,
+                dateStr: targetDateStr,
+                tz
+            };
+        }
+
+        // 供 4:3 小圖表（自選卡片＋歷史清單當日列）計算每個取樣點在全天交易時段內的真實 X 比例 [0, 1]
+        function computeMiniChartXFractions(bars, symbol, tzHint, dateStrHint, meta) {
+            const n = Array.isArray(bars) ? bars.length : 0;
+            if (n <= 1) return [0, 1];
+
+            // 若無真實時間戳（例如歷史遠期日K退化的 2 點連線），平均鋪滿整寬
+            const hasRealTs = typeof bars[0].tSec === 'number' && typeof bars[n - 1].tSec === 'number' && (bars[n - 1].tSec > bars[0].tSec);
+            if (!hasRealTs) {
+                return bars.map((_, i) => i / (n - 1));
+            }
+
+            const tz = tzHint || guessExchangeTz(symbol, meta);
+            const barDateStr = dateStrHint || localPartsInTz(bars[n - 1].tSec, tz).dateStr;
+            const todayInTz = localPartsInTz(Math.floor(Date.now() / 1000), tz).dateStr;
+
+            // 已經過完的歷史交易日（非今日）：維持鋪滿 0..1
+            if (barDateStr < todayInTz) {
+                return bars.map((_, i) => i / (n - 1));
+            }
+
+            const segments = getSessionSegmentsUtcSec(symbol, tz, barDateStr, meta);
+            let totalSessionSec = 0;
+            for (let s = 0; s < segments.length; s++) {
+                totalSessionSec += Math.max(0, segments[s][1] - segments[s][0]);
+            }
+            if (totalSessionSec <= 60) {
+                return bars.map((_, i) => i / (n - 1));
+            }
+
+            // 檢查是否有至少一筆落在正規交易時段內
+            const firstStart = segments[0][0];
+            const lastEnd = segments[segments.length - 1][1];
+            const anyInSession = bars.some(b => b.tSec >= firstStart - 120 && b.tSec <= lastEnd + 360);
+            if (!anyInSession) {
+                return bars.map((_, i) => i / (n - 1));
+            }
+
+            // 以「每段累計已開盤秒數 / 全天總交易秒數」精確對應 0..1（例如開盤 60 分鐘 → 最右點落在 60/390）
+            const denom = Math.max(60, totalSessionSec - 60);
+            return bars.map((b) => {
+                const t = b.tSec;
+                let elapsed = 0;
+                for (let s = 0; s < segments.length; s++) {
+                    const [sStart, sEnd] = segments[s];
+                    if (t >= sEnd) {
+                        elapsed += (sEnd - sStart);
+                    } else if (t > sStart) {
+                        elapsed += (t - sStart);
+                        break;
+                    } else {
+                        break;
+                    }
+                }
+                return Math.max(0, Math.min(1, elapsed / denom));
+            });
+        }
+
+        return {
+            guessExchangeTz,
+            localPartsInTz,
+            intervalToSec,
+            getSessionSegmentsUtcSec,
+            alignBarsToIntradayGrid,
+            computeMiniChartXFractions
+        };
+    })();

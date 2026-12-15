@@ -202,17 +202,19 @@
         const res = await fetch(proxyUrl, { cache: "no-store" });
         const json = await res.json();
         const result = json && json.chart && json.chart.result && json.chart.result[0];
-        if (!result || !result.timestamp) return { prices: [], ohlc: [], timestamps: [] };
+        if (!result || !result.timestamp) return { prices: [], ohlc: [], timestamps: [], rawBars: [], meta: null, interval: intervalStr };
         const timestamps = result.timestamp, quote = result.indicators.quote[0];
         const closes = quote.close || [], opens = quote.open || [], highs = quote.high || [], lows = quote.low || [];
-        let prices = [], ohlc = [], ts = [];
+        let prices = [], ohlc = [], ts = [], rawBars = [];
         for (let i = 0; i < timestamps.length; i++) {
             if (closes[i] === null || closes[i] === undefined) continue;
-            prices.push(closes[i]);
-            ohlc.push({ o: opens[i] ?? closes[i], h: highs[i] ?? closes[i], l: lows[i] ?? closes[i], c: closes[i] });
+            const o = opens[i] ?? closes[i], h = highs[i] ?? closes[i], l = lows[i] ?? closes[i], c = closes[i];
+            prices.push(c);
+            ohlc.push({ o, h, l, c });
             ts.push(timestamps[i] * 1000);
+            rawBars.push({ tSec: timestamps[i], o, h, l, c });
         }
-        return { prices, ohlc, timestamps: ts };
+        return { prices, ohlc, timestamps: ts, rawBars, meta: result.meta || null, interval: intervalStr };
     }
     // 🩹 記住每個「代號＋時間區間」組合最後一次找到、資料最密的那個頻率：
     // fetchStockHistoryData 每 8 秒的報價輪詢都會重新呼叫這裡，如果每次都重新把整條頻率鏈試一遍，
@@ -223,36 +225,51 @@
     async function fetchLineChartData(ticker, range, seriesKey, animate) {
         const cacheKey = `${ticker}|${range}`;
         const chain = LINE_CHART_INTERVAL_CHAIN[range] || ['1d'];
-        let best = { prices: [], ohlc: [], timestamps: [] };
+        let best = { prices: [], ohlc: [], timestamps: [], rawBars: [], meta: null, interval: chain[0] };
         const knownGoodInterval = lineChartBestIntervalCache[cacheKey];
 
         if (knownGoodInterval) {
             try { best = await fetchLineChartRaw(ticker, range, knownGoodInterval); } catch (e) {}
             if (ticker !== currentTicker) return;
         }
-        if (best.prices.length < 100) {
+        const sufficient = (range === '1d') ? (best.prices.length > 0) : (best.prices.length >= 100);
+        if (!sufficient) {
             for (const interval of chain) {
                 if (interval === knownGoodInterval) continue; // 剛剛已經試過這個頻率了
                 try {
                     const data = await fetchLineChartRaw(ticker, range, interval);
                     if (ticker !== currentTicker) return; // 競速保護：等待期間已切換代號，這批（含之後還沒抓完的）都作廢
                     if (data.prices.length > best.prices.length) { best = data; lineChartBestIntervalCache[cacheKey] = interval; }
-                    if (best.prices.length >= 100) break; // 已經湊到至少 100 筆真實資料，不用再多試更細的頻率
+                    if (range === '1d' && data.prices.length > 0) break; // 1D 優先使用 1 分 K，一旦取得即停止，不降級為粗頻率
+                    if (best.prices.length >= 100) break; // 其餘天期已湊到至少 100 筆真實資料即停止
                 } catch (e) { /* 這個頻率抓不到或抓失敗，換下一個試試看 */ }
             }
         }
         if (best.prices.length === 0) return;
 
-        const resampled = resampleTo100Nodes(best.timestamps, best.prices, best.ohlc);
-        const arrLabels = resampled.timestamps.map(t => formatChartLabelForRange(t, range));
+        let finalPrices, finalLabels, finalOhlc, finalTimestamps;
+        if (range === '1d' && window.IntradaySessionUtils) {
+            const stepSec = window.IntradaySessionUtils.intervalToSec(best.interval || '1m');
+            const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(best.rawBars, stepSec, ticker, best.meta);
+            finalPrices = aligned.prices;
+            finalLabels = aligned.labels;
+            finalOhlc = aligned.ohlc;
+            finalTimestamps = aligned.timestamps;
+        } else {
+            const resampled = resampleTo100Nodes(best.timestamps, best.prices, best.ohlc);
+            finalPrices = resampled.prices;
+            finalLabels = resampled.timestamps.map(t => formatChartLabelForRange(t, range));
+            finalOhlc = resampled.ohlc;
+            finalTimestamps = resampled.timestamps;
+        }
 
         const isNewSeries = stockHistData._seriesKey !== seriesKey;
         stockHistData._seriesKey = seriesKey;
-        stockHistData.prices = resampled.prices;
-        stockHistData.labels = arrLabels;
-        stockHistData.ohlc = resampled.ohlc;
-        stockHistData.timestamps = resampled.timestamps;
-        updateRSIDisplay(resampled.prices);
+        stockHistData.prices = finalPrices;
+        stockHistData.labels = finalLabels;
+        stockHistData.ohlc = finalOhlc;
+        stockHistData.timestamps = finalTimestamps;
+        updateRSIDisplay(best.prices);
         if (isNewSeries) { resetChartZoom(navChart); resetChartZoom(mobileChart); }
         renderAllCharts(animate);
     }
@@ -287,10 +304,9 @@
         if (drillActive) { await drillRenderChartFromCandles(ticker, range, intervalStr, seriesKey, animate, type); return; }
 
         // 📐 折線圖跟 K 線圖邏輯完全分離：折線圖不用這裡抓到的資料，改成呼叫 fetchLineChartData()
-        // 自己另外用更細的頻率獨立打一次 API，才能湊出 100 個彼此不同的真實節點（見上方函式說明）。
         if (type === 'LINE') { await fetchLineChartData(ticker, range, seriesKey, animate); return; }
 
-        // 以下是 K 線圖的抓取邏輯，維持原樣、不做任何跟「100 節點」相關的處理
+        // 以下是 K 線圖的抓取邏輯
         try {
             const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=${intervalStr}`)}`;
             const res = await fetch(proxyUrl, { cache: "no-store" }); 
@@ -301,19 +317,18 @@
             const timestamps = result.timestamp || [], quote = result.indicators.quote[0];
             const closes = quote.close || [], opens = quote.open || [], highs = quote.high || [], lows = quote.low || [];
             
-            let arrPrices = [], arrLabels = [], arrOHLC = [], arrTimestamps = [];
+            let arrPrices = [], arrLabels = [], arrOHLC = [], arrTimestamps = [], rawBars = [];
             for(let i = 0; i < timestamps.length; i++) {
                 if (closes[i] !== null && closes[i] !== undefined) {
-                    arrPrices.push(closes[i]); 
-                    
                     let o = opens[i] !== null ? opens[i] : closes[i];
                     let h = highs[i] !== null ? highs[i] : closes[i];
                     let l = lows[i] !== null ? lows[i] : closes[i];
+                    arrPrices.push(closes[i]); 
                     arrOHLC.push({ o, h, l, c: closes[i] });
-                    arrTimestamps.push(timestamps[i] * 1000); // 供比對歷史買賣紀錄時間點使用
+                    arrTimestamps.push(timestamps[i] * 1000);
+                    rawBars.push({ tSec: timestamps[i], o, h, l, c: closes[i] });
 
                     const d = new Date(timestamps[i] * 1000);
-                    // 改為1D只顯示時間不顯示日期，其餘顯示yy/mm/dd
                     if (range === '1d') {
                         arrLabels.push(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
                     } else {
@@ -322,16 +337,22 @@
                 }
             }
             if (arrPrices.length > 0) { 
-                // 🩹 只有資料序列的識別鍵真的變了（換代號／改時間區間／改K線週期／切換NAV-個股模式），
-                // 才視為「換了一批新資料」而重置縮放；單純每 8 秒的報價輪詢刷新（識別鍵不變）不會再把使用者正在
-                // 操作、或已經設定好的縮放範圍拉回初始大小
+                const validForRsi = arrPrices.slice();
+                if (range === '1d' && window.IntradaySessionUtils) {
+                    const stepSec = window.IntradaySessionUtils.intervalToSec(intervalStr);
+                    const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(rawBars, stepSec, ticker, result.meta || null);
+                    arrPrices = aligned.prices;
+                    arrLabels = aligned.labels;
+                    arrOHLC = aligned.ohlc;
+                    arrTimestamps = aligned.timestamps;
+                }
                 const isNewSeries = stockHistData._seriesKey !== seriesKey;
                 stockHistData._seriesKey = seriesKey;
                 stockHistData.prices = arrPrices; 
                 stockHistData.labels = arrLabels; 
                 stockHistData.ohlc = arrOHLC; 
                 stockHistData.timestamps = arrTimestamps;
-                updateRSIDisplay(arrPrices); 
+                updateRSIDisplay(validForRsi); 
                 if (isNewSeries) {
                     resetChartZoom(navChart);
                     resetChartZoom(mobileChart);
@@ -365,6 +386,7 @@
                 prices: visible.map(c => c.c),
                 ohlc: visible.map(c => ({ o: c.o, h: c.h, l: c.l, c: c.c })),
                 timestamps: visible.map(c => c.t.getTime()),
+                drillInterval: data.interval || '1m'
             };
         }
 
@@ -401,23 +423,39 @@
     }
 
     async function drillRenderChartFromCandles(ticker, range, intervalStr, seriesKey, animate, type) {
-        let { prices, ohlc, timestamps } = await drillFetchHistoryForChart(ticker, range, intervalStr);
+        let { prices, ohlc, timestamps, drillInterval } = await drillFetchHistoryForChart(ticker, range, intervalStr);
         if (ticker !== currentTicker || !drillActive) return; // 競速保護
         if (prices.length > 0) {
-            // 📐 固定 100 節點只套用在「折線圖」：K線（KLINE）蠟燭圖完全不受影響，保留每一根真實K棒，
-            // 不強制湊成 100 根，跟正式下單區的規則一致——見 resampleTo100Nodes 說明
-            if (type === 'LINE') {
-                const resampled = resampleTo100Nodes(timestamps, prices, ohlc);
-                prices = resampled.prices; ohlc = resampled.ohlc; timestamps = resampled.timestamps;
+            const validForRsi = prices.slice();
+            let labels;
+            if (range === '1d' && window.IntradaySessionUtils) {
+                const rawBars = timestamps.map((tMs, idx) => ({
+                    tSec: Math.floor(tMs / 1000),
+                    o: ohlc[idx].o,
+                    h: ohlc[idx].h,
+                    l: ohlc[idx].l,
+                    c: ohlc[idx].c
+                }));
+                const stepSec = window.IntradaySessionUtils.intervalToSec(type === 'LINE' ? (drillInterval || '1m') : intervalStr);
+                const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(rawBars, stepSec, ticker, null);
+                prices = aligned.prices;
+                ohlc = aligned.ohlc;
+                timestamps = aligned.timestamps;
+                labels = aligned.labels;
+            } else {
+                if (type === 'LINE') {
+                    const resampled = resampleTo100Nodes(timestamps, prices, ohlc);
+                    prices = resampled.prices; ohlc = resampled.ohlc; timestamps = resampled.timestamps;
+                }
+                labels = timestamps.map(t => formatChartLabelForRange(t, range));
             }
-            const labels = timestamps.map(t => formatChartLabelForRange(t, range));
             const isNewSeries = stockHistData._seriesKey !== seriesKey;
             stockHistData._seriesKey = seriesKey;
             stockHistData.prices = prices;
             stockHistData.labels = labels;
             stockHistData.ohlc = ohlc;
             stockHistData.timestamps = timestamps;
-            updateRSIDisplay(prices);
+            updateRSIDisplay(validForRsi);
             if (isNewSeries) { resetChartZoom(navChart); resetChartZoom(mobileChart); }
             renderAllCharts(animate);
         }

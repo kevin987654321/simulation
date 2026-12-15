@@ -22,10 +22,15 @@
             const toggle = document.getElementById("cfg-crosshair-show"); if (!toggle || !toggle.checked) return;
             const activeElements = chart.getActiveElements(); let targetX = null; let activeColor = null;
             if (activeElements.length > 0 && chart._isPointerHolding) { 
-                targetX = activeElements[0].element.x; 
-                let cObj = chart.data.datasets[activeElements[0].datasetIndex].borderColor; 
-                activeColor = Array.isArray(cObj) ? (cObj[activeElements[0].index] || cObj[0]) : cObj;
-                chart._crosshairTargetOpacity = 1; 
+                const el0 = activeElements[0].element;
+                if (el0 && !el0.skip && typeof el0.x === 'number' && !isNaN(el0.x) && typeof el0.y === 'number' && !isNaN(el0.y)) {
+                    targetX = el0.x; 
+                    let cObj = chart.data.datasets[activeElements[0].datasetIndex].borderColor; 
+                    activeColor = Array.isArray(cObj) ? (cObj[activeElements[0].index] || cObj[0]) : cObj;
+                    chart._crosshairTargetOpacity = 1; 
+                } else {
+                    chart._crosshairTargetOpacity = 0;
+                }
             } else { chart._crosshairTargetOpacity = 0; }
             if (chart._crosshairX === undefined) chart._crosshairX = targetX; if (chart._crosshairOpacity === undefined) chart._crosshairOpacity = 0;
             if (targetX !== null && chart._crosshairX === null) chart._crosshairX = targetX; else if (targetX !== null) chart._crosshairX += (targetX - chart._crosshairX) * 0.25;

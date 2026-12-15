@@ -728,5 +728,69 @@
         .ch-day-nav-btn:hover:not(:disabled) { border-color: var(--color-acc); color: var(--color-acc); }
         .ch-day-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 
-
-
+        /* ✨ 盤中價格逐字元 0.5 秒紅／綠變色過渡 ＆ 變動字元平滑文字過渡特效 */
+        .ptick-wrap {
+            display: inline-flex;
+            align-items: baseline;
+            vertical-align: bottom;
+            font-variant-numeric: tabular-nums;
+        }
+        .ptick-ch {
+            position: relative;
+            display: inline-block;
+            overflow: hidden;
+            line-height: 1.14;
+            color: #fff;
+            transition: color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: color;
+        }
+        .ptick-ch.ptick-color-up {
+            color: var(--color-up);
+            transition: color 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .ptick-ch.ptick-color-down {
+            color: var(--color-down);
+            transition: color 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .ptick-cur {
+            display: inline-block;
+            will-change: transform, opacity;
+        }
+        .ptick-ch[data-old].ptick-morph-up::before,
+        .ptick-ch[data-old].ptick-morph-down::before {
+            content: attr(data-old);
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 0;
+            pointer-events: none;
+            text-align: center;
+        }
+        .ptick-ch[data-old].ptick-morph-up::before {
+            animation: ptickOldOutUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ptick-ch.ptick-morph-up .ptick-cur {
+            animation: ptickNewInUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ptick-ch[data-old].ptick-morph-down::before {
+            animation: ptickOldOutDown 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ptick-ch.ptick-morph-down .ptick-cur {
+            animation: ptickNewInDown 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes ptickOldOutUp {
+            0%   { transform: translateY(0%); opacity: 0.92; filter: blur(0px); }
+            100% { transform: translateY(-78%); opacity: 0; filter: blur(0.6px); }
+        }
+        @keyframes ptickNewInUp {
+            0%   { transform: translateY(78%); opacity: 0.12; filter: blur(0.6px); }
+            100% { transform: translateY(0%); opacity: 1; filter: blur(0px); }
+        }
+        @keyframes ptickOldOutDown {
+            0%   { transform: translateY(0%); opacity: 0.92; filter: blur(0px); }
+            100% { transform: translateY(78%); opacity: 0; filter: blur(0.6px); }
+        }
+        @keyframes ptickNewInDown {
+            0%   { transform: translateY(-78%); opacity: 0.12; filter: blur(0.6px); }
+            100% { transform: translateY(0%); opacity: 1; filter: blur(0px); }
+        }

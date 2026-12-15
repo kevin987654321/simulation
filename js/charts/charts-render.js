@@ -7,6 +7,22 @@
     // K 線圖的區間內維持每根K棒原本自己的紅綠（不重新判色），僅套用「區間外壓暗」與顯示漲跌幅度。
     let chartIntervalSel = { active: false, canvasId: null, i1: null, i2: null };
 
+    function findLastValidPriceIndex(prices) {
+        if (!Array.isArray(prices)) return -1;
+        for (let i = prices.length - 1; i >= 0; i--) {
+            if (prices[i] !== null && prices[i] !== undefined && !isNaN(prices[i])) return i;
+        }
+        return -1;
+    }
+
+    function findFirstValidPriceIndex(prices) {
+        if (!Array.isArray(prices)) return -1;
+        for (let i = 0; i < prices.length; i++) {
+            if (prices[i] !== null && prices[i] !== undefined && !isNaN(prices[i])) return i;
+        }
+        return -1;
+    }
+
     function pixelXToDataIndex(chart, canvas, clientX) {
         const rect = canvas.getBoundingClientRect();
         let idx = null;
@@ -20,7 +36,19 @@
         if (idx === null) return null;
         const totalLen = (chart.data.labels || []).length;
         if (totalLen === 0) return null;
-        return Math.max(0, Math.min(totalLen - 1, Math.round(idx)));
+        let maxIdx = totalLen - 1;
+        // 盤中預留空白區間：區間選取工具限制在最後一筆有效價格之內，不落入尚未發生的 null 槽位
+        const ds0 = chart.data.datasets && chart.data.datasets[0];
+        if (ds0 && Array.isArray(ds0.data) && ds0.data.length === totalLen) {
+            for (let k = totalLen - 1; k >= 0; k--) {
+                const entry = ds0.data[k];
+                const ok = Array.isArray(entry)
+                    ? (entry[0] !== null && entry[1] !== null && !isNaN(entry[0]) && !isNaN(entry[1]))
+                    : (entry !== null && entry !== undefined && !isNaN(entry));
+                if (ok) { maxIdx = k; break; }
+            }
+        }
+        return Math.max(0, Math.min(maxIdx, Math.round(idx)));
     }
 
     // 🩹 拖曳過程（滑鼠移動／手指移動）會非常頻繁地觸發 updateChartIntervalSelection，若每次都立刻
@@ -85,7 +113,14 @@
         const i1 = chartIntervalSel.i1, i2 = chartIntervalSel.i2;
         if (i1 === null || i2 === null || !prices.length || i1 >= prices.length || i2 >= prices.length) { labelEl.style.display = 'none'; return; }
         const loIdx = Math.min(i1, i2), hiIdx = Math.max(i1, i2);
-        const startPrice = prices[loIdx], endPrice = prices[hiIdx];
+        let startPrice = prices[loIdx], endPrice = prices[hiIdx];
+        if (startPrice == null) {
+            for (let k = loIdx; k <= hiIdx; k++) { if (prices[k] != null) { startPrice = prices[k]; break; } }
+        }
+        if (endPrice == null) {
+            for (let k = hiIdx; k >= loIdx; k--) { if (prices[k] != null) { endPrice = prices[k]; break; } }
+        }
+        if (startPrice == null || endPrice == null) { labelEl.style.display = 'none'; return; }
         const delta = endPrice - startPrice;
         const pct = startPrice !== 0 ? (delta / startPrice) * 100 : 0;
         labelEl.innerText = `${delta >= 0 ? '+' : ''}${delta.toFixed(2)}\n${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
@@ -122,51 +157,48 @@
             const upSolid = hexToRgba(upHex, 0.9);
             const downSolid = hexToRgba(downHex, 0.9);
 
-            // K 線圖：區間內維持每根K棒原本自己的紅綠（不套用區間自己的漲跌判色），區間外整體壓暗
+            // K 線圖：區間內維持每根K棒原本自己的紅綠（不套用區間自己的漲跌判色），區間外整體壓暗；預留但未開盤的 null 槽位不繪製
             const colors = data.ohlc.map((d, i) => {
+                if (!d) return 'transparent';
                 const inRange = !sel || (i >= selMin && i <= selMax);
                 return inRange ? (d.c >= d.o ? upSolid : downSolid) : hexToRgba(d.c >= d.o ? upHex : downHex, DIM_ALPHA);
             });
             const borderColors = data.ohlc.map((d, i) => {
+                if (!d) return 'transparent';
                 const inRange = !sel || (i >= selMin && i <= selMax);
                 const hex = d.c >= d.o ? upHex : downHex;
                 return inRange ? hex : hexToRgba(hex, DIM_ALPHA + 0.15);
             });
             const dataBody = data.ohlc.map(d => {
+                if (!d) return [null, null];
                 let o = d.o, c = d.c;
                 if(Math.abs(o - c) < 0.0001) c = o + 0.01; 
                 return [o, c];
             });
-            const dataWick = data.ohlc.map(d => [d.l, d.h]);
+            const dataWick = data.ohlc.map(d => d ? [d.l, d.h] : [null, null]);
 
             return [
                 { label: 'Body', type: 'bar', data: dataBody, backgroundColor: colors, borderColor: borderColors, borderWidth: 1, barPercentage: 0.8, categoryPercentage: 0.8, grouped: false, order: 2 },
-                { label: 'Wick', type: 'bar', data: dataWick, backgroundColor: borderColors, barThickness: 2, grouped: false, order: 1 } 
+                { label: 'Wick', type: 'bar', data: dataWick, backgroundColor: borderColors, barThickness: data.ohlc.length > 180 ? 1 : 2, grouped: false, order: 1 } 
             ];
         } else {
-            // 折線圖：整條線先依「這次選定時間範圍」頭尾的漲跌決定主色（取代原本寫死的固定綠色），
+            // 折線圖：整條線先依「這次選定時間範圍」頭尾有效價格的漲跌決定主色（盤中尾部 null 預留槽位不影響判色），
             // 若有作用中的區間比較，區間內的線段改成依「區間自己」的漲跌獨立判色，區間外壓暗。
-            // 🩹 游標所在位置實際顯示的那個小圓點，是 Chart.js 滑鼠互動時自動畫出來的「作用中的點」
-            // （由 pointHover 系列屬性控制），不是資料集本身的 pointBackgroundColor／pointRadius 陣列
-            // （那個陣列只決定「平常沒有互動時，哪些點要固定顯示」，跟游標互動時顯示的高亮點是兩回事）。
-            // 之前誤改到後者、還連帶把點的大小/白色外框形狀也一起改掉了；這裡改回原本單純的
-            // pointRadius 陣列（形狀完全復原），只針對 pointHoverBackgroundColor／pointHoverBorderColor
-            // 這兩個「游標互動時的顏色」做調整——有作用中的區間時顯示區間自己的漲跌色，否則就跟整體同色。
-            const overallUp = data.prices.length > 1 ? data.prices[data.prices.length - 1] >= data.prices[0] : true;
+            const firstIdx = findFirstValidPriceIndex(data.prices);
+            const lastIdx = findLastValidPriceIndex(data.prices);
+            const overallUp = (firstIdx >= 0 && lastIdx > firstIdx) ? (data.prices[lastIdx] >= data.prices[firstIdx]) : true;
             const mainColor = overallUp ? upHex : downHex;
             const mainFill = hexToRgba(mainColor, 0.05);
 
             let segmentStyle, hoverColor = mainColor;
             let pointBorderColorVal = mainColor, pointBgColorVal = mainFill;
             if (sel) {
-                // 🩹 剛開始選取的那一瞬間，區間還沒有寬度（selMin === selMax），這時候沒有「區間自己」的
-                // 漲跌可以判斷，之前退而求其次直接借用「整體」的漲跌色頂著——但整體色很可能跟區間即將呈現的
-                // 顏色是相反的，等使用者一開始拖曳、區間有了寬度、算出真正的區間色時，就會跟這個借用的
-                // 起始顏色不一樣，Chart.js 的 hover 轉場動畫就會忠實地把這個「錯誤的起始色」淡出。
-                // 改成記住「上一次真正算出來、有意義」的區間顏色，寬度是零的這一瞬間就沿用它。
                 let intervalColor;
                 if (selMax > selMin) {
-                    const intervalUp = data.prices[selMax] >= data.prices[selMin];
+                    let pStart = data.prices[selMin], pEnd = data.prices[selMax];
+                    if (pStart == null) { for (let k = selMin; k <= selMax; k++) { if (data.prices[k] != null) { pStart = data.prices[k]; break; } } }
+                    if (pEnd == null) { for (let k = selMax; k >= selMin; k--) { if (data.prices[k] != null) { pEnd = data.prices[k]; break; } } }
+                    const intervalUp = (pStart != null && pEnd != null) ? (pEnd >= pStart) : overallUp;
                     intervalColor = intervalUp ? upHex : downHex;
                     sel._lastIntervalColor = intervalColor;
                 } else {
@@ -179,26 +211,16 @@
                     backgroundColor: (ctx) => (ctx.p0DataIndex >= selMin && ctx.p1DataIndex <= selMax) ? hexToRgba(intervalColor, 0.12) : dimFill,
                 };
                 hoverColor = intervalColor;
-                // 🩹 真正的成因在這裡：滑鼠移動時，游標離開的那個點會從「hover 顏色」淡出回「平常（非
-                // hover）狀態」的顏色——但之前只改了 pointHoverBackgroundColor／pointHoverBorderColor，
-                // 平常狀態的顏色從沒設過，會繼續繼承資料集整體的顏色（紅）。所以即使區間全程都是綠色沒有
-                // 翻轉過，只要滑鼠一移動，離開中的那個點依然會從「hover 綠」淡出到「平常紅」，這段淡出
-                // 動畫看起來就是「綠色節點底下冒出紅色殘影」。這裡讓平常狀態的點顏色也比照 segment 的規則、
-                // 依索引落在區間內外決定，跟 hover 顏色統一，離開 hover 時就不會再有顏色不一致的問題。
                 pointBorderColorVal = (ctx) => (ctx.dataIndex >= selMin && ctx.dataIndex <= selMax) ? intervalColor : dimColor;
                 pointBgColorVal = (ctx) => (ctx.dataIndex >= selMin && ctx.dataIndex <= selMax) ? hexToRgba(intervalColor, 0.05) : dimFill;
             }
 
             return [{
                 label: 'Stock', type: 'line', data: data.prices,
+                spanGaps: true,
                 borderColor: mainColor, backgroundColor: mainFill,
                 borderWidth: 1.5, tension: 0.2, fill: true,
-                pointRadius: computePointRadiusArray(data.prices.length, showNodes, densityVal),
-                // 🩹 原本的空心圓點外觀，其實是 Chart.js 在沒有另外指定 pointBackgroundColor 時，
-                // 自動沿用「資料集本身」的 backgroundColor（這裡是 5% 透明度的極淡填色）／borderColor
-                // （完全不透明）畫出來的效果——淡到看不見的填色＋清楚的實心外框，就是「空心」的由來。
-                // 這裡改成比照同樣的邏輯自己重建：填色一樣用 5% 透明度，外框才是完全不透明的顏色，
-                // 維持原本的空心外觀，只是顏色依區間狀態而定（平常態、hover 態都統一用同一套規則）。
+                pointRadius: computePointRadiusArray(data.prices, showNodes, densityVal),
                 pointBackgroundColor: pointBgColorVal,
                 pointBorderColor: pointBorderColorVal,
                 pointHoverBackgroundColor: hexToRgba(hoverColor, 0.05),
@@ -400,6 +422,7 @@
         records.forEach(r => {
             let bestIdx = -1, bestDiff = Infinity;
             for (let i = 0; i < ts.length; i++) {
+                if (data.prices[i] === null || data.prices[i] === undefined) continue;
                 const diff = Math.abs(ts[i] - r.timestamp);
                 if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
             }
@@ -442,10 +465,14 @@
     // 供組合總淨值走勢／個股走勢（含手機版下單櫃檯走勢圖）共用同一套疊圖比較邏輯
     function computeBenchmarkOverlay(prices, timestamps) {
         if (!prices || prices.length < 2 || !benchmarkHistData.prices || benchmarkHistData.prices.length < 2) return null;
-        const navBase = prices[0];
-        const navPctData = prices.map(v => navBase ? ((v / navBase - 1) * 100) : 0);
+        const firstValidIdx = findFirstValidPriceIndex(prices);
+        const lastValidIdx = findLastValidPriceIndex(prices);
+        if (firstValidIdx < 0 || lastValidIdx <= firstValidIdx) return null;
+        const navBase = prices[firstValidIdx];
+        const navPctData = prices.map(v => (v === null || v === undefined || isNaN(v)) ? null : (navBase ? ((v / navBase - 1) * 100) : 0));
         const bTimestamps = benchmarkHistData.timestamps, bPrices = benchmarkHistData.prices;
-        const matchedBPrices = (timestamps || []).map(ts => {
+        const matchedBPrices = (timestamps || []).map((ts, idx) => {
+            if (idx > lastValidIdx || prices[idx] === null || prices[idx] === undefined) return null;
             let best = 0, bestDiff = Infinity;
             for (let i = 0; i < bTimestamps.length; i++) {
                 const diff = Math.abs(bTimestamps[i] - ts);
@@ -453,9 +480,9 @@
             }
             return bPrices[best];
         });
-        const bBase = matchedBPrices[0];
-        const benchPctData = matchedBPrices.map(v => bBase ? ((v / bBase - 1) * 100) : 0);
-        return { navBase, navPctData, benchPctData };
+        const bBase = matchedBPrices[firstValidIdx];
+        const benchPctData = matchedBPrices.map(v => (v === null || v === undefined || isNaN(v)) ? null : (bBase ? ((v / bBase - 1) * 100) : 0));
+        return { navBase, navPctData, benchPctData, lastValidIdx };
     }
 
     // 🩹 修復：對標模式開啟後 👁️ 買賣點標記開關失效的問題——原本對標模式下圖表只畫 NAV_PCT/BENCH_PCT 兩條線，
@@ -564,12 +591,13 @@
 
                 navChart.options.scales.y.ticks.callback = function(value) { return (value >= 0 ? '+' : '') + value.toFixed(1) + '%'; };
                 applyChartDatasets(navChart, [
-                    { label: 'NAV_PCT', type: 'line', data: navPctData, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData.length, showNodes, densityVal) },
-                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal) },
+                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
                 ]);
 
                 if (benchmarkBar) {
-                    const navFinal = navPctData[navPctData.length - 1], benchFinal = benchPctData[benchPctData.length - 1];
+                    const fIdx = navOverlay.lastValidIdx;
+                    const navFinal = navPctData[fIdx] || 0, benchFinal = benchPctData[fIdx] || 0;
                     const diffPct = navFinal - benchFinal, isAhead = diffPct >= 0;
                     benchmarkBar.style.display = 'flex';
                     benchmarkBar.innerHTML = `<span style="color:#888;">投組 <span style="color:${navFinal >= 0 ? 'var(--color-up)' : 'var(--color-down)'}">${navFinal >= 0 ? '+' : ''}${navFinal.toFixed(2)}%</span></span>
@@ -577,7 +605,7 @@
                         <span style="font-weight:bold; color:${isAhead ? 'var(--color-up)' : 'var(--color-down)'};">${isAhead ? '領先大盤 ' : '落後大盤 '}${isAhead ? '+' : ''}${diffPct.toFixed(2)}%</span>`;
                 }
             } else {
-                applyChartDatasets(navChart, [{ label: 'NAV', type: 'line', data: fData, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(fData.length, showNodes, densityVal) }]);
+                applyChartDatasets(navChart, [{ label: 'NAV', type: 'line', data: fData, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(fData, showNodes, densityVal) }]);
             }
         } else {
             let titlePrefix = '個股走勢';
@@ -602,12 +630,13 @@
 
                 navChart.options.scales.y.ticks.callback = function(value) { return (value >= 0 ? '+' : '') + value.toFixed(1) + '%'; };
                 applyChartDatasets(navChart, [
-                    { label: 'NAV_PCT', type: 'line', data: navPctData, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData.length, showNodes, densityVal) },
-                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal) },
+                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
                 ].concat(tradeMarkerDatasets));
 
                 if (benchmarkBar) {
-                    const navFinal = navPctData[navPctData.length - 1], benchFinal = benchPctData[benchPctData.length - 1];
+                    const fIdx = stockOverlay.lastValidIdx;
+                    const navFinal = navPctData[fIdx] || 0, benchFinal = benchPctData[fIdx] || 0;
                     const diffPct = navFinal - benchFinal, isAhead = diffPct >= 0;
                     benchmarkBar.style.display = 'flex';
                     benchmarkBar.innerHTML = `<span style="color:#888;">${currentTicker} <span style="color:${navFinal >= 0 ? 'var(--color-up)' : 'var(--color-down)'}">${navFinal >= 0 ? '+' : ''}${navFinal.toFixed(2)}%</span></span>
@@ -630,20 +659,13 @@
 
         // 📊 手機版下單櫃檯走勢圖：與桌面版共用同一套對標判斷與資料（stockOverlay 可能因 showNav 為 true 而尚未計算，這裡獨立算一次）
         const mOverlay = (showNav || !stockOverlay) ? (stockBenchmarkActive ? computeBenchmarkOverlay(stockHistData.prices, stockHistData.timestamps) : null) : stockOverlay;
-        // 🩹 修復手機版下單櫃檯圖表小眼睛按鈕點了沒作用（三角形買賣點標記完全不出現）的問題：
-        // m-main-chart-title 上面那行看得出來，手機版走勢圖「永遠」顯示的是個股走勢（${currentTicker}），不會有 NAV 模式。
-        // 但這裡原本卻用 showNav（桌面版主圖表另一顆「NAV／個股」切換鈕的狀態，跟手機版走勢圖完全無關）來決定
-        // 要不要計算標記資料，而 desktopChartMode 預設值就是 'NAV'，也就是說只要使用者從沒點過桌面版那顆切換鈕，
-        // showNav 就會一直是 true，導致手機版的買賣點標記永遠被強制清空——不管小眼睛按鈕本身按下去切成什麼狀態都一樣。
-        // 已移除這個誤用的 showNav 判斷，手機版標記現在只單純依照 showTradeMarkersOnChart（小眼睛開關本身的狀態，
-        // 已經內建在 buildTradeMarkerDatasets 開頭做判斷）決定要不要顯示。
         if (mOverlay) {
             const mNavPctData = mOverlay.navPctData, mBenchPctData = mOverlay.benchPctData;
             const mTradeMarkerDatasets = pctifyMarkerDatasets(buildTradeMarkerDatasets(stockHistData), mOverlay.navBase);
             mobileChart.options.scales.y.ticks.callback = function(value) { return (value >= 0 ? '+' : '') + value.toFixed(1) + '%'; };
             applyChartDatasets(mobileChart, [
-                { label: 'NAV_PCT', type: 'line', data: mNavPctData, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(mNavPctData.length, showNodes, mDensity) },
-                { label: 'BENCH_PCT', type: 'line', data: mBenchPctData, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                { label: 'NAV_PCT', type: 'line', data: mNavPctData, spanGaps: true, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(mNavPctData, showNodes, mDensity) },
+                { label: 'BENCH_PCT', type: 'line', data: mBenchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
             ].concat(mTradeMarkerDatasets));
         } else {
             mobileChart.options.scales.y.ticks.callback = function(value) {

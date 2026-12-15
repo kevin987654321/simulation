@@ -32,12 +32,12 @@
         wrap.innerHTML = `<svg id="ch-shared-svg-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
             <defs>
                 <linearGradient id="ch-mini-grad-up" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" style="stop-color:var(--color-up);stop-opacity:0.24" />
-                    <stop offset="100%" style="stop-color:var(--color-up);stop-opacity:0" />
+                    <stop offset="0%" style="stop-color:var(--color-up);stop-opacity:0.34" />
+                    <stop offset="100%" style="stop-color:var(--color-up);stop-opacity:0.08" />
                 </linearGradient>
                 <linearGradient id="ch-mini-grad-down" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" style="stop-color:var(--color-down);stop-opacity:0.24" />
-                    <stop offset="100%" style="stop-color:var(--color-down);stop-opacity:0" />
+                    <stop offset="0%" style="stop-color:var(--color-down);stop-opacity:0.08" />
+                    <stop offset="100%" style="stop-color:var(--color-down);stop-opacity:0.34" />
                 </linearGradient>
             </defs>
         </svg>`;
@@ -1132,13 +1132,16 @@ ${histCtx}
         return dayMap;
     }
 
-    function buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars) {
+    function buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars, symbol, tz, meta) {
         const changeDiff = (prevClose && prevClose > 0) ? (close - prevClose) : 0;
         const changePct = (prevClose && prevClose > 0) ? (changeDiff / prevClose) * 100 : 0;
         const isUp = (prevClose && prevClose > 0) ? (close >= prevClose) : (close >= open);
         const isCandleUp = Math.abs(close - open) > 1e-9 ? (close > open) : isUp;
         const ratios = computeCandleRatios(open, high, low, close);
         return {
+            symbol: symbol || '',
+            tz: tz || '',
+            meta: meta || null,
             dateStr: dStr,
             year: dStr.slice(0, 4),
             mmdd: `${dStr.slice(5, 7)}/${dStr.slice(8, 10)}`,
@@ -1312,6 +1315,14 @@ ${histCtx}
                 if (dRec.yhFallback && dataSource === 'Alpaca+Yahoo') {
                     close = lastIntra.c;
                 }
+                if (typeof yhMeta.regularMarketPrice === 'number' && isFinite(yhMeta.regularMarketPrice) && marketState === 'REGULAR') {
+                    const todayInTz = utcSecToMarketDateParts(Math.floor(Date.now() / 1000), exchangeTz).dateStr;
+                    if (dStr === todayInTz) {
+                        close = yhMeta.regularMarketPrice;
+                        if (close > high) high = close;
+                        if (close < low) low = close;
+                    }
+                }
             }
 
             if (!intradayBars || intradayBars.length === 0) {
@@ -1324,7 +1335,8 @@ ${histCtx}
             }
 
             const prevClose = idx > 0 ? daysAsc[idx - 1].close : open;
-            daysAsc.push(buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars));
+            const dayMeta = (dStr === latestDateStr) ? yhMeta : null;
+            daysAsc.push(buildDayEntry(dStr, open, high, low, close, prevClose, gran, dataSource, intradayBars, resolvedSymbol, exchangeTz, dayMeta));
         }
 
         const visibleDays = daysAsc.filter(d => d.dateStr >= cutoffDateStr).reverse();
@@ -1337,11 +1349,60 @@ ${histCtx}
         };
     }
 
+    function patchCardHistoryRowDom(rowEl, escapedSym, day, origIdx, animateTick) {
+        if (!rowEl) return;
+        rowEl.setAttribute('onclick', `openCardHistoryDayDetail('${escapedSym}', ${origIdx})`);
+
+        const openTri = window.buildOhlcTriHtml(day.open, day.prevClose);
+        const closeTri = window.buildOhlcTriHtml(day.close, day.open);
+        const ohlcLines = rowEl.querySelectorAll('.ch-ohlc-line');
+        if (ohlcLines.length === 4) {
+            const lbl0 = ohlcLines[0].querySelector('.ch-ohlc-lbl');
+            const val0 = ohlcLines[0].querySelector('.ch-ohlc-val');
+            if (lbl0) lbl0.innerHTML = `開${openTri}`;
+            if (val0) val0.textContent = day.open.toFixed(2);
+
+            const lbl1 = ohlcLines[1].querySelector('.ch-ohlc-lbl');
+            const val1 = ohlcLines[1].querySelector('.ch-ohlc-val');
+            if (lbl1) lbl1.innerHTML = `收${closeTri}`;
+            if (val1) val1.textContent = day.close.toFixed(2);
+
+            const val2 = ohlcLines[2].querySelector('.ch-ohlc-val');
+            if (val2) val2.textContent = day.high.toFixed(2);
+
+            const val3 = ohlcLines[3].querySelector('.ch-ohlc-val');
+            if (val3) val3.textContent = day.low.toFixed(2);
+        }
+
+        const miniBox = rowEl.querySelector('.ch-mini-chart-box');
+        if (miniBox) miniBox.innerHTML = buildMiniLineSvg(day);
+
+        const kbarBox = rowEl.querySelector('.ch-kbar-box');
+        if (kbarBox) kbarBox.innerHTML = buildDailyKBarSvg(day);
+
+        const closeEl = rowEl.querySelector('.ch-close-price');
+        if (closeEl && typeof window.applyAnimatedPriceTick === 'function') {
+            window.applyAnimatedPriceTick(closeEl, day.close, animateTick);
+        } else if (closeEl) {
+            closeEl.textContent = day.close.toFixed(2);
+        }
+
+        const pillEl = rowEl.querySelector('.ch-pct-pill');
+        if (pillEl && typeof window.formatPctAndDiffStrings === 'function') {
+            const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
+            const { pctStr, diffStr } = window.formatPctAndDiffStrings(day.changePct, diffVal, day.isUp);
+            pillEl.className = `ch-pct-pill ${day.isUp ? 'up' : 'down'}`;
+            pillEl.setAttribute('data-pct', pctStr);
+            pillEl.setAttribute('data-diff', diffStr);
+            pillEl.textContent = window.pctPillShowExact ? diffStr : pctStr;
+        }
+    }
+
     // 盤中交易時間專用：只抓取並更新「今天」單一交易日，絕不重抓過去一年的歷史天數
     async function refreshTodayOnly(cached) {
         if (!cached || cached._refreshingToday) return;
         const nowMs = Date.now();
-        if (cached._lastTodayRefreshAt && (nowMs - cached._lastTodayRefreshAt < 6000)) return;
+        if (cached._lastTodayRefreshAt && (nowMs - cached._lastTodayRefreshAt < 4500)) return;
         cached._refreshingToday = true;
         cached._lastTodayRefreshAt = nowMs;
 
@@ -1425,7 +1486,7 @@ ${histCtx}
                 prevClose = cached.days.length > 0 ? cached.days[0].close : (meta.chartPreviousClose || open);
             }
 
-            const updatedDay = buildDayEntry(todayStr, open, high, low, close, prevClose, gran, source, todayBars);
+            const updatedDay = buildDayEntry(todayStr, open, high, low, close, prevClose, gran, source, todayBars, sym, tz, meta);
 
             if (existingIdx >= 0) {
                 cached.days[existingIdx] = updatedDay;
@@ -1433,9 +1494,15 @@ ${histCtx}
                     const existingRow = document.getElementById(`ch-row-${todayStr}`);
                     const cfg = readChFilterConfig();
                     const matchesNow = doesDayMatchChFilters(updatedDay, cfg);
-                    if (existingRow && matchesNow && cfg.activeCount === 0) {
-                        // 原地更新今天這一列的 DOM，完全不動其他歷史列與捲動位置
-                        existingRow.outerHTML = buildSingleRowHtml(sym, updatedDay, existingIdx);
+                    const cardsView = document.getElementById('view-cards');
+                    const histListVisible = !!(cardsView && cardsView.classList.contains('active') && cardsCurrentSubTab === 'history');
+                    if (existingRow && matchesNow) {
+                        // 原地修補今天這一列 DOM，保留價格字元 0.5 秒變色與文字過渡動畫，不動其他歷史列與捲動位置
+                        patchCardHistoryRowDom(existingRow, escapeHtml(sym), updatedDay, existingIdx, histListVisible);
+                        if (cfg.activeCount > 0) {
+                            const matchedCount = cached.days.filter(d => doesDayMatchChFilters(d, cfg)).length;
+                            syncChFilterBadgeAndSummary(cached.days.length, matchedCount, cfg.activeCount);
+                        }
                     } else {
                         const listEl = document.getElementById('ch-list-wrap');
                         const prevScroll = listEl ? listEl.scrollTop : 0;
@@ -1456,13 +1523,13 @@ ${histCtx}
                 }
             }
 
-            // 若使用者正停留在「今天」的當日大頁面，同步即時更新頂部數值與圖表（保留當下縮放範圍）
+            // 若使用者正停留在「今天」的當日大頁面，同步即時更新頂部數值（含逐字元價格過渡動畫）與圖表（保留當下縮放範圍）
             const dayView = document.getElementById('view-card-history-day');
             if (dayView && dayView.classList.contains('active') && chDayState.ticker === sym && chDayState.dateStr === todayStr) {
                 const idxNow = cached.days.findIndex(d => d.dateStr === todayStr);
                 if (idxNow >= 0) {
                     chDayState.dayIndex = idxNow;
-                    updateChDayHeaderDom(cached, updatedDay, idxNow);
+                    updateChDayHeaderDom(cached, updatedDay, idxNow, true);
                     prepareChDaySeriesAndRender(false, true);
                 }
             }
@@ -1473,7 +1540,7 @@ ${histCtx}
         }
     }
 
-    // 背景輕量定時檢查：僅在畫面正顯示「歷史」分頁或「當日大頁面」，且該標的當下處於交易時段時，每 10 秒單獨更新今天
+    // 背景輕量定時檢查：僅在畫面正顯示「歷史」分頁或「當日大頁面」，且該標的當下處於交易時段時，每 8 秒單獨更新今天
     setInterval(() => {
         if (typeof drillActive !== 'undefined' && drillActive) return;
         if (document.hidden) return;
@@ -1488,7 +1555,7 @@ ${histCtx}
         if (cached && shouldRefreshTodayOnly(cached)) {
             refreshTodayOnly(cached);
         }
-    }, 10000);
+    }, 8000);
 
     async function loadCardHistoryData(rawTicker, forceFullReload) {
         const listEl = document.getElementById('ch-list-wrap');
@@ -1602,6 +1669,8 @@ ${histCtx}
         const openTri = window.buildOhlcTriHtml(day.open, day.prevClose);
         const closeTri = window.buildOhlcTriHtml(day.close, day.open);
         const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
+        const closePriceStr = day.close.toFixed(2);
+        const closeInnerHtml = typeof window.renderPriceTickHtml === 'function' ? window.renderPriceTickHtml(closePriceStr) : closePriceStr;
 
         return `<div class="ch-row" id="ch-row-${day.dateStr}" data-date="${day.dateStr}" onclick="openCardHistoryDayDetail('${escapedSym}', ${origIdx})">
             <div class="ch-row-left">
@@ -1620,7 +1689,7 @@ ${histCtx}
                 <div class="ch-mini-chart-box">${buildMiniLineSvg(day)}</div>
                 <div class="ch-kbar-box">${buildDailyKBarSvg(day)}</div>
                 <div class="ch-price-col">
-                    <div class="ch-close-price">${day.close.toFixed(2)}</div>
+                    <div class="ch-close-price" data-price-num="${day.close}">${closeInnerHtml}</div>
                     ${window.buildPctPillHtml(day.changePct, diffVal, day.isUp, true)}
                 </div>
             </div>
@@ -1755,17 +1824,19 @@ ${histCtx}
             label: function (context) {
                 if (context.dataset.label === 'NAV_PCT') {
                     const v = context.parsed.y;
+                    if (v === null || v === undefined || isNaN(v)) return null;
                     return `${chDayState.ticker}: ${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
                 }
                 if (context.dataset.label === 'BENCH_PCT') {
                     const v = context.parsed.y;
+                    if (v === null || v === undefined || isNaN(v)) return null;
                     const meta = (typeof BENCHMARK_LIST !== 'undefined') ? BENCHMARK_LIST.find(b => b.symbol === selectedBenchmark) : null;
                     return `${meta ? meta.name : '大盤'}: ${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
                 }
                 if (context.dataset.label === 'Wick') return null;
 
                 if (context.dataset.label === 'BuyMarker' || context.dataset.label === 'SellMarker') {
-                    if (context.parsed.y === null || context.parsed.y === undefined) return null;
+                    if (context.parsed.y === null || context.parsed.y === undefined || isNaN(context.parsed.y)) return null;
                     const info = chDayTradeMarkerInfo[context.dataIndex];
                     const recs = info ? (context.dataset.label === 'BuyMarker' ? info.buys : info.sells) : null;
                     if (!recs || recs.length === 0) return null;
@@ -1776,11 +1847,12 @@ ${histCtx}
                 const type = document.getElementById('cfg-chart-type') ? document.getElementById('cfg-chart-type').value : 'KLINE';
                 if (type === 'KLINE' && context.dataset.label === 'Body') {
                     const ohlc = window.chDayChartData.ohlc[context.dataIndex];
-                    if (ohlc) return [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
+                    if (!ohlc) return null;
+                    return [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
                 }
 
                 const val = context.parsed.y !== undefined ? context.parsed.y : context.raw;
-                return typeof val === 'number' ? `價: $${val.toFixed(2)}` : '';
+                return (typeof val === 'number' && isFinite(val)) ? `價: $${val.toFixed(2)}` : null;
             }
         }
     };
@@ -1892,6 +1964,7 @@ ${histCtx}
         records.forEach(r => {
             let bestIdx = -1, bestDiff = Infinity;
             for (let i = 0; i < ts.length; i++) {
+                if (data.prices[i] === null || data.prices[i] === undefined) continue;
                 const diff = Math.abs(ts[i] - r.timestamp);
                 if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
             }
@@ -1996,23 +2069,35 @@ ${histCtx}
     }
 
     function buildChDaySeriesData(cached, day, chartType, gran, keepZoom) {
-        const useFinestForLine = (chartType === 'LINE' && gran === day.granularity);
-        const rawBars = useFinestForLine
-            ? day.bars.slice()
-            : aggregateDayBars(day.bars, gran, day.granularity);
+        const todayInTz = utcSecToMarketDateParts(Math.floor(Date.now() / 1000), cached.exchangeTz).dateStr;
+        const isTodayIntraday = day.granularity !== '1d' && gran !== '1d' && day.dateStr >= todayInTz;
 
-        let prices = rawBars.map(b => b.c);
-        let ohlc = rawBars.map(b => ({ o: b.o, h: b.h, l: b.l, c: b.c }));
-        let timestamps = rawBars.map(b => b.tSec * 1000);
+        let labels, prices, ohlc, timestamps;
+        if (isTodayIntraday && window.IntradaySessionUtils) {
+            const effectiveGran = (chartType === 'LINE' && gran === day.granularity) ? day.granularity : gran;
+            const stepSec = window.IntradaySessionUtils.intervalToSec(effectiveGran);
+            const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(
+                day.bars,
+                stepSec,
+                cached.symbol,
+                day.meta || { exchangeTimezoneName: cached.exchangeTz }
+            );
+            labels = aligned.labels;
+            prices = aligned.prices;
+            ohlc = aligned.ohlc;
+            timestamps = aligned.timestamps;
+        } else {
+            const useFinestForLine = (chartType === 'LINE' && gran === day.granularity);
+            const rawBars = useFinestForLine
+                ? day.bars.slice()
+                : aggregateDayBars(day.bars, gran, day.granularity);
 
-        if (useFinestForLine && prices.length > 100 && typeof resampleTo100Nodes === 'function') {
-            const resampled = resampleTo100Nodes(timestamps, prices, ohlc);
-            prices = resampled.prices;
-            ohlc = resampled.ohlc;
-            timestamps = resampled.timestamps;
+            prices = rawBars.map(b => b.c);
+            ohlc = rawBars.map(b => ({ o: b.o, h: b.h, l: b.l, c: b.c }));
+            timestamps = rawBars.map(b => b.tSec * 1000);
+            labels = timestamps.map(tMs => formatMarketHHMM(Math.floor(tMs / 1000), cached.exchangeTz, day.granularity));
         }
 
-        const labels = timestamps.map(tMs => formatMarketHHMM(Math.floor(tMs / 1000), cached.exchangeTz, day.granularity));
         const seriesKey = `${chDayState.ticker}|${day.dateStr}|${chartType}|${gran}`;
         const isNewSeries = window.chDayChartData._seriesKey !== seriesKey;
 
@@ -2096,20 +2181,30 @@ ${histCtx}
         const canOverlayBench = !!selectedBenchmark && chDayState.benchPrices.length > 1 && data.prices.length > 1;
         let benchOverlay = null;
         if (canOverlayBench) {
-            const navBase = data.prices[0];
-            const navPctData = data.prices.map(v => navBase ? ((v / navBase - 1) * 100) : 0);
-            const bTs = chDayState.benchTimestamps, bPr = chDayState.benchPrices;
-            const matchedB = data.timestamps.map(ts => {
-                let best = 0, bestDiff = Infinity;
-                for (let i = 0; i < bTs.length; i++) {
-                    const diff = Math.abs(bTs[i] - ts);
-                    if (diff < bestDiff) { bestDiff = diff; best = i; }
+            let firstValid = -1, lastValid = -1;
+            for (let i = 0; i < data.prices.length; i++) {
+                if (data.prices[i] !== null && data.prices[i] !== undefined && !isNaN(data.prices[i])) {
+                    if (firstValid < 0) firstValid = i;
+                    lastValid = i;
                 }
-                return bPr[best];
-            });
-            const bBase = matchedB[0];
-            const benchPctData = matchedB.map(v => bBase ? ((v / bBase - 1) * 100) : 0);
-            benchOverlay = { navBase, navPctData, benchPctData };
+            }
+            if (firstValid >= 0 && lastValid > firstValid) {
+                const navBase = data.prices[firstValid];
+                const navPctData = data.prices.map(v => (v === null || v === undefined || isNaN(v)) ? null : (navBase ? ((v / navBase - 1) * 100) : 0));
+                const bTs = chDayState.benchTimestamps, bPr = chDayState.benchPrices;
+                const matchedB = data.timestamps.map((ts, idx) => {
+                    if (idx > lastValid || data.prices[idx] === null || data.prices[idx] === undefined) return null;
+                    let best = 0, bestDiff = Infinity;
+                    for (let i = 0; i < bTs.length; i++) {
+                        const diff = Math.abs(bTs[i] - ts);
+                        if (diff < bestDiff) { bestDiff = diff; best = i; }
+                    }
+                    return bPr[best];
+                });
+                const bBase = matchedB[firstValid];
+                const benchPctData = matchedB.map(v => (v === null || v === undefined || isNaN(v)) ? null : (bBase ? ((v / bBase - 1) * 100) : 0));
+                benchOverlay = { navBase, navPctData, benchPctData, lastValid };
+            }
         }
 
         const titleEl = document.getElementById('ch-day-chart-title');
@@ -2118,14 +2213,15 @@ ${histCtx}
             chart.options.scales.y.ticks.callback = function (v) { return (v >= 0 ? '+' : '') + v.toFixed(1) + '%'; };
             const markers = pctifyMarkerDatasets(buildChDayTradeMarkers(data, chDayState.ticker), benchOverlay.navBase);
             applyChartDatasets(chart, [
-                { label: 'NAV_PCT', type: 'line', data: benchOverlay.navPctData, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(benchOverlay.navPctData.length, showNodes, densityVal) },
-                { label: 'BENCH_PCT', type: 'line', data: benchOverlay.benchPctData, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                { label: 'NAV_PCT', type: 'line', data: benchOverlay.navPctData, spanGaps: true, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(benchOverlay.navPctData, showNodes, densityVal) },
+                { label: 'BENCH_PCT', type: 'line', data: benchOverlay.benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
             ].concat(markers));
 
             if (benchBar) {
                 const benchmarkMeta = (typeof BENCHMARK_LIST !== 'undefined') ? BENCHMARK_LIST.find(b => b.symbol === selectedBenchmark) : null;
-                const navFinal = benchOverlay.navPctData[benchOverlay.navPctData.length - 1];
-                const benchFinal = benchOverlay.benchPctData[benchOverlay.benchPctData.length - 1];
+                const fIdx = benchOverlay.lastValid;
+                const navFinal = benchOverlay.navPctData[fIdx] || 0;
+                const benchFinal = benchOverlay.benchPctData[fIdx] || 0;
                 const diffPct = navFinal - benchFinal, isAhead = diffPct >= 0;
                 benchBar.style.display = 'flex';
                 benchBar.innerHTML = `<span style="color:#888;">${escapeHtml(chDayState.ticker)} <span style="color:${navFinal >= 0 ? 'var(--color-up)' : 'var(--color-down)'}">${navFinal >= 0 ? '+' : ''}${navFinal.toFixed(2)}%</span></span>
@@ -2178,7 +2274,7 @@ ${histCtx}
     }
     window.openCardHistoryDayDetail = openCardHistoryDayDetail;
 
-    function updateChDayHeaderDom(cached, day, dayIndex) {
+    function updateChDayHeaderDom(cached, day, dayIndex, animateTick = false) {
         document.getElementById('ch-day-symbol').innerText = cached.symbol;
         document.getElementById('ch-day-date-label').innerText = `${day.year}/${day.mmdd}`;
         const openTri = window.buildOhlcTriHtml ? window.buildOhlcTriHtml(day.open, day.prevClose) : '';
@@ -2186,7 +2282,12 @@ ${histCtx}
         document.getElementById('ch-day-ohlc-summary').innerHTML =
             `開${openTri} <b style="color:#ddd">${day.open.toFixed(2)}</b> · 收${closeTri} <b style="color:#ddd">${day.close.toFixed(2)}</b> · 高 <b style="color:#ddd">${day.high.toFixed(2)}</b> · 低 <b style="color:#ddd">${day.low.toFixed(2)}</b> · 昨收 <b style="color:#aaa">${day.prevClose.toFixed(2)}</b>`;
 
-        document.getElementById('ch-day-close-val').innerText = day.close.toFixed(2);
+        const closeValEl = document.getElementById('ch-day-close-val');
+        if (closeValEl && typeof window.applyAnimatedPriceTick === 'function') {
+            window.applyAnimatedPriceTick(closeValEl, day.close, animateTick);
+        } else if (closeValEl) {
+            closeValEl.innerText = day.close.toFixed(2);
+        }
         const pctPill = document.getElementById('ch-day-pct-pill');
         const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
         const { pctStr, diffStr } = window.formatPctAndDiffStrings(day.changePct, diffVal, day.isUp);
@@ -2203,7 +2304,7 @@ ${histCtx}
 
     function populateChDayHeaderAndChart(cached, dayIndex) {
         const day = cached.days[dayIndex];
-        updateChDayHeaderDom(cached, day, dayIndex);
+        updateChDayHeaderDom(cached, day, dayIndex, false);
         syncChDayToolbarButtons(day);
         prepareChDaySeriesAndRender(true, false);
         if (typeof selectedBenchmark !== 'undefined' && selectedBenchmark) {

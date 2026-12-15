@@ -3,7 +3,7 @@
 
     // 📈 個股詳情頁使用的時間範圍選項（沿用主圖表 LINE 模式的區間設定，維持與其他圖表一致的抓取邏輯）
     const DETAIL_RANGES = [
-        { label: '1D', range: '1d', interval: '5m' }, { label: '1W', range: '5d', interval: '15m' },
+        { label: '1D', range: '1d', interval: '1m' }, { label: '1W', range: '5d', interval: '15m' },
         { label: '1M', range: '1mo', interval: '1d' }, { label: '3M', range: '3mo', interval: '1d' },
         { label: '1Y', range: '1y', interval: '1d' }, { label: 'All', range: '5y', interval: '1wk' }
     ];
@@ -76,37 +76,69 @@
         const ticker = detailTicker, myToken = ++detailReqToken;
         const config = DETAIL_RANGES.find(r => r.label === detailRangeLabel) || DETAIL_RANGES[2];
         try {
-            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${config.range}&interval=${config.interval}`)}`;
-            const res = await fetch(proxyUrl, { cache: "no-store" });
-            const json = await res.json(), result = json.chart && json.chart.result ? json.chart.result[0] : null;
+            let usedInterval = config.interval;
+            let result = null;
+            const intervalsToTry = config.range === '1d' ? [config.interval, '5m'] : [config.interval];
+            for (const intv of intervalsToTry) {
+                const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${config.range}&interval=${intv}`)}`;
+                const res = await fetch(proxyUrl, { cache: "no-store" });
+                const json = await res.json();
+                const candidate = json.chart && json.chart.result ? json.chart.result[0] : null;
+                if (candidate && Array.isArray(candidate.timestamp) && candidate.timestamp.length > 0) {
+                    result = candidate;
+                    usedInterval = intv;
+                    break;
+                }
+                if (!result && candidate) result = candidate;
+            }
             // 🩹 若使用者在等待期間已切換到其他代號或按了其他區間，這次回應已過期，不應覆寫畫面
             if (myToken !== detailReqToken || ticker !== detailTicker) return;
             if (!result) throw new Error('no data');
             const meta = result.meta || {};
             const q0 = (result.indicators && result.indicators.quote && result.indicators.quote[0]) || {};
             const timestamps = result.timestamp || [], closes = q0.close || [], opens = q0.open || [], highs = q0.high || [], lows = q0.low || [];
-            let labels = [], prices = [], latestBar = null;
+            let labels = [], chartPrices = [], validPrices = [], latestBar = null;
+            const rawBars = [];
             for (let i = 0; i < timestamps.length; i++) {
                 if (closes[i] === null || closes[i] === undefined) continue;
-                prices.push(closes[i]);
-                latestBar = {
+                const barObj = {
+                    tSec: timestamps[i],
                     o: (opens[i] != null && isFinite(opens[i])) ? opens[i] : closes[i],
                     h: (highs[i] != null && isFinite(highs[i])) ? highs[i] : closes[i],
                     l: (lows[i] != null && isFinite(lows[i])) ? lows[i] : closes[i],
                     c: closes[i]
                 };
-                const d = new Date(timestamps[i] * 1000);
-                labels.push(config.range === '1d' ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : `${String(d.getFullYear()).slice(-2)}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`);
+                rawBars.push(barObj);
+                validPrices.push(closes[i]);
+                latestBar = barObj;
+                if (config.range !== '1d') {
+                    const d = new Date(timestamps[i] * 1000);
+                    labels.push(`${String(d.getFullYear()).slice(-2)}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`);
+                }
             }
-            const prevDailyClose = (config.interval === '1d' && prices.length >= 2) ? prices[prices.length - 2] : null;
-            renderDetailInfo(ticker, meta, prices, latestBar, prevDailyClose, config.range === '1d');
-            const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? (prices.length ? prices[0] : null);
-            const lastPrice = prices.length ? prices[prices.length - 1] : null;
+            if (config.range === '1d' && window.IntradaySessionUtils && rawBars.length > 0) {
+                const stepSec = window.IntradaySessionUtils.intervalToSec(usedInterval);
+                const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(rawBars, stepSec, ticker, meta);
+                labels = aligned.labels;
+                chartPrices = aligned.prices;
+            } else {
+                if (config.range === '1d') {
+                    labels = rawBars.map(b => {
+                        const d = new Date(b.tSec * 1000);
+                        return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+                    });
+                }
+                chartPrices = validPrices;
+            }
+            const prevDailyClose = (config.interval === '1d' && validPrices.length >= 2) ? validPrices[validPrices.length - 2] : null;
+            renderDetailInfo(ticker, meta, validPrices, latestBar, prevDailyClose, config.range === '1d');
+            const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? (validPrices.length ? validPrices[0] : null);
+            const lastPrice = validPrices.length ? validPrices[validPrices.length - 1] : null;
             const up = (lastPrice !== null && prevClose) ? lastPrice >= prevClose : true;
             const rootStyle = getComputedStyle(document.documentElement);
             const lineColor = up ? (rootStyle.getPropertyValue('--color-up').trim() || '#00ffaa') : (rootStyle.getPropertyValue('--color-down').trim() || '#ff4560');
             detailChart.data.labels = labels;
-            detailChart.data.datasets = [{ data: prices, borderColor: lineColor, backgroundColor: lineColor + '22', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15, fill: true }];
+            detailChart.data.datasets = [{ data: chartPrices, spanGaps: true, borderColor: lineColor, backgroundColor: lineColor + '22', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15, fill: true }];
             detailChart.update();
         } catch (err) {
             if (ticker === detailTicker) { detailChart.data.labels = []; detailChart.data.datasets = []; detailChart.update(); }
