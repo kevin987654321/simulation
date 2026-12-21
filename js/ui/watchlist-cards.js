@@ -425,9 +425,12 @@
             e.stopPropagation();
         }
         window.pctPillShowExact = !window.pctPillShowExact;
-        document.querySelectorAll('.ch-pct-pill[data-pct][data-diff]').forEach(el => {
+        document.querySelectorAll('.ch-pct-pill[data-pct][data-diff], .ohlc-delta[data-pct][data-diff]').forEach(el => {
             el.textContent = window.pctPillShowExact ? el.getAttribute('data-diff') : el.getAttribute('data-pct');
         });
+        if (window.cardHistoryDayChart && window.cardHistoryDayChart._isPointerHolding) {
+            window.cardHistoryDayChart.update('none');
+        }
     }
     window.togglePctPillDisplayMode = togglePctPillDisplayMode;
 
@@ -441,6 +444,49 @@
         return `<div class="ch-pct-pill ${pillClass}" data-pct="${pctStr}" data-diff="${diffStr}" onclick="togglePctPillDisplayMode(event)" ondblclick="event.stopPropagation()" title="點擊切換百分比／漲跌數值">${displayStr}</div>`;
     }
     window.buildPctPillHtml = buildPctPillHtml;
+
+    // 「開」（對比昨收價）、「收」（對比開盤價）的漲跌百分比／精確數值（受紅綠圓角矩形全域同步切換影響）
+    function computeOhlcDeltaStrings(val, refVal) {
+        if (!(typeof val === 'number' && isFinite(val) && val > 0 && typeof refVal === 'number' && isFinite(refVal) && refVal > 0)) {
+            return { valid: false, dirCls: 'flat', pctStr: '--', diffStr: '--' };
+        }
+        const diff = val - refVal;
+        if (Math.abs(diff) <= 1e-6) {
+            return { valid: true, dirCls: 'flat', pctStr: '0.00%', diffStr: '0.00' };
+        }
+        const isUp = diff > 0;
+        const pct = (diff / refVal) * 100;
+        const { pctStr, diffStr } = formatPctAndDiffStrings(pct, diff, isUp);
+        return { valid: true, dirCls: isUp ? 'up' : 'down', pctStr, diffStr };
+    }
+    window.computeOhlcDeltaStrings = computeOhlcDeltaStrings;
+
+    function buildOhlcDeltaHtml(val, refVal, extraCls = '') {
+        const { valid, dirCls, pctStr, diffStr } = computeOhlcDeltaStrings(val, refVal);
+        const cls = `ohlc-delta ${dirCls}${extraCls ? ' ' + extraCls : ''}`;
+        if (!valid) {
+            return `<span class="${cls}">--</span>`;
+        }
+        const displayStr = window.pctPillShowExact ? diffStr : pctStr;
+        return `<span class="${cls}" data-pct="${pctStr}" data-diff="${diffStr}">${displayStr}</span>`;
+    }
+    window.buildOhlcDeltaHtml = buildOhlcDeltaHtml;
+
+    function patchOhlcDeltaEl(el, val, refVal, extraCls = '') {
+        if (!el) return;
+        const { valid, dirCls, pctStr, diffStr } = computeOhlcDeltaStrings(val, refVal);
+        el.className = `ohlc-delta ${dirCls}${extraCls ? ' ' + extraCls : ''}`;
+        if (!valid) {
+            el.removeAttribute('data-pct');
+            el.removeAttribute('data-diff');
+            el.textContent = '--';
+        } else {
+            el.setAttribute('data-pct', pctStr);
+            el.setAttribute('data-diff', diffStr);
+            el.textContent = window.pctPillShowExact ? diffStr : pctStr;
+        }
+    }
+    window.patchOhlcDeltaEl = patchOhlcDeltaEl;
 
     // 「開」右側對比昨收價、「收」右側對比開盤價的白色正反三角形
     function buildOhlcTriHtml(val, refVal) {
@@ -929,13 +975,17 @@
         if (ohlcItems.length === 4) {
             const lbl0 = ohlcItems[0].querySelector('.wc-ohlc-lbl');
             const val0 = ohlcItems[0].querySelector('.wc-ohlc-val');
+            const dlt0 = ohlcItems[0].querySelector('.ohlc-delta');
             if (lbl0) lbl0.innerHTML = `開${openTri}`;
             if (val0) val0.textContent = fmtVal(cData.open);
+            patchOhlcDeltaEl(dlt0, hasPrice ? cData.open : 0, hasPrev ? cData.prevClose : 0);
 
             const lbl1 = ohlcItems[1].querySelector('.wc-ohlc-lbl');
             const val1 = ohlcItems[1].querySelector('.wc-ohlc-val');
+            const dlt1 = ohlcItems[1].querySelector('.ohlc-delta');
             if (lbl1) lbl1.innerHTML = `收${closeTri}`;
             if (val1) val1.textContent = fmtVal(cData.close);
+            patchOhlcDeltaEl(dlt1, hasPrice ? cData.close : 0, hasPrice ? cData.open : 0);
 
             const val2 = ohlcItems[2].querySelector('.wc-ohlc-val');
             if (val2) val2.textContent = fmtVal(cData.high);
@@ -994,6 +1044,8 @@
 
             const openTri = hasPrice ? buildOhlcTriHtml(cData.open, cData.prevClose) : `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
             const closeTri = hasPrice ? buildOhlcTriHtml(cData.close, cData.open) : `<span class="ohlc-tri-slot" aria-hidden="true"></span>`;
+            const openDelta = buildOhlcDeltaHtml(hasPrice ? cData.open : 0, hasPrev ? cData.prevClose : 0);
+            const closeDelta = buildOhlcDeltaHtml(hasPrice ? cData.close : 0, hasPrice ? cData.open : 0);
             const fmtVal = (v) => (hasPrice && typeof v === 'number' && isFinite(v) && v > 0) ? v.toFixed(2) : '--';
             const priceInnerHtml = hasPrice ? renderPriceTickHtml(cData.price.toFixed(2)) : '----';
             const priceAttr = hasPrice ? String(cData.price) : '';
@@ -1015,10 +1067,12 @@
                         <div class="wc-ohlc-item">
                             <span class="wc-ohlc-lbl">開${openTri}</span>
                             <span class="wc-ohlc-val">${fmtVal(cData.open)}</span>
+                            ${openDelta}
                         </div>
                         <div class="wc-ohlc-item">
                             <span class="wc-ohlc-lbl">收${closeTri}</span>
                             <span class="wc-ohlc-val">${fmtVal(cData.close)}</span>
+                            ${closeDelta}
                         </div>
                         <div class="wc-ohlc-item">
                             <span class="wc-ohlc-lbl">高</span>

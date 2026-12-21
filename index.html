@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=11').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=12').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=11">
-    <link rel="stylesheet" href="css/glow-fx.css?v=11">
-    <link rel="stylesheet" href="css/layout.css?v=11">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=11">
-    <link rel="stylesheet" href="css/components.css?v=11">
-    <link rel="stylesheet" href="css/mobile.css?v=11">
+    <link rel="stylesheet" href="css/base.css?v=12">
+    <link rel="stylesheet" href="css/glow-fx.css?v=12">
+    <link rel="stylesheet" href="css/layout.css?v=12">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=12">
+    <link rel="stylesheet" href="css/components.css?v=12">
+    <link rel="stylesheet" href="css/mobile.css?v=12">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -437,6 +437,24 @@
                             </label>
                             <button type="button" class="ch-flt-gemini-del" onclick="clearChGeminiSpecialFilter()" title="移除此特殊篩選"><i class="fa-solid fa-xmark"></i></button>
                         </div>
+                        <div class="ch-filter-pattern-grid" id="ch-filter-pattern-grid">
+                            <label class="ch-filter-pat-chip up-tone" id="ch-flt-pat-wrap-hh" for="ch-flt-pat-hh">
+                                <input type="checkbox" id="ch-flt-pat-hh" class="ch-flt-chk up" onchange="applyChFilters()">
+                                <span>開高走高</span>
+                            </label>
+                            <label class="ch-filter-pat-chip down-tone" id="ch-flt-pat-wrap-hl" for="ch-flt-pat-hl">
+                                <input type="checkbox" id="ch-flt-pat-hl" class="ch-flt-chk down" onchange="applyChFilters()">
+                                <span>開高走低</span>
+                            </label>
+                            <label class="ch-filter-pat-chip down-tone" id="ch-flt-pat-wrap-ll" for="ch-flt-pat-ll">
+                                <input type="checkbox" id="ch-flt-pat-ll" class="ch-flt-chk down" onchange="applyChFilters()">
+                                <span>開低走低</span>
+                            </label>
+                            <label class="ch-filter-pat-chip up-tone" id="ch-flt-pat-wrap-lh" for="ch-flt-pat-lh">
+                                <input type="checkbox" id="ch-flt-pat-lh" class="ch-flt-chk up" onchange="applyChFilters()">
+                                <span>開低走高</span>
+                            </label>
+                        </div>
                         <div class="ch-filter-dir-grid">
                             <div class="ch-filter-item dir-item" id="ch-flt-item-up">
                                 <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-up-chk">
@@ -463,6 +481,36 @@
                                 </select>
                                 <div class="ch-flt-val-wrap">
                                     <input type="text" id="ch-flt-down-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="onChDirRuleInput('down', true)">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ch-filter-dir-grid ch-filter-open-grid">
+                            <div class="ch-filter-item dir-item" id="ch-flt-item-open-up">
+                                <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-open-up-chk">
+                                    <input type="checkbox" id="ch-flt-open-up-chk" class="ch-flt-chk up" onchange="applyChFilters()">
+                                    <span>開盤漲</span>
+                                </label>
+                                <select id="ch-flt-open-up-op" class="ch-flt-op" onchange="onChDirRuleInput('open-up', false)">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-open-up-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="onChDirRuleInput('open-up', true)">
+                                    <span class="ch-flt-unit">%</span>
+                                </div>
+                            </div>
+                            <div class="ch-filter-item dir-item" id="ch-flt-item-open-down">
+                                <label class="ch-filter-lbl ch-filter-chk-lbl" for="ch-flt-open-down-chk">
+                                    <input type="checkbox" id="ch-flt-open-down-chk" class="ch-flt-chk down" onchange="applyChFilters()">
+                                    <span>開盤跌</span>
+                                </label>
+                                <select id="ch-flt-open-down-op" class="ch-flt-op" onchange="onChDirRuleInput('open-down', false)">
+                                    <option value="gt">大於 &gt;</option>
+                                    <option value="lt">小於 &lt;</option>
+                                </select>
+                                <div class="ch-flt-val-wrap">
+                                    <input type="text" id="ch-flt-open-down-val" class="ch-flt-input mobile-num" data-decimal="true" placeholder="不限" oninput="onChDirRuleInput('open-down', true)">
                                     <span class="ch-flt-unit">%</span>
                                 </div>
                             </div>
@@ -2010,54 +2058,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=11"></script>
-<script src="js/core/fx-currency.js?v=11"></script>
-<script src="js/ui/layout-sidebar.js?v=11"></script>
-<script src="js/features/achievements.js?v=11"></script>
-<script src="js/drill/drill-state.js?v=11"></script>
-<script src="js/sim/open-simulator.js?v=11"></script>
-<script src="js/sim/relay-optimizer.js?v=11"></script>
-<script src="js/sim/sim-intraday-data.js?v=11"></script>
-<script src="js/sim/open-optimizer.js?v=11"></script>
-<script src="js/sim/regime-engine.js?v=11"></script>
-<script src="js/sim/swing-module.js?v=11"></script>
-<script src="js/sim/text-export.js?v=11"></script>
-<script src="js/drill/practice-drill.js?v=11"></script>
-<script src="js/features/friends.js?v=11"></script>
-<script src="js/ui/navigation.js?v=11"></script>
-<script src="js/charts/chart-plugins.js?v=11"></script>
-<script src="js/core/state-storage.js?v=11"></script>
-<script src="js/account/cloud-sync.js?v=11"></script>
-<script src="js/account/qr-login.js?v=11"></script>
-<script src="js/account/accounts.js?v=11"></script>
-<script src="js/core/app-data.js?v=11"></script>
-<script src="js/features/reports.js?v=11"></script>
-<script src="js/core/ledger-recalc.js?v=11"></script>
-<script src="js/features/dividends-splits.js?v=11"></script>
-<script src="js/ui/watchlist-cards.js?v=11"></script>
-<script src="js/features/ticker-detail.js?v=11"></script>
-<script src="js/features/order-flow.js?v=11"></script>
-<script src="js/features/news.js?v=11"></script>
-<script src="js/trade/ticker-search.js?v=11"></script>
-<script src="js/trade/price-history.js?v=11"></script>
-<script src="js/trade/fees-settlement.js?v=11"></script>
-<script src="js/trade/orders.js?v=11"></script>
-<script src="js/trade/dca.js?v=11"></script>
-<script src="js/ui/views.js?v=11"></script>
-<script src="js/features/ledger.js?v=11"></script>
-<script src="js/charts/charts-core.js?v=11"></script>
-<script src="js/charts/charts-render.js?v=11"></script>
-<script src="js/features/card-history.js?v=11"></script>
-<script src="js/features/boar-scene.js?v=11"></script>
-<script src="js/ui/settings-bindings.js?v=11"></script>
-<script src="js/ai/gemini-advisor.js?v=11"></script>
-<script src="js/ui/numpad.js?v=11"></script>
-<script src="js/boot/boot.js?v=11"></script>
-<script src="js/ui/glow-fx.js?v=11"></script>
-<script src="js/main.js?v=11"></script>
-<script src="js/sim/sim-hub.js?v=11"></script>
-<script src="js/sim/alpaca-key-panel.js?v=11"></script>
-<script src="js/sim/live-intraday-monitor.js?v=11"></script>
+<script src="js/ui/mobile-num-input.js?v=12"></script>
+<script src="js/core/fx-currency.js?v=12"></script>
+<script src="js/ui/layout-sidebar.js?v=12"></script>
+<script src="js/features/achievements.js?v=12"></script>
+<script src="js/drill/drill-state.js?v=12"></script>
+<script src="js/sim/open-simulator.js?v=12"></script>
+<script src="js/sim/relay-optimizer.js?v=12"></script>
+<script src="js/sim/sim-intraday-data.js?v=12"></script>
+<script src="js/sim/open-optimizer.js?v=12"></script>
+<script src="js/sim/regime-engine.js?v=12"></script>
+<script src="js/sim/swing-module.js?v=12"></script>
+<script src="js/sim/text-export.js?v=12"></script>
+<script src="js/drill/practice-drill.js?v=12"></script>
+<script src="js/features/friends.js?v=12"></script>
+<script src="js/ui/navigation.js?v=12"></script>
+<script src="js/charts/chart-plugins.js?v=12"></script>
+<script src="js/core/state-storage.js?v=12"></script>
+<script src="js/account/cloud-sync.js?v=12"></script>
+<script src="js/account/qr-login.js?v=12"></script>
+<script src="js/account/accounts.js?v=12"></script>
+<script src="js/core/app-data.js?v=12"></script>
+<script src="js/features/reports.js?v=12"></script>
+<script src="js/core/ledger-recalc.js?v=12"></script>
+<script src="js/features/dividends-splits.js?v=12"></script>
+<script src="js/ui/watchlist-cards.js?v=12"></script>
+<script src="js/features/ticker-detail.js?v=12"></script>
+<script src="js/features/order-flow.js?v=12"></script>
+<script src="js/features/news.js?v=12"></script>
+<script src="js/trade/ticker-search.js?v=12"></script>
+<script src="js/trade/price-history.js?v=12"></script>
+<script src="js/trade/fees-settlement.js?v=12"></script>
+<script src="js/trade/orders.js?v=12"></script>
+<script src="js/trade/dca.js?v=12"></script>
+<script src="js/ui/views.js?v=12"></script>
+<script src="js/features/ledger.js?v=12"></script>
+<script src="js/charts/charts-core.js?v=12"></script>
+<script src="js/charts/charts-render.js?v=12"></script>
+<script src="js/features/card-history.js?v=12"></script>
+<script src="js/features/boar-scene.js?v=12"></script>
+<script src="js/ui/settings-bindings.js?v=12"></script>
+<script src="js/ai/gemini-advisor.js?v=12"></script>
+<script src="js/ui/numpad.js?v=12"></script>
+<script src="js/boot/boot.js?v=12"></script>
+<script src="js/ui/glow-fx.js?v=12"></script>
+<script src="js/main.js?v=12"></script>
+<script src="js/sim/sim-hub.js?v=12"></script>
+<script src="js/sim/alpaca-key-panel.js?v=12"></script>
+<script src="js/sim/live-intraday-monitor.js?v=12"></script>
 
 </body>
 </html>

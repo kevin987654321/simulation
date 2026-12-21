@@ -504,6 +504,7 @@
                 visibility 0s linear 0s;
         }
         .ch-filter-panel-clip { overflow: hidden; min-height: 0; }
+        .ch-filter-panel.open .ch-filter-panel-clip { overflow-y: auto; max-height: calc(100dvh - 150px); overscroll-behavior: contain; }
         .ch-filter-panel-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
         .ch-filter-gemini-row {
             display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -531,13 +532,34 @@
             transition: color 0.18s, background 0.18s;
         }
         .ch-flt-gemini-del:hover { color: #fff; background: rgba(255,255,255,0.1); }
+        .ch-filter-pattern-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .ch-filter-pat-chip {
+            display: flex; align-items: center; justify-content: flex-start; gap: 7px;
+            height: 30px; padding: 0 10px; border-radius: 7px; box-sizing: border-box;
+            background: rgba(0,0,0,0.42); border: 1px solid rgba(255,255,255,0.14);
+            font-size: 11.5px; font-weight: bold; color: #bbb; white-space: nowrap;
+            cursor: pointer; user-select: none; -webkit-user-select: none;
+            transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+        }
+        .ch-filter-pat-chip.checked.up-tone {
+            color: var(--color-up);
+            background: color-mix(in srgb, var(--color-up) 12%, rgba(0,0,0,0.45));
+            border-color: color-mix(in srgb, var(--color-up) 46%, rgba(255,255,255,0.15));
+        }
+        .ch-filter-pat-chip.checked.down-tone {
+            color: var(--color-down);
+            background: color-mix(in srgb, var(--color-down) 12%, rgba(0,0,0,0.45));
+            border-color: color-mix(in srgb, var(--color-down) 46%, rgba(255,255,255,0.15));
+        }
         .ch-filter-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,0.08); }
         .ch-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
         .ch-filter-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
         .ch-filter-lbl { font-size: 11.5px; color: #bbb; font-weight: bold; white-space: nowrap; flex-shrink: 0; min-width: 68px; }
         .ch-filter-chk-lbl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; transition: color 0.18s ease; }
-        #ch-flt-item-up.checked .ch-filter-chk-lbl { color: var(--color-up); }
-        #ch-flt-item-down.checked .ch-filter-chk-lbl { color: var(--color-down); }
+        #ch-flt-item-up.checked .ch-filter-chk-lbl,
+        #ch-flt-item-open-up.checked .ch-filter-chk-lbl { color: var(--color-up); }
+        #ch-flt-item-down.checked .ch-filter-chk-lbl,
+        #ch-flt-item-open-down.checked .ch-filter-chk-lbl { color: var(--color-down); }
         .ch-flt-chk {
             appearance: none; -webkit-appearance: none;
             width: 15px; height: 15px; margin: 0; border-radius: 4px;
@@ -655,19 +677,35 @@
         .ch-ohlc-line { display: flex; align-items: center; gap: 4px; }
         .ch-ohlc-lbl { color: #777; font-weight: 600; display: inline-flex; align-items: center; gap: 2px; }
         .ch-ohlc-val { color: #ccc; font-family: monospace; }
-        /* 🔺🔻 開（對比昨收）、收（對比開盤）右側的白色正反三角形 */
+        /* 🔺🔻 開（對比昨收）、收（對比開盤）右側的白色正反三角形 ＆ 同步切換之漲跌%／數值 */
         .ohlc-tri-slot { display: inline-flex; align-items: center; justify-content: center; width: 7px; height: 7px; flex-shrink: 0; }
         .ohlc-tri-slot:empty { display: none; }
         .ohlc-tri { width: 6.5px; height: 5.8px; display: block; overflow: visible; }
+        .ohlc-delta { font-family: monospace; font-weight: 700; font-size: 9.5px; line-height: 1.1; white-space: nowrap; letter-spacing: -0.2px; }
+        .ohlc-delta.up { color: var(--color-up); }
+        .ohlc-delta.down { color: var(--color-down); }
+        .ohlc-delta.flat { color: #777; }
         @media (min-width: 769px) {
             .ch-ohlc-col {
                 display: grid;
                 grid-template-columns: repeat(4, var(--ch-ohlc-col-w, 94px));
                 column-gap: 12px;
-                align-items: center;
+                align-items: start;
                 justify-items: start;
                 font-size: 12px;
                 line-height: 1.2;
+            }
+            .ch-ohlc-line {
+                display: grid;
+                grid-template-columns: auto auto;
+                column-gap: 4px;
+                row-gap: 2px;
+                align-items: center;
+                justify-content: start;
+            }
+            .ch-ohlc-line .ohlc-delta {
+                grid-column: 2;
+                font-size: 10.5px;
             }
         }
         @media (min-width: 769px) and (max-width: 980px) {
@@ -675,6 +713,9 @@
                 grid-template-columns: repeat(4, var(--ch-ohlc-col-w-sm, 78px));
                 column-gap: 6px;
                 font-size: 11px;
+            }
+            .ch-ohlc-line .ohlc-delta {
+                font-size: 9.5px;
             }
         }
 
@@ -699,10 +740,11 @@
         .wc-price-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
         .wc-price-num { font-size: 20px; font-weight: 800; font-family: monospace; color: #fff; line-height: 1; white-space: nowrap; }
         .wc-bottom-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
-        .wc-ohlc-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 6px; align-items: center; }
-        .wc-ohlc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+        .wc-ohlc-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 6px; align-items: start; }
+        .wc-ohlc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
         .wc-ohlc-lbl { font-size: 11px; color: #777; font-weight: 600; display: inline-flex; align-items: center; gap: 2px; line-height: 1.1; white-space: nowrap; }
         .wc-ohlc-val { font-size: 11.5px; color: #ddd; font-family: monospace; font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .wc-ohlc-item .ohlc-delta { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .wc-charts-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
         /* 🔍 個股詳情頁：持倉損益彙整區塊（自舊版自選卡片下半部移入）＆ 美股專屬「今日波幅／52週範圍」面板 */

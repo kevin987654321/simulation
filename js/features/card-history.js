@@ -114,12 +114,19 @@
         return s + ' '.repeat(Math.max(0, width - chDisplayWidth(s)));
     }
 
+    const CH_PATTERN_LABELS = { hh: '開高走高', hl: '開高走低', ll: '開低走低', lh: '開低走高' };
+
     function formatActiveFilterBrief(cfg) {
         if (!cfg || cfg.activeCount === 0) return '';
         const parts = [];
         if (cfg.geminiRule) parts.push(cfg.geminiRule.label);
+        if (cfg.patternRules && cfg.patternRules.length > 0) {
+            parts.push(cfg.patternRules.map(k => CH_PATTERN_LABELS[k] || k).join('/'));
+        }
         if (cfg.upRule) parts.push(`上漲${cfg.upRule.val !== null ? (cfg.upRule.op === 'lt' ? ' < ' : ' > ') + cfg.upRule.val + '%' : ''}`);
         if (cfg.downRule) parts.push(`下跌${cfg.downRule.val !== null ? (cfg.downRule.op === 'lt' ? ' < ' : ' > ') + cfg.downRule.val + '%' : ''}`);
+        if (cfg.openUpRule) parts.push(`開盤漲${cfg.openUpRule.val !== null ? (cfg.openUpRule.op === 'lt' ? ' < ' : ' > ') + cfg.openUpRule.val + '%' : ''}`);
+        if (cfg.openDownRule) parts.push(`開盤跌${cfg.openDownRule.val !== null ? (cfg.openDownRule.op === 'lt' ? ' < ' : ' > ') + cfg.openDownRule.val + '%' : ''}`);
         const ratioNames = { upperShadowPct: '上影線佔比', lowerShadowPct: '下影線佔比', bodyPct: '實體佔比' };
         for (let i = 0; i < cfg.ratioRules.length; i++) {
             const r = cfg.ratioRules[i];
@@ -282,13 +289,21 @@
     window.closeChGeminiReply = closeChGeminiReply;
 
     function resetManualFilterInputsOnly() {
-        ['up', 'down'].forEach(d => {
+        ['hh', 'hl', 'll', 'lh'].forEach(k => {
+            const chkEl = document.getElementById(`ch-flt-pat-${k}`);
+            const wrapEl = document.getElementById(`ch-flt-pat-wrap-${k}`);
+            if (chkEl) chkEl.checked = false;
+            if (wrapEl) wrapEl.classList.remove('checked');
+        });
+        ['up', 'down', 'open-up', 'open-down'].forEach(d => {
             const chkEl = document.getElementById(`ch-flt-${d}-chk`);
             const opEl = document.getElementById(`ch-flt-${d}-op`);
             const valEl = document.getElementById(`ch-flt-${d}-val`);
+            const itemEl = document.getElementById(`ch-flt-item-${d}`);
             if (chkEl) chkEl.checked = false;
             if (opEl) opEl.value = 'gt';
             if (valEl) valEl.value = '';
+            if (itemEl) itemEl.classList.remove('checked');
         });
         ['upper', 'lower', 'body'].forEach(p => {
             const opEl = document.getElementById(`ch-flt-${p}-op`);
@@ -717,25 +732,29 @@ ${histCtx}
         const hasValidGeminiFilter = !!(chGeminiSpecialFilter && (!chCurrentTicker || chGeminiSpecialFilter.ticker === chCurrentTicker));
         const geminiRule = (hasValidGeminiFilter && geminiChkEl && geminiChkEl.checked) ? chGeminiSpecialFilter : null;
 
-        const upChkEl = document.getElementById('ch-flt-up-chk');
-        const downChkEl = document.getElementById('ch-flt-down-chk');
-        const upItemEl = document.getElementById('ch-flt-item-up');
-        const downItemEl = document.getElementById('ch-flt-item-down');
+        const patternRules = [];
+        ['hh', 'hl', 'll', 'lh'].forEach(k => {
+            const chkEl = document.getElementById(`ch-flt-pat-${k}`);
+            const wrapEl = document.getElementById(`ch-flt-pat-wrap-${k}`);
+            const isChecked = !!(chkEl && chkEl.checked);
+            if (wrapEl) wrapEl.classList.toggle('checked', isChecked);
+            if (isChecked) patternRules.push(k);
+        });
 
-        const upChecked = !!(upChkEl && upChkEl.checked);
-        const downChecked = !!(downChkEl && downChkEl.checked);
-        if (upItemEl) upItemEl.classList.toggle('checked', upChecked);
-        if (downItemEl) downItemEl.classList.toggle('checked', downChecked);
+        const readDirRule = (key) => {
+            const chkEl = document.getElementById(`ch-flt-${key}-chk`);
+            const itemEl = document.getElementById(`ch-flt-item-${key}`);
+            const opEl = document.getElementById(`ch-flt-${key}-op`);
+            const checked = !!(chkEl && chkEl.checked);
+            if (itemEl) itemEl.classList.toggle('checked', checked);
+            if (!checked) return null;
+            return { op: (opEl && opEl.value === 'lt') ? 'lt' : 'gt', val: parseOptionalPctValue(`ch-flt-${key}-val`) };
+        };
 
-        const upOpEl = document.getElementById('ch-flt-up-op');
-        const downOpEl = document.getElementById('ch-flt-down-op');
-
-        const upRule = upChecked
-            ? { op: (upOpEl && upOpEl.value === 'lt') ? 'lt' : 'gt', val: parseOptionalPctValue('ch-flt-up-val') }
-            : null;
-        const downRule = downChecked
-            ? { op: (downOpEl && downOpEl.value === 'lt') ? 'lt' : 'gt', val: parseOptionalPctValue('ch-flt-down-val') }
-            : null;
+        const upRule = readDirRule('up');
+        const downRule = readDirRule('down');
+        const openUpRule = readDirRule('open-up');
+        const openDownRule = readDirRule('open-down');
 
         const readRatio = (prefix, prop) => {
             const opEl = document.getElementById(`ch-flt-${prefix}-op`);
@@ -749,8 +768,26 @@ ${histCtx}
             readRatio('body', 'bodyPct')
         ].filter(Boolean);
 
-        const activeCount = (geminiRule ? 1 : 0) + (upRule ? 1 : 0) + (downRule ? 1 : 0) + ratioRules.length;
-        return { geminiRule, upRule, downRule, ratioRules, activeCount };
+        const activeCount = (geminiRule ? 1 : 0)
+            + patternRules.length
+            + (upRule ? 1 : 0)
+            + (downRule ? 1 : 0)
+            + (openUpRule ? 1 : 0)
+            + (openDownRule ? 1 : 0)
+            + ratioRules.length;
+        return { geminiRule, patternRules, upRule, downRule, openUpRule, openDownRule, ratioRules, activeCount };
+    }
+
+    // 開高／開低（開盤價對比昨收價）× 走高／走低（收盤價對比開盤價）
+    function getDayOpenWalkPattern(day) {
+        if (!day || !(day.prevClose > 0) || !(day.open > 0)) return null;
+        const openDiff = day.open - day.prevClose;
+        const walkDiff = day.close - day.open;
+        if (openDiff > 1e-6 && walkDiff > 1e-6) return 'hh'; // 開高走高
+        if (openDiff > 1e-6 && walkDiff < -1e-6) return 'hl'; // 開高走低
+        if (openDiff < -1e-6 && walkDiff < -1e-6) return 'll'; // 開低走低
+        if (openDiff < -1e-6 && walkDiff > 1e-6) return 'lh'; // 開低走高
+        return null;
     }
 
     function matchesUpRule(day, upRule) {
@@ -766,11 +803,30 @@ ${histCtx}
         return downRule.op === 'gt' ? (dropMag > downRule.val) : (dropMag < downRule.val);
     }
 
+    function matchesOpenUpRule(day, openUpRule) {
+        if (!day || !(day.prevClose > 0) || !(day.open > day.prevClose + 1e-6)) return false;
+        if (openUpRule.val === null) return true;
+        const openPct = ((day.open - day.prevClose) / day.prevClose) * 100;
+        return openUpRule.op === 'gt' ? (openPct > openUpRule.val) : (openPct < openUpRule.val);
+    }
+
+    function matchesOpenDownRule(day, openDownRule) {
+        if (!day || !(day.prevClose > 0) || !(day.open < day.prevClose - 1e-6)) return false;
+        if (openDownRule.val === null) return true;
+        const openDropMag = Math.abs(((day.open - day.prevClose) / day.prevClose) * 100);
+        return openDownRule.op === 'gt' ? (openDropMag > openDownRule.val) : (openDropMag < openDownRule.val);
+    }
+
     function doesDayMatchChFilters(day, cfg) {
         if (!cfg || cfg.activeCount === 0) return true;
 
         if (cfg.geminiRule && !cfg.geminiRule.datesSet.has(day.dateStr)) {
             return false;
+        }
+
+        if (cfg.patternRules && cfg.patternRules.length > 0) {
+            const pat = getDayOpenWalkPattern(day);
+            if (!pat || !cfg.patternRules.includes(pat)) return false;
         }
 
         if (cfg.upRule && cfg.downRule) {
@@ -779,6 +835,14 @@ ${histCtx}
             if (!matchesUpRule(day, cfg.upRule)) return false;
         } else if (cfg.downRule) {
             if (!matchesDownRule(day, cfg.downRule)) return false;
+        }
+
+        if (cfg.openUpRule && cfg.openDownRule) {
+            if (!matchesOpenUpRule(day, cfg.openUpRule) && !matchesOpenDownRule(day, cfg.openDownRule)) return false;
+        } else if (cfg.openUpRule) {
+            if (!matchesOpenUpRule(day, cfg.openUpRule)) return false;
+        } else if (cfg.openDownRule) {
+            if (!matchesOpenDownRule(day, cfg.openDownRule)) return false;
         }
 
         for (let i = 0; i < cfg.ratioRules.length; i++) {
@@ -1359,13 +1423,17 @@ ${histCtx}
         if (ohlcLines.length === 4) {
             const lbl0 = ohlcLines[0].querySelector('.ch-ohlc-lbl');
             const val0 = ohlcLines[0].querySelector('.ch-ohlc-val');
+            const dlt0 = ohlcLines[0].querySelector('.ohlc-delta');
             if (lbl0) lbl0.innerHTML = `開${openTri}`;
             if (val0) val0.textContent = day.open.toFixed(2);
+            if (dlt0 && typeof window.patchOhlcDeltaEl === 'function') window.patchOhlcDeltaEl(dlt0, day.open, day.prevClose);
 
             const lbl1 = ohlcLines[1].querySelector('.ch-ohlc-lbl');
             const val1 = ohlcLines[1].querySelector('.ch-ohlc-val');
+            const dlt1 = ohlcLines[1].querySelector('.ohlc-delta');
             if (lbl1) lbl1.innerHTML = `收${closeTri}`;
             if (val1) val1.textContent = day.close.toFixed(2);
+            if (dlt1 && typeof window.patchOhlcDeltaEl === 'function') window.patchOhlcDeltaEl(dlt1, day.close, day.open);
 
             const val2 = ohlcLines[2].querySelector('.ch-ohlc-val');
             if (val2) val2.textContent = day.high.toFixed(2);
@@ -1668,6 +1736,8 @@ ${histCtx}
     function buildSingleRowHtml(escapedSym, day, origIdx) {
         const openTri = window.buildOhlcTriHtml(day.open, day.prevClose);
         const closeTri = window.buildOhlcTriHtml(day.close, day.open);
+        const openDelta = typeof window.buildOhlcDeltaHtml === 'function' ? window.buildOhlcDeltaHtml(day.open, day.prevClose) : '';
+        const closeDelta = typeof window.buildOhlcDeltaHtml === 'function' ? window.buildOhlcDeltaHtml(day.close, day.open) : '';
         const diffVal = typeof day.changeDiff === 'number' ? day.changeDiff : ((day.prevClose && day.prevClose > 0) ? (day.close - day.prevClose) : 0);
         const closePriceStr = day.close.toFixed(2);
         const closeInnerHtml = typeof window.renderPriceTickHtml === 'function' ? window.renderPriceTickHtml(closePriceStr) : closePriceStr;
@@ -1679,8 +1749,8 @@ ${histCtx}
                     <span class="ch-date-md">${day.mmdd}</span>
                 </div>
                 <div class="ch-ohlc-col">
-                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開${openTri}</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span></div>
-                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收${closeTri}</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span></div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">開${openTri}</span><span class="ch-ohlc-val">${day.open.toFixed(2)}</span>${openDelta}</div>
+                    <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">收${closeTri}</span><span class="ch-ohlc-val">${day.close.toFixed(2)}</span>${closeDelta}</div>
                     <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">高</span><span class="ch-ohlc-val">${day.high.toFixed(2)}</span></div>
                     <div class="ch-ohlc-line"><span class="ch-ohlc-lbl">低</span><span class="ch-ohlc-val">${day.low.toFixed(2)}</span></div>
                 </div>
@@ -1815,6 +1885,23 @@ ${histCtx}
     // ============================================================
     // 8. 點擊進入當日大頁面（圖表與下單區完全一致）
     // ============================================================
+    function formatChDayTooltipChange(priceVal) {
+        const dayInfo = window.chDayChartData && window.chDayChartData.dayInfo;
+        const refBase = (dayInfo && typeof dayInfo.prevClose === 'number' && dayInfo.prevClose > 0)
+            ? dayInfo.prevClose
+            : ((dayInfo && typeof dayInfo.open === 'number' && dayInfo.open > 0) ? dayInfo.open : null);
+        if (!(refBase > 0) || typeof priceVal !== 'number' || !isFinite(priceVal)) return null;
+        if (typeof window.computeOhlcDeltaStrings === 'function') {
+            const { valid, pctStr, diffStr } = window.computeOhlcDeltaStrings(priceVal, refBase);
+            if (!valid) return null;
+            return `漲跌: ${window.pctPillShowExact ? diffStr : pctStr}`;
+        }
+        const diff = priceVal - refBase;
+        const pct = (diff / refBase) * 100;
+        const sign = diff > 0 ? '+' : '';
+        return `漲跌: ${window.pctPillShowExact ? (sign + diff.toFixed(2)) : (sign + pct.toFixed(2) + '%')}`;
+    }
+
     const chDayTooltipConfig = {
         enabled: true,
         mode: 'index',
@@ -1825,7 +1912,10 @@ ${histCtx}
                 if (context.dataset.label === 'NAV_PCT') {
                     const v = context.parsed.y;
                     if (v === null || v === undefined || isNaN(v)) return null;
-                    return `${chDayState.ticker}: ${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+                    const rawP = (window.chDayChartData && window.chDayChartData.prices) ? window.chDayChartData.prices[context.dataIndex] : null;
+                    const chgLine = formatChDayTooltipChange(rawP);
+                    const baseLine = `${chDayState.ticker}: ${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+                    return chgLine ? [baseLine, chgLine] : baseLine;
                 }
                 if (context.dataset.label === 'BENCH_PCT') {
                     const v = context.parsed.y;
@@ -1848,11 +1938,16 @@ ${histCtx}
                 if (type === 'KLINE' && context.dataset.label === 'Body') {
                     const ohlc = window.chDayChartData.ohlc[context.dataIndex];
                     if (!ohlc) return null;
-                    return [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
+                    const lines = [`開: $${ohlc.o.toFixed(2)}`, `高: $${ohlc.h.toFixed(2)}`, `低: $${ohlc.l.toFixed(2)}`, `收: $${ohlc.c.toFixed(2)}`];
+                    const chgLine = formatChDayTooltipChange(ohlc.c);
+                    if (chgLine) lines.push(chgLine);
+                    return lines;
                 }
 
                 const val = context.parsed.y !== undefined ? context.parsed.y : context.raw;
-                return (typeof val === 'number' && isFinite(val)) ? `價: $${val.toFixed(2)}` : null;
+                if (!(typeof val === 'number' && isFinite(val))) return null;
+                const chgLine = formatChDayTooltipChange(val);
+                return chgLine ? [`價: $${val.toFixed(2)}`, chgLine] : `價: $${val.toFixed(2)}`;
             }
         }
     };
@@ -2279,8 +2374,10 @@ ${histCtx}
         document.getElementById('ch-day-date-label').innerText = `${day.year}/${day.mmdd}`;
         const openTri = window.buildOhlcTriHtml ? window.buildOhlcTriHtml(day.open, day.prevClose) : '';
         const closeTri = window.buildOhlcTriHtml ? window.buildOhlcTriHtml(day.close, day.open) : '';
+        const openDelta = window.buildOhlcDeltaHtml ? window.buildOhlcDeltaHtml(day.open, day.prevClose) : '';
+        const closeDelta = window.buildOhlcDeltaHtml ? window.buildOhlcDeltaHtml(day.close, day.open) : '';
         document.getElementById('ch-day-ohlc-summary').innerHTML =
-            `開${openTri} <b style="color:#ddd">${day.open.toFixed(2)}</b> · 收${closeTri} <b style="color:#ddd">${day.close.toFixed(2)}</b> · 高 <b style="color:#ddd">${day.high.toFixed(2)}</b> · 低 <b style="color:#ddd">${day.low.toFixed(2)}</b> · 昨收 <b style="color:#aaa">${day.prevClose.toFixed(2)}</b>`;
+            `開${openTri} <b style="color:#ddd">${day.open.toFixed(2)}</b> ${openDelta} · 收${closeTri} <b style="color:#ddd">${day.close.toFixed(2)}</b> ${closeDelta} · 高 <b style="color:#ddd">${day.high.toFixed(2)}</b> · 低 <b style="color:#ddd">${day.low.toFixed(2)}</b> · 昨收 <b style="color:#aaa">${day.prevClose.toFixed(2)}</b>`;
 
         const closeValEl = document.getElementById('ch-day-close-val');
         if (closeValEl && typeof window.applyAnimatedPriceTick === 'function') {

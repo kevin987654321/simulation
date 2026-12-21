@@ -165,6 +165,7 @@
             .ch-jump-date-wrap .dp-fake { padding-left: 7px; font-size: 11px; }
             .ch-filter-toggle-btn { padding: 0 9px; font-size: 11.5px; }
             .ch-filter-panel-body { padding: 10px 12px; gap: 7px; }
+            .ch-filter-pattern-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-bottom: 7px; }
             .ch-filter-dir-grid { grid-template-columns: 1fr; gap: 6px; padding-bottom: 7px; }
             .ch-filter-grid { grid-template-columns: 1fr; gap: 6px; }
             .ch-gemini-float-wrap { left: 29px; right: 29px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 11px); }
