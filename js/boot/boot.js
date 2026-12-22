@@ -141,7 +141,7 @@
         updateAllViews(true);
         checkAchievements();
 
-        selectTicker(currentTicker);
+        window.__bootSelectTickerPromise = selectTicker(currentTicker);
         fetchAllCardsData();
         checkDividendsIfDue();
         checkSplitsIfDue();

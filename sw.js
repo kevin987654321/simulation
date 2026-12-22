@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v12：歷史篩選新增開高走高/開高走低/開低走低/開低走高與開盤漲跌＞/＜篩選、開/收新增同步切換之漲跌%或數值、歷史詳情按住預覽框新增同步漲跌%或數值。
-const CACHE_VERSION = 'v12';
+// v13：新增手機版專屬啟動動畫（01~08 正式款式，預設 01）、載入完成退場與頁面浮現過渡、以及設定中的獨立選擇與大小/色號調整頁。
+const CACHE_VERSION = 'v13';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -79,6 +79,7 @@ const NETWORK_FIRST = [
     './js/charts/charts-render.js',
     './js/features/card-history.js',
     './js/features/boar-scene.js',
+    './js/features/boar-splash.js',
     './js/ui/settings-bindings.js',
     './js/ai/gemini-advisor.js',
     './js/ui/numpad.js',

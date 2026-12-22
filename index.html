@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=12').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=13').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=12">
-    <link rel="stylesheet" href="css/glow-fx.css?v=12">
-    <link rel="stylesheet" href="css/layout.css?v=12">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=12">
-    <link rel="stylesheet" href="css/components.css?v=12">
-    <link rel="stylesheet" href="css/mobile.css?v=12">
+    <link rel="stylesheet" href="css/base.css?v=13">
+    <link rel="stylesheet" href="css/glow-fx.css?v=13">
+    <link rel="stylesheet" href="css/layout.css?v=13">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=13">
+    <link rel="stylesheet" href="css/components.css?v=13">
+    <link rel="stylesheet" href="css/mobile.css?v=13">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -49,6 +49,12 @@
      （見下方 startApp() 呼叫完成後的 requestAnimationFrame 區塊）。這樣一來，不管殘影真正是哪個元素造成的，
      只要它牽涉到 backdrop-filter，都會在「最容易出問題」的初次繪製階段被完全阻止合成。 -->
 <body class="boot-no-blur">
+
+<!-- 📱 手機版專屬啟動動畫遮罩：於頁面各區塊完全歸位前同步啟動播放（電腦版完全隱藏不啟用） -->
+<div id="mobile-boot-splash" aria-hidden="true">
+    <div id="mobile-boot-splash-logo" class="mobile-boot-splash-logo"></div>
+</div>
+<script src="js/features/boar-splash.js?v=13"></script>
 
 <!-- 手機端極簡玻璃數字鍵盤 -->
 <div id="glass-numpad" class="glass-numpad"></div>
@@ -1093,6 +1099,14 @@
                 <label class="switch"><input type="checkbox" id="cfg-boar-scene-show" checked><span class="slider"></span></label>
             </div>
 
+            <div class="glow-divide-top setting-item mobile-only" id="setting-item-mobile-splash">
+                <div>
+                    <div style="font-weight:bold;">啟動動畫</div>
+                    <div id="mobile-splash-summary-line" style="font-size:11px; color:#777; margin-top:2px;">01 山嵐晨霧呼吸 · 54px · #FFFFFF</div>
+                </div>
+                <button type="button" onclick="switchView('view-boar-splash', null)" style="background:rgba(0,212,255,0.15); border:1px solid var(--color-acc); color:var(--color-acc); padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入選擇</button>
+            </div>
+
             <div class="glow-divide-top setting-item">
                 <div><div style="font-weight:bold;">還原圖表卡片樣式</div><div style="font-size:11px; color:#777; margin-top:2px;">預設已移除主頁圖表卡片與按鈕的底色/框線（按鈕改為滑鼠移到上面時顯示流光細框線）；開啟後還原為原本的玻璃底色與框線樣式</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-chart-classic-style"><span class="slider"></span></label>
@@ -1366,6 +1380,68 @@
             </div>
 
             <div class="fx-note" id="fee-note"></div>
+        </div>
+    </main>
+
+    <!-- 🐗 手機版專屬：啟動動畫獨立選擇與大小／色號自訂頁（電腦版無此頁） -->
+    <main id="view-boar-splash" class="view-section mobile-only">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:2px; padding:0 2px; flex-shrink:0;">
+            <button type="button" onclick="switchView('view-settings', document.getElementById('menu-item-settings'))" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#fff; width:34px; height:34px; border-radius:8px; cursor:pointer; flex-shrink:0;"><i class="fa-solid fa-arrow-left"></i></button>
+            <span style="font-size:16px; font-weight:bold;">啟動動畫</span>
+            <span id="bs-header-pill" style="margin-left:auto; font-size:11px; color:var(--color-acc); background:rgba(0,212,255,0.1); border:1px solid rgba(0,212,255,0.28); padding:3px 9px; border-radius:999px; font-weight:bold; font-family:monospace; white-space:nowrap;">01 山嵐晨霧呼吸</span>
+        </div>
+
+        <div class="bs-studio-wrap">
+            <div class="bs-top-selector">
+                <div id="bs-tabs" class="bs-tabs"></div>
+                <button id="bs-grid-btn" type="button" class="bs-grid-toggle-btn">八款並排</button>
+            </div>
+
+            <div id="bs-stage-wrap" class="bs-stage-wrap"></div>
+
+            <div class="bs-custom-panel glow-divide-top">
+                <div class="bs-custom-row">
+                    <div class="bs-custom-head">
+                        <span class="bs-custom-label">大小</span>
+                        <div class="bs-size-box">
+                            <input type="number" id="bs-size-num" class="bs-size-num" min="24" max="120" step="1" value="54" inputmode="numeric">
+                            <span>px</span>
+                        </div>
+                    </div>
+                    <input type="range" id="bs-size-slider" class="bs-range-slider" min="24" max="120" step="1" value="54">
+                </div>
+
+                <div class="bs-custom-row">
+                    <div class="bs-custom-head">
+                        <span class="bs-custom-label">主體色號</span>
+                        <div class="bs-color-controls">
+                            <label class="bs-color-swatch-label" title="選取主體色號">
+                                <input type="color" id="bs-fg-picker" value="#ffffff">
+                                <span id="bs-fg-swatch" class="bs-color-swatch-fill" style="background:#FFFFFF;"></span>
+                            </label>
+                            <input type="text" id="bs-fg-hex" class="bs-hex-input" maxlength="7" value="#FFFFFF" placeholder="#FFFFFF" spellcheck="false" autocomplete="off" autocapitalize="characters">
+                        </div>
+                    </div>
+                    <div class="bs-presets-row">
+                        <div id="bs-fg-presets" class="bs-fg-presets"></div>
+                    </div>
+                </div>
+
+                <div class="bs-custom-row">
+                    <div class="bs-custom-head">
+                        <span class="bs-custom-label">背景色號</span>
+                        <div class="bs-color-controls">
+                            <label class="bs-color-swatch-label" title="選取背景色號">
+                                <input type="color" id="bs-bg-picker" value="#000000">
+                                <span id="bs-bg-swatch" class="bs-color-swatch-fill" style="background:#000000;"></span>
+                            </label>
+                            <input type="text" id="bs-bg-hex" class="bs-hex-input" maxlength="7" value="#000000" placeholder="#000000" spellcheck="false" autocomplete="off" autocapitalize="characters">
+                            <button type="button" id="bs-btn-swap-colors" class="bs-mini-btn">◐ 對調</button>
+                            <button type="button" id="bs-btn-reset-custom" class="bs-mini-btn">↺ 預設</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </main>
 
@@ -2058,54 +2134,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=12"></script>
-<script src="js/core/fx-currency.js?v=12"></script>
-<script src="js/ui/layout-sidebar.js?v=12"></script>
-<script src="js/features/achievements.js?v=12"></script>
-<script src="js/drill/drill-state.js?v=12"></script>
-<script src="js/sim/open-simulator.js?v=12"></script>
-<script src="js/sim/relay-optimizer.js?v=12"></script>
-<script src="js/sim/sim-intraday-data.js?v=12"></script>
-<script src="js/sim/open-optimizer.js?v=12"></script>
-<script src="js/sim/regime-engine.js?v=12"></script>
-<script src="js/sim/swing-module.js?v=12"></script>
-<script src="js/sim/text-export.js?v=12"></script>
-<script src="js/drill/practice-drill.js?v=12"></script>
-<script src="js/features/friends.js?v=12"></script>
-<script src="js/ui/navigation.js?v=12"></script>
-<script src="js/charts/chart-plugins.js?v=12"></script>
-<script src="js/core/state-storage.js?v=12"></script>
-<script src="js/account/cloud-sync.js?v=12"></script>
-<script src="js/account/qr-login.js?v=12"></script>
-<script src="js/account/accounts.js?v=12"></script>
-<script src="js/core/app-data.js?v=12"></script>
-<script src="js/features/reports.js?v=12"></script>
-<script src="js/core/ledger-recalc.js?v=12"></script>
-<script src="js/features/dividends-splits.js?v=12"></script>
-<script src="js/ui/watchlist-cards.js?v=12"></script>
-<script src="js/features/ticker-detail.js?v=12"></script>
-<script src="js/features/order-flow.js?v=12"></script>
-<script src="js/features/news.js?v=12"></script>
-<script src="js/trade/ticker-search.js?v=12"></script>
-<script src="js/trade/price-history.js?v=12"></script>
-<script src="js/trade/fees-settlement.js?v=12"></script>
-<script src="js/trade/orders.js?v=12"></script>
-<script src="js/trade/dca.js?v=12"></script>
-<script src="js/ui/views.js?v=12"></script>
-<script src="js/features/ledger.js?v=12"></script>
-<script src="js/charts/charts-core.js?v=12"></script>
-<script src="js/charts/charts-render.js?v=12"></script>
-<script src="js/features/card-history.js?v=12"></script>
-<script src="js/features/boar-scene.js?v=12"></script>
-<script src="js/ui/settings-bindings.js?v=12"></script>
-<script src="js/ai/gemini-advisor.js?v=12"></script>
-<script src="js/ui/numpad.js?v=12"></script>
-<script src="js/boot/boot.js?v=12"></script>
-<script src="js/ui/glow-fx.js?v=12"></script>
-<script src="js/main.js?v=12"></script>
-<script src="js/sim/sim-hub.js?v=12"></script>
-<script src="js/sim/alpaca-key-panel.js?v=12"></script>
-<script src="js/sim/live-intraday-monitor.js?v=12"></script>
+<script src="js/ui/mobile-num-input.js?v=13"></script>
+<script src="js/core/fx-currency.js?v=13"></script>
+<script src="js/ui/layout-sidebar.js?v=13"></script>
+<script src="js/features/achievements.js?v=13"></script>
+<script src="js/drill/drill-state.js?v=13"></script>
+<script src="js/sim/open-simulator.js?v=13"></script>
+<script src="js/sim/relay-optimizer.js?v=13"></script>
+<script src="js/sim/sim-intraday-data.js?v=13"></script>
+<script src="js/sim/open-optimizer.js?v=13"></script>
+<script src="js/sim/regime-engine.js?v=13"></script>
+<script src="js/sim/swing-module.js?v=13"></script>
+<script src="js/sim/text-export.js?v=13"></script>
+<script src="js/drill/practice-drill.js?v=13"></script>
+<script src="js/features/friends.js?v=13"></script>
+<script src="js/ui/navigation.js?v=13"></script>
+<script src="js/charts/chart-plugins.js?v=13"></script>
+<script src="js/core/state-storage.js?v=13"></script>
+<script src="js/account/cloud-sync.js?v=13"></script>
+<script src="js/account/qr-login.js?v=13"></script>
+<script src="js/account/accounts.js?v=13"></script>
+<script src="js/core/app-data.js?v=13"></script>
+<script src="js/features/reports.js?v=13"></script>
+<script src="js/core/ledger-recalc.js?v=13"></script>
+<script src="js/features/dividends-splits.js?v=13"></script>
+<script src="js/ui/watchlist-cards.js?v=13"></script>
+<script src="js/features/ticker-detail.js?v=13"></script>
+<script src="js/features/order-flow.js?v=13"></script>
+<script src="js/features/news.js?v=13"></script>
+<script src="js/trade/ticker-search.js?v=13"></script>
+<script src="js/trade/price-history.js?v=13"></script>
+<script src="js/trade/fees-settlement.js?v=13"></script>
+<script src="js/trade/orders.js?v=13"></script>
+<script src="js/trade/dca.js?v=13"></script>
+<script src="js/ui/views.js?v=13"></script>
+<script src="js/features/ledger.js?v=13"></script>
+<script src="js/charts/charts-core.js?v=13"></script>
+<script src="js/charts/charts-render.js?v=13"></script>
+<script src="js/features/card-history.js?v=13"></script>
+<script src="js/features/boar-scene.js?v=13"></script>
+<script src="js/ui/settings-bindings.js?v=13"></script>
+<script src="js/ai/gemini-advisor.js?v=13"></script>
+<script src="js/ui/numpad.js?v=13"></script>
+<script src="js/boot/boot.js?v=13"></script>
+<script src="js/ui/glow-fx.js?v=13"></script>
+<script src="js/main.js?v=13"></script>
+<script src="js/sim/sim-hub.js?v=13"></script>
+<script src="js/sim/alpaca-key-panel.js?v=13"></script>
+<script src="js/sim/live-intraday-monitor.js?v=13"></script>
 
 </body>
 </html>

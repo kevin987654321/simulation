@@ -102,11 +102,16 @@
         }
 
         if(window.innerWidth <= 768 && sidebarEl.classList.contains('open')) toggleSidebar();
+
+        if(prevViewId === 'view-boar-splash' && id !== 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onLeaveView === 'function') {
+            window.BoarSplash.onLeaveView();
+        }
         
         if(id === 'view-cards') { renderCards(); if (typeof window.onEnterCardsView === 'function') window.onEnterCardsView(); }
         if(id === 'view-dashboard' || id === 'view-mobile-trade') { fetchStockHistoryData(currentTicker, true); }
         if(id === 'view-achievements') { renderAchievementsPage(); }
         if(id === 'view-fees') { refreshFeeSettingsUI(); }
+        if(id === 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onEnterView === 'function') { window.BoarSplash.onEnterView(); }
     }
 
     // 📱 手機版換頁滑動動畫本體：現在的頁面（prevSection）往左滑出，準備切換的頁面（targetSection）從右側滑入，
@@ -167,6 +172,11 @@
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+            const splashSec = document.getElementById('view-boar-splash');
+            if (splashSec && splashSec.classList.contains('active')) {
+                switchView('view-settings', document.getElementById('menu-item-settings'));
+                return;
+            }
             const daySec = document.getElementById('view-card-history-day');
             if (daySec && daySec.classList.contains('active') && typeof window.backToCardHistoryList === 'function') {
                 window.backToCardHistoryList();

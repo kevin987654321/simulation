@@ -196,6 +196,7 @@
         // ⏰ 切換代號時，若正處於限價輸入模式則退回市價顯示，避免沿用上一個代號的限價金額造成誤解
         if (isLimitOrderMode) toggleLimitOrderMode();
         
-        fetchRealPrice(t); 
-        fetchStockHistoryData(t, true); 
+        const pPrice = fetchRealPrice(t); 
+        const pHist = fetchStockHistoryData(t, true); 
+        return Promise.allSettled([pPrice, pHist]);
     }
