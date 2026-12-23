@@ -233,6 +233,12 @@
     const SIDEBAR_WHEEL_MIN_COOLDOWN = 60, SIDEBAR_WHEEL_MAX_COOLDOWN = 100;
     const SIDEBAR_WHEEL_MIN_SPEED = 25, SIDEBAR_WHEEL_MAX_SPEED = 40;
     sidebarEl.addEventListener('wheel', (e) => {
+        const scrollInner = e.target && typeof e.target.closest === 'function'
+            ? e.target.closest('.sub-group.open .sub-group-inner')
+            : null;
+        if (scrollInner && scrollInner.scrollHeight > scrollInner.clientHeight + 1) {
+            return;
+        }
         e.preventDefault();
         if (sidebarWheelLocked) return;
         const allItems = Array.from(sidebarEl.querySelectorAll('.menu-item[data-view]'));
@@ -274,7 +280,12 @@
         sidebarWheelLocked = true;
         setTimeout(() => { sidebarWheelLocked = false; }, cooldown);
         const target = items[nextIdx];
-        if (target) target.click();
+        if (target) {
+            target.click();
+            if (target.closest('.sub-group.open') && typeof target.scrollIntoView === 'function') {
+                target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        }
     }, { passive: false });
     
     // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單

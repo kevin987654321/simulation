@@ -76,8 +76,10 @@
         const b = $('hub-tab-' + k); if (b) b.classList.toggle('on', k === t);
         if (k === t) { const ind = $('hub-ind'); if (ind) ind.style.transform = 'translateX(' + (i * 100) + '%)'; }
       });
-      document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
-      if (view.classList.contains('active') && $(NAV[t])) $(NAV[t]).classList.add('active');
+      if (view.classList.contains('active')) {
+        document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
+        if ($(NAV[t])) $(NAV[t]).classList.add('active');
+      }
       try { localStorage.setItem('acorn_sim_hub_tab', t); } catch (e) {}
     }
     window.hubSetTab = (t) => { setTab(t); };

@@ -13,7 +13,10 @@
         .value-pulse { animation: navPulse 0.6s ease; }
         @keyframes navPulse { 0% { transform: scale(1); } 50% { transform: scale(1.06); text-shadow: 0 0 15px var(--color-acc); color: #fff; } 100% { transform: scale(1); } }
 
-        #sidebar { width: 260px; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px 15px; background: rgba(6, 6, 6, 0.85); z-index: 1000; flex-shrink: 0; height: 100dvh; }
+        #sidebar { width: 260px; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px 15px; background: rgba(6, 6, 6, 0.85); z-index: 1000; flex-shrink: 0; height: 100dvh; overflow: hidden; }
+        #sidebar > .glass-title-text,
+        #sidebar > .menu-item,
+        #sidebar > .sub-toggle { flex-shrink: 0; }
         .menu-item { padding: 13px 16px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; transition: all 0.2s; color: #777; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; }
         .menu-item.active { background: rgba(255, 255, 255, 0.05); color: #fff; }
         @media (hover: hover) and (pointer: fine) {
@@ -76,9 +79,11 @@
         .sub-toggle-line { flex:1; height:1px; background:rgba(255,255,255,0.12); }
         .sub-toggle i { font-size:9px; transition:transform 0.25s ease; }
         .sub-toggle.open i { transform:rotate(180deg); }
-        .sub-group { display:grid; grid-template-rows:0fr; transition:grid-template-rows 0.28s ease; }
-        .sub-group.open { grid-template-rows:1fr; }
+        .sub-group { display:grid; grid-template-rows:0fr; flex:0 1 auto; min-height:0; overflow:hidden; transition:grid-template-rows 0.28s ease; }
+        .sub-group.open { grid-template-rows:1fr; margin-bottom:6px; }
         .sub-group-inner { overflow:hidden; min-height:0; }
+        .sub-group.open .sub-group-inner { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; -ms-overflow-style:none; }
+        .sub-group.open .sub-group-inner::-webkit-scrollbar { display:none; }
         .sub-group-label { font-size:10px; letter-spacing:2px; color:#555; padding:4px 16px 6px; }
         .menu-item.sub-item { padding:10px 12px 10px 20px; font-size:12px; line-height:1.4; }
         .menu-item.sub-item .nav-line { height:20px; }
