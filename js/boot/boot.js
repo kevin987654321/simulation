@@ -128,6 +128,13 @@
         // 避免使用者開機時等待雲端同步／報價才看到內容；待雲端資料拉回或報價抓到後會再次刷新畫面
         updateAllViews(true);
 
+        // 📱 手機版啟動動畫預設僅確認頁面載入歸位（不等待雲端同步完成），
+        // 若使用者於設定頁開啟「啟動動畫等待雲端同步」，則留待 bootPullCloudData 與開機流程結束後再退場
+        const waitCloudForSplash = !!(window.BoarSplash && typeof window.BoarSplash.isWaitCloudEnabled === 'function' && window.BoarSplash.isWaitCloudEnabled());
+        if (window.innerWidth <= 768 && !waitCloudForSplash && typeof window.__notifyBootPageLoaded === 'function') {
+            window.__notifyBootPageLoaded();
+        }
+
         await bootPullCloudData();
 
         // 🌙 檢查離線期間（從上次讀到的 lastActiveAt 到現在）是否曾經觸發過限價單，

@@ -876,7 +876,7 @@
                 background: #000000;
                 opacity: 1;
                 transform: scale(1);
-                transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+                transition: opacity 0.63s cubic-bezier(0.32, 0.08, 0.24, 1), transform 0.63s cubic-bezier(0.22, 0.78, 0.32, 1);
                 z-index: 90000;
                 will-change: opacity, transform;
                 touch-action: none;
@@ -885,24 +885,24 @@
             }
             #mobile-boot-splash.is-active.is-loaded {
                 opacity: 0;
-                transform: scale(1.07);
+                transform: scale(1.055);
                 pointer-events: none;
             }
             .mobile-boot-splash-logo {
-                width: 54px;
-                height: 54px;
+                width: 70px;
+                height: 70px;
                 flex-shrink: 0;
             }
             body.mobile-splash-hold #content-area {
                 opacity: 0 !important;
-                transform: translateY(8px);
+                transform: translateY(10px) scale(0.992);
                 pointer-events: none !important;
                 transition: none;
             }
             body.mobile-splash-reveal #content-area {
                 opacity: 1;
-                transform: translateY(0);
-                transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+                transform: translateY(0) scale(1);
+                transition: opacity 0.75s cubic-bezier(0.25, 0.8, 0.25, 1) 0.08s, transform 0.75s cubic-bezier(0.22, 0.85, 0.32, 1) 0.08s;
             }
 
             /* 獨立「啟動動畫」選擇與自訂頁（#view-boar-splash） */
@@ -1034,7 +1034,7 @@
                 flex-direction: column;
                 justify-content: space-between;
                 z-index: 10;
-                transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+                transition: opacity calc(0.75s * var(--spd, 1)) cubic-bezier(0.25, 0.8, 0.25, 1) calc(0.08s * var(--spd, 1)), transform calc(0.75s * var(--spd, 1)) cubic-bezier(0.22, 0.85, 0.32, 1) calc(0.08s * var(--spd, 1));
             }
             .bs-skel-stack { display: flex; flex-direction: column; gap: 9px; }
             .bs-skel-top { display: flex; align-items: center; justify-content: space-between; }
@@ -1051,7 +1051,7 @@
                 align-items: center;
                 justify-content: center;
                 z-index: 20;
-                transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+                transition: opacity calc(0.63s * var(--spd, 1)) cubic-bezier(0.32, 0.08, 0.24, 1), transform calc(0.63s * var(--spd, 1)) cubic-bezier(0.22, 0.78, 0.32, 1), background-color 0.25s ease;
             }
             .bs-preview-logo { transition: width 0.12s ease, height 0.12s ease; }
             .bs-phone-homebar {

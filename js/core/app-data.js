@@ -286,6 +286,8 @@
         const boarSceneEnabled = savedBoarSceneShow !== 'false'; // 預設開啟
         if (document.getElementById("cfg-boar-scene-show")) document.getElementById("cfg-boar-scene-show").checked = boarSceneEnabled;
         applyBoarSceneShow(boarSceneEnabled);
+        const splashWaitCloudEl = document.getElementById("cfg-mobile-splash-wait-cloud");
+        if (splashWaitCloudEl) splashWaitCloudEl.checked = localStorage.getItem('SETTING_MOBILE_SPLASH_WAIT_CLOUD') === 'true'; // 預設關閉（僅確認頁面載入）
         const savedSidebarWheelMode = localStorage.getItem('SETTING_SIDEBAR_WHEEL_MODE');
         sidebarWheelMode = (savedSidebarWheelMode === 'fixed') ? 'fixed' : 'dynamic';
         document.getElementById("cfg-sidebar-wheel-mode").value = sidebarWheelMode;

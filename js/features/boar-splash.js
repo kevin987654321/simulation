@@ -3,9 +3,10 @@
 
 (function () {
     const STORAGE_KEY = 'acorn_mobile_splash_cfg';
+    const WAIT_CLOUD_SETTING_KEY = 'SETTING_MOBILE_SPLASH_WAIT_CLOUD';
     const DEFAULT_CFG = {
         code: '01',
-        size: 54,
+        size: 70,
         fg: '#FFFFFF',
         bg: '#000000'
     };
@@ -365,12 +366,15 @@
                 cleanupBootSplashImmediate();
                 return;
             }
-            requestAnimationFrame(() => {
+            // 雙重 rAF + 強制 reflow，確保頁面已先穩定停在 hold 起始狀態，再平滑啟動約 1.5 倍時長的退場與浮現過渡
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (!bootActive) return;
                 const splashEl = document.getElementById('mobile-boot-splash');
                 const contentEl = document.getElementById('content-area');
                 if (contentEl) void contentEl.offsetHeight;
+                if (splashEl) void splashEl.offsetHeight;
 
-                // 依照範例過渡：啟動遮罩 0.42s 放大淡出（scale 1.07, opacity 0），頁面同步 0.5s 上浮顯現（translateY 8px->0, opacity 0->1）
+                // 過渡動作耗時約為原速 1.5 倍：啟動遮罩 0.63s 柔和放大淡出（scale 1.055），主畫面延遲 0.08s 後以 0.75s 柔順上浮顯現
                 if (document.body) {
                     document.body.classList.add('mobile-splash-reveal');
                     document.body.classList.remove('mobile-splash-hold');
@@ -381,9 +385,17 @@
 
                 setTimeout(() => {
                     cleanupBootSplashImmediate();
-                }, 540);
-            });
+                }, 920);
+            }));
         }, waitMs);
+    }
+
+    function isWaitCloudEnabled() {
+        try {
+            return localStorage.getItem(WAIT_CLOUD_SETTING_KEY) === 'true';
+        } catch (e) {
+            return false;
+        }
     }
 
     // 立即於 <body> 解析開頭同步啟動（手機版）
@@ -407,12 +419,61 @@
         if (cycleTimer) { clearTimeout(cycleTimer); cycleTimer = null; }
     }
 
+    // 📱 依使用者實際手機視窗尺寸（window.innerWidth × window.innerHeight）與預覽手機螢幕尺寸的比例等比縮小，
+    // 讓預覽手機中的啟動動畫呈現與實際開機畫面一致的視覺佔比
+    function getPreviewPhoneMetrics() {
+        const realW = Math.max(1, window.innerWidth || 390);
+        const realH = Math.max(1, window.innerHeight || 844);
+        const stageWrap = document.getElementById('bs-stage-wrap');
+        const wrapH = (stageWrap && stageWrap.clientHeight > 0) ? stageWrap.clientHeight : 298;
+        const pad = 10; // .bs-phone-frame 左右／上下 padding 各 5px
+        const stageH = Math.max(180, wrapH - pad);
+        const idealStageW = stageH * (realW / realH);
+        const frameW = Math.max(126, Math.min(154, Math.round(idealStageW + pad)));
+        const stageW = frameW - pad;
+        const scale = Math.min(stageW / realW, stageH / realH);
+        return { realW, realH, frameW, stageW, stageH, scale };
+    }
+
     function previewSizePx(realSize) {
-        return Math.max(18, Math.min(92, Math.round(clampSize(realSize) * 0.74)));
+        const { scale } = getPreviewPhoneMetrics();
+        return Math.max(6, Number((clampSize(realSize) * scale).toFixed(2)));
     }
 
     function gridPreviewSizePx(realSize) {
-        return Math.max(18, Math.min(44, Math.round(clampSize(realSize) * 0.52)));
+        const realW = Math.max(1, window.innerWidth || 390);
+        const realH = Math.max(1, window.innerHeight || 844);
+        const stageWrap = document.getElementById('bs-stage-wrap');
+        const cardEl = stageWrap ? stageWrap.querySelector('.bs-grid-card') : null;
+        const wrapW = (stageWrap && stageWrap.clientWidth > 0) ? stageWrap.clientWidth : Math.max(280, realW - 24);
+        const wrapH = (stageWrap && stageWrap.clientHeight > 0) ? stageWrap.clientHeight : 298;
+        const cardW = (cardEl && cardEl.clientWidth > 0) ? cardEl.clientWidth : (wrapW - 24) / 4;
+        const cardH = (cardEl && cardEl.clientHeight > 0) ? cardEl.clientHeight : (wrapH - 8) / 2;
+        const scale = Math.min(cardW / realW, cardH / realH);
+        return Math.max(8, Number((clampSize(realSize) * scale).toFixed(2)));
+    }
+
+    function syncPreviewSizes() {
+        const cfg = getConfig();
+        const metrics = getPreviewPhoneMetrics();
+        const phoneFrame = document.getElementById('bs-phone-frame');
+        if (phoneFrame) {
+            phoneFrame.style.width = `${metrics.frameW}px`;
+        }
+        const pLogo = document.getElementById('bs-preview-logo');
+        if (pLogo) {
+            const pSize = Math.max(6, Number((clampSize(cfg.size) * metrics.scale).toFixed(2)));
+            pLogo.style.width = `${pSize}px`;
+            pLogo.style.height = `${pSize}px`;
+        }
+        const stageWrap = document.getElementById('bs-stage-wrap');
+        if (stageWrap && isGrid) {
+            const gSize = gridPreviewSizePx(cfg.size);
+            stageWrap.querySelectorAll('.bs-grid-logo').forEach((el) => {
+                el.style.width = `${gSize}px`;
+                el.style.height = `${gSize}px`;
+            });
+        }
     }
 
     function refreshSettingsSummary(cfgArg) {
@@ -510,19 +571,19 @@
             const skeletonLayer = document.getElementById('bs-skeleton-layer');
             if (splashLayer) {
                 splashLayer.style.opacity = '0';
-                splashLayer.style.transform = 'scale(1.07)';
+                splashLayer.style.transform = 'scale(1.055)';
                 splashLayer.style.pointerEvents = 'none';
             }
             if (skeletonLayer) {
                 skeletonLayer.style.opacity = '1';
-                skeletonLayer.style.transform = 'translateY(0)';
+                skeletonLayer.style.transform = 'translateY(0) scale(1)';
             }
             updatePhaseBadge();
 
             if (fromAuto || autoCycle) {
                 cycleTimer = setTimeout(() => {
                     startFreshPlayback();
-                }, 1250 * spd);
+                }, 1650 * spd);
             }
         }, remainingIntro);
     }
@@ -532,7 +593,7 @@
             <div class="bs-phone-notch">
                 <div class="bs-phone-notch-pill" style="background:${c.fg}"></div>
             </div>
-            <div id="bs-skeleton-layer" class="bs-skeleton-layer" style="opacity:0; transform:translateY(8px);">
+            <div id="bs-skeleton-layer" class="bs-skeleton-layer" style="opacity:0; transform:translateY(10px) scale(0.992);">
                 <div class="bs-skel-stack">
                     <div class="bs-skel-top">
                         <div class="bs-skel-mini-boar">
@@ -624,12 +685,14 @@
                     startFreshPlayback();
                 });
             });
+            requestAnimationFrame(syncPreviewSizes);
         } else {
             const s = STYLES[activeIdx];
-            const pSize = previewSizePx(cfg.size);
+            const metrics = getPreviewPhoneMetrics();
+            const pSize = Math.max(6, Number((clampSize(cfg.size) * metrics.scale).toFixed(2)));
             stageWrap.innerHTML = `
                 <div class="bs-single-stage">
-                    <div id="bs-phone-frame" class="bs-phone-frame" title="點擊畫面：測試載入完成退場／重播">
+                    <div id="bs-phone-frame" class="bs-phone-frame" style="width:${metrics.frameW}px;" title="點擊畫面：測試載入完成退場／重播">
                         <div id="bs-phone-stage" class="bs-phone-stage" style="background:${c.bg}">
                             ${buildPhoneInnerHtml(s, c, pSize)}
                         </div>
@@ -843,7 +906,7 @@
         renderTabs();
         renderStage();
 
-        // 若視窗從手機寬度拉寬至電腦版（>768px），電腦版無此功能頁，立即退回系統設定頁
+        // 若視窗從手機寬度拉寬至電腦版（>768px），電腦版無此功能頁，立即退回系統設定頁；手機尺寸變動時重算預覽等比縮放
         window.addEventListener('resize', () => {
             if (window.innerWidth > 768) {
                 if (bootActive) cleanupBootSplashImmediate();
@@ -852,6 +915,8 @@
                     clearStudioTimers();
                     window.switchView('view-settings', document.getElementById('menu-item-settings'), true);
                 }
+            } else {
+                syncPreviewSizes();
             }
         });
     }
@@ -863,8 +928,9 @@
         syncCustomControlsUI(cfg);
         refreshSettingsSummary(cfg);
         startFreshPlayback();
-        // 自動將目前選中分頁捲動到可視區域
+        // 自動將目前選中分頁捲動到可視區域，並同步以實際手機尺寸重新校準預覽縮放比例
         requestAnimationFrame(() => {
+            syncPreviewSizes();
             const activeTab = document.querySelector('#bs-tabs .bs-tab-btn.active');
             if (activeTab && typeof activeTab.scrollIntoView === 'function') {
                 activeTab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
@@ -892,6 +958,8 @@
         saveConfig,
         buildPalette,
         finishBootSplash,
+        isWaitCloudEnabled,
+        getPreviewPhoneMetrics,
         onEnterView,
         onLeaveView,
         refreshSettingsSummary

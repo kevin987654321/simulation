@@ -45,6 +45,11 @@
             applyBoarSceneShow(e.target.checked);
         });
     }
+    if (document.getElementById("cfg-mobile-splash-wait-cloud")) {
+        document.getElementById("cfg-mobile-splash-wait-cloud").addEventListener("change", (e) => {
+            localStorage.setItem('SETTING_MOBILE_SPLASH_WAIT_CLOUD', e.target.checked);
+        });
+    }
     document.getElementById("cfg-sidebar-wheel-mode").addEventListener("change", (e) => { sidebarWheelMode = e.target.value; localStorage.setItem('SETTING_SIDEBAR_WHEEL_MODE', e.target.value); });
     document.getElementById("cfg-node-slider").addEventListener("input", (e) => { const val = parseInt(e.target.value), displayVal = (val >= 60) ? 'All' : val; document.getElementById("cfg-node-val").value = displayVal; localStorage.setItem('SETTING_NODE_VAL', displayVal); const pct = (val - e.target.min) / (e.target.max - e.target.min); document.getElementById("jelly-thumb").style.left = `${pct * 162}px`; renderAllCharts(false); });
 
