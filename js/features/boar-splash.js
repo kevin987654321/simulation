@@ -4,9 +4,10 @@
 (function () {
     const STORAGE_KEY = 'acorn_mobile_splash_cfg';
     const WAIT_CLOUD_SETTING_KEY = 'SETTING_MOBILE_SPLASH_WAIT_CLOUD';
+    const BOOT_ANIM_DELAY_MS = 150;
     const DEFAULT_CFG = {
         code: '01',
-        size: 70,
+        size: 85,
         fg: '#FFFFFF',
         bg: '#000000'
     };
@@ -291,11 +292,16 @@
     let bootFinishing = false;
     let bootStartedAt = 0;
     let bootIntroMs = STYLES[0].introMs;
+    let bootAnimDelayTimer = null;
     let bootFailsafeTimer = null;
 
     function cleanupBootSplashImmediate() {
         bootActive = false;
         bootFinishing = false;
+        if (bootAnimDelayTimer) {
+            clearTimeout(bootAnimDelayTimer);
+            bootAnimDelayTimer = null;
+        }
         if (bootFailsafeTimer) {
             clearTimeout(bootFailsafeTimer);
             bootFailsafeTimer = null;
@@ -329,7 +335,7 @@
         splashEl.style.display = '';
         logoEl.style.width = `${cfg.size}px`;
         logoEl.style.height = `${cfg.size}px`;
-        logoEl.innerHTML = style.renderSvg(palette);
+        logoEl.innerHTML = '';
 
         document.body.classList.add('mobile-splash-active', 'mobile-splash-hold');
         splashEl.classList.add('is-active');
@@ -337,7 +343,17 @@
         bootActive = true;
         bootFinishing = false;
         bootStartedAt = performance.now();
-        bootIntroMs = style.introMs;
+        bootIntroMs = style.introMs + BOOT_ANIM_DELAY_MS;
+
+        // 延遲 0.15 秒再出現載入動畫，先呈現純淨啟動底色待視窗穩定後再開始繪製
+        bootAnimDelayTimer = setTimeout(() => {
+            bootAnimDelayTimer = null;
+            if (!bootActive) return;
+            const liveLogoEl = document.getElementById('mobile-boot-splash-logo');
+            if (liveLogoEl) {
+                liveLogoEl.innerHTML = style.renderSvg(palette);
+            }
+        }, BOOT_ANIM_DELAY_MS);
 
         // 安全保護：即使外部報價或網路請求長時間逾時，最多 8.5 秒後必定放行顯示主畫面
         bootFailsafeTimer = setTimeout(() => {

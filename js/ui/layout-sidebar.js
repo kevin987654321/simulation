@@ -223,7 +223,7 @@
     function toggleSidebar() { sidebarEl.classList.toggle('open'); overlayEl.classList.toggle('active'); sidebarEl.style.transform = ''; }
 
     // 🖱️ 游標停留在左側選單範圍內時，可用滑鼠滾輪上下切換選單項目（依目前畫面上實際可見的項目切換，
-    // 略過因裝置類型被 CSS 隱藏的項目，例如手機版限定的「下單櫃檯」）。
+    // 略過因裝置類型被 CSS 隱藏的項目，例如手機版限定的「下單櫃檯」，以及已被收合的「模擬」子選單項目）。
     // 切換節流依「設定」頁的 cfg-sidebar-wheel-mode 決定：
     //   'dynamic'（預設）：依滾動速度動態調整節流間隔，滾越快切換越快、滾越慢切換越慢；
     //   'fixed'：維持固定節流間隔，滾動速度不影響切換快慢。
@@ -235,13 +235,33 @@
     sidebarEl.addEventListener('wheel', (e) => {
         e.preventDefault();
         if (sidebarWheelLocked) return;
-        const items = Array.from(sidebarEl.querySelectorAll('.menu-item[data-view]')).filter(el => el.offsetParent !== null);
+        const allItems = Array.from(sidebarEl.querySelectorAll('.menu-item[data-view]'));
+        const isItemVisible = (el) => {
+            if (el.offsetParent === null) return false;
+            const subGroup = el.closest('.sub-group');
+            if (subGroup && !subGroup.classList.contains('open')) return false;
+            return true;
+        };
+        const items = allItems.filter(isItemVisible);
         if (!items.length) return;
-        let idx = items.findIndex(el => el.classList.contains('active'));
-        if (idx === -1) idx = 0;
         const dir = e.deltaY > 0 ? 1 : -1;
-        const nextIdx = Math.max(0, Math.min(items.length - 1, idx + dir));
-        if (nextIdx === idx) return;
+        let idx = items.findIndex(el => el.classList.contains('active'));
+        let nextIdx;
+        if (idx === -1) {
+            // 若目前選中的是已被收合的子項目，依滾動方向順接至該群組前／後的下一個可見項目
+            const activeRawIdx = allItems.findIndex(el => el.classList.contains('active'));
+            if (activeRawIdx !== -1) {
+                const candidate = dir > 0
+                    ? allItems.slice(activeRawIdx + 1).find(isItemVisible)
+                    : allItems.slice(0, activeRawIdx).reverse().find(isItemVisible);
+                nextIdx = candidate ? items.indexOf(candidate) : (dir > 0 ? items.length - 1 : 0);
+            } else {
+                nextIdx = Math.max(0, Math.min(items.length - 1, dir > 0 ? 1 : 0));
+            }
+        } else {
+            nextIdx = Math.max(0, Math.min(items.length - 1, idx + dir));
+            if (nextIdx === idx) return;
+        }
 
         let cooldown = SIDEBAR_WHEEL_FIXED_COOLDOWN;
         if (sidebarWheelMode === 'dynamic') {
@@ -254,7 +274,7 @@
         sidebarWheelLocked = true;
         setTimeout(() => { sidebarWheelLocked = false; }, cooldown);
         const target = items[nextIdx];
-        switchView(target.dataset.view, target);
+        if (target) target.click();
     }, { passive: false });
     
     // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單

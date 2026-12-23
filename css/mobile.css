@@ -889,8 +889,8 @@
                 pointer-events: none;
             }
             .mobile-boot-splash-logo {
-                width: 70px;
-                height: 70px;
+                width: 85px;
+                height: 85px;
                 flex-shrink: 0;
             }
             body.mobile-splash-hold #content-area {

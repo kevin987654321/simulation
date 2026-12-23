@@ -218,8 +218,13 @@
         .settings-category-title::before { content: ""; position: absolute; left: 6px; right: 6px; top: 9px; height: 1px; background: var(--border-color); }
         .settings-category-title:first-child { padding-top: 2px; }
         .settings-category-title:first-child::before { content: none; }
-        .setting-item { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; }
-        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .setting-item { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; }
+        .setting-item > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+        .setting-item > .switch,
+        .setting-item > button,
+        .setting-item > select,
+        .setting-item > input { flex-shrink: 0; }
+        .switch { position: relative; display: inline-block; width: 44px; min-width: 44px; height: 24px; flex-shrink: 0; }
         .switch input { opacity: 0; width: 0; height: 0; }
         .slider { position: absolute; cursor: pointer; inset: 0; background-color: rgba(255,255,255,0.1); transition: .4s; border-radius: 24px; }
         .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: #aaa; transition: .4s; border-radius: 50%; }
