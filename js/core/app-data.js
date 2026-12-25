@@ -166,30 +166,33 @@
         const lastIdx = state.navHistory.timestamps.length - 1;
         state.navHistory.timestamps[lastIdx] = now;
         state.navHistory.labels[lastIdx] = getShortFormattedTimeFromDate(now);
-        state.navHistory.data[lastIdx] = state.cash + holdingsVal;
+        state.navHistory.data[lastIdx] = state.cash + getWalletValueBase() + holdingsVal;
     }
 
     function rebuildNavHistoryFromLedger() {
-        let tempCash = 1000000, tempHoldings = {}, newTimestamps = [], newLabels = [], newData = [];
-        let reversedLedger = [...state.ledger].sort((a,b) => a.timestamp - b.timestamp);
+        const curBase = getBaseCurrency(state);
+        const initCapBase = getInitialCapitalInBase(state);
+        let tempCashBase = initCapBase, tempHoldings = {}, newTimestamps = [], newLabels = [], newData = [];
+        let reversedLedger = [...(state.ledger || [])].sort((a,b) => a.timestamp - b.timestamp);
 
         if (reversedLedger.length > 0) {
             let t0 = reversedLedger[0].timestamp - 60000;
-            newTimestamps.push(t0); newLabels.push(getShortFormattedTimeFromDate(t0)); newData.push(1000000);
+            newTimestamps.push(t0); newLabels.push(getShortFormattedTimeFromDate(t0)); newData.push(initCapBase);
         }
 
         reversedLedger.forEach(r => {
-            let rate = r.rate || 1;
-            if (r.ticker && !r.ticker.includes('.TW') && !r.rate) rate = 32.5; 
-            
+            const rBase = r.baseCurrency || 'TWD';
+            const totalInCurBase = convertAmount(r.total || 0, rBase, curBase);
+            let rateInRBase = r.rate || getFxRate(getCurrencyForTicker(r.ticker), rBase);
+
             if (r.action === 'BUY') {
-                tempCash -= r.total;
+                tempCashBase -= totalInCurBase;
                 if (!tempHoldings[r.ticker]) tempHoldings[r.ticker] = { shares: 0, avgPrice: 0 };
-                let h = tempHoldings[r.ticker], origTotalSpend = r.origTotalSpend || (r.total / rate);
+                let h = tempHoldings[r.ticker], origTotalSpend = r.origTotalSpend || (rateInRBase > 0 ? ((r.total || 0) / rateInRBase) : (r.shares * r.price));
                 h.avgPrice = ((h.shares * h.avgPrice) + origTotalSpend) / (h.shares + r.shares); h.shares += r.shares;
             } else if (r.action === 'SELL') {
                 if(tempHoldings[r.ticker]) {
-                    tempCash += r.total; tempHoldings[r.ticker].shares -= r.shares;
+                    tempCashBase += totalInCurBase; tempHoldings[r.ticker].shares -= r.shares;
                     if (tempHoldings[r.ticker].shares <= 0) delete tempHoldings[r.ticker];
                 }
             }
@@ -201,7 +204,7 @@
                 holdingsVal += tempHoldings[t].shares * priceToUse * rateT;
             }
 
-            newTimestamps.push(r.timestamp); newLabels.push(getShortFormattedTimeFromDate(r.timestamp)); newData.push(tempCash + holdingsVal);
+            newTimestamps.push(r.timestamp); newLabels.push(getShortFormattedTimeFromDate(r.timestamp)); newData.push(tempCashBase + holdingsVal);
         });
 
         let currentHoldingsVal = 0;
@@ -211,12 +214,15 @@
             currentHoldingsVal += state.holdings[t].shares * price * rateT;
         }
         let now = Date.now();
-        newTimestamps.push(now); newLabels.push(getShortFormattedTimeFromDate(now)); newData.push(state.cash + currentHoldingsVal);
+        newTimestamps.push(now); newLabels.push(getShortFormattedTimeFromDate(now)); newData.push(state.cash + getWalletValueBase() + currentHoldingsVal);
         state.navHistory = { timestamps: newTimestamps, labels: newLabels, data: newData };
     }
 
     async function loadAccountState() {
-        const storageKey = getActiveAccount().storageKey;
+        const acc = getActiveAccount();
+        const storageKey = acc.storageKey;
+        const fallbackBase = (acc && acc.baseCurrency) || 'TWD';
+        const fallbackInitCap = (acc && typeof acc.initialCapital === 'number' && acc.initialCapital > 0) ? acc.initialCapital : DEFAULT_INITIAL_CAPITAL;
         const saved = localStorage.getItem(storageKey);
         if (saved) { 
             try { 
@@ -224,10 +230,18 @@
                 // 🩹 龐大的歷史交易紀錄已改存 IndexedDB，localStorage 這裡讀到的是不含 ledger 的輕量欄位，
                 // 需再從 IndexedDB 非同步讀回 ledger 陣列合併回 state
                 state.ledger = await idbGetLedger(storageKey);
+                state.baseCurrency = (typeof state.baseCurrency === 'string' && state.baseCurrency.trim()) ? state.baseCurrency.trim().toUpperCase() : fallbackBase;
+                state.initialCapital = (typeof state.initialCapital === 'number' && isFinite(state.initialCapital) && state.initialCapital > 0) ? state.initialCapital : fallbackInitCap;
+                state.initialCapitalCurrency = (typeof state.initialCapitalCurrency === 'string' && state.initialCapitalCurrency.trim()) ? state.initialCapitalCurrency.trim().toUpperCase() : state.baseCurrency;
                 state.cardTickers = [...new Set(state.cardTickers || ["NVDA", "2330.TW"])]; 
                 state.recentTickers = state.recentTickers || ["NVDA", "2330.TW"];
                 state.holdings = state.holdings || {};
                 state.wallet = state.wallet || {};
+                // 若錢包裡意外殘留與主要貨幣相同的項目，合併回 state.cash 避免重複顯示
+                if (state.wallet[state.baseCurrency]) {
+                    state.cash = (Number(state.cash) || 0) + (Number(state.wallet[state.baseCurrency]) || 0);
+                    delete state.wallet[state.baseCurrency];
+                }
                 state.ledger = state.ledger || [];
                 state.dividends = state.dividends || [];
                 state.lastDividendCheck = state.lastDividendCheck || 0;
@@ -246,7 +260,7 @@
                 // 而非過去綁定在整台裝置共用的 localStorage 鍵值，確保換帳號、換裝置登入同一帳號時好友清單一致
                 state.friends = state.friends || [];
                 state.achvShowcase = state.achvShowcase || [];
-        state.practiceDrills = state.practiceDrills || [];
+                state.practiceDrills = state.practiceDrills || [];
                 state.ledger.forEach(r => {
                     if (!r.timestamp) {
                         let d = new Date(), parts = r.time ? r.time.split(':') : [];
@@ -257,8 +271,15 @@
                 if (!state.navHistory || !state.navHistory.timestamps || state.navHistory.timestamps.length === 0) { rebuildNavHistoryFromLedger(); }
             } catch(e) {} 
         } else {
-            state = { cash: 1000000, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0, splits: [], lastSplitCheck: 0, lastModified: 0, recentTickers: ["NVDA", "2330.TW"], cardTickers: ["NVDA", "2330.TW"], navHistory: { timestamps: [], labels: [], data: [] }, stopLoss: { enabled: false, percent: 10 }, limitOrders: [], conditionalOrders: [], dcaPlans: [], lastActiveAt: 0, cardTags: {}, dripEnabled: false, unlockedAchievements: [], friends: [], achvShowcase: [], practiceDrills: [] };
+            state = createFreshAccountState({ baseCurrency: fallbackBase, initialCapital: fallbackInitCap });
             rebuildNavHistoryFromLedger(); saveData();
+        }
+        // 將 state 的主要貨幣與初始本金同步回帳號中介資料，供帳號管理清單顯示
+        if (acc && (acc.baseCurrency !== state.baseCurrency || acc.initialCapital !== state.initialCapital || acc.initialCapitalCurrency !== state.initialCapitalCurrency)) {
+            acc.baseCurrency = state.baseCurrency;
+            acc.initialCapital = state.initialCapital;
+            acc.initialCapitalCurrency = state.initialCapitalCurrency;
+            saveAccountsMeta();
         }
         stopLossAlertShown = false;
         updateLastDividendCheckLabel();
@@ -324,6 +345,7 @@
         document.getElementById("ai-mini-ticker-input").value = currentTicker;
         
         updateStopLossSettingsUI(); updateDripSettingsUI();
+        if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
         const autoSyncEl = document.getElementById("cfg-auto-sync-enable"); if (autoSyncEl) autoSyncEl.checked = AUTO_SYNC_ENABLED;
         updateTimeframeButtons();
         initTimeMachineDefault(); renderRecentTickers(); renderCards();
@@ -355,7 +377,25 @@
     // 🎮 演練期間 state 已經被換成虛擬帳戶，saveData 只刷新畫面、不寫入本機／雲端、不觸發成就判定
     // （成就只認正式帳號的真實交易；drillActive 時的 saveData 呼叫大多來自 executeTrade 下單後）
     function saveData() { if (typeof state.cash === 'number') state.cash = Math.round(state.cash * 100) / 100; if (drillActive) { updateAllViews(true); return; } persistAccountState(getActiveAccount().storageKey, state); updateAllViews(true); renderCards(); scheduleCloudSync(); checkAchievements(); }
-    async function resetAccount() { if(confirm("確定還原為 100 萬起始金額？")) { const storageKey = getActiveAccount().storageKey; localStorage.removeItem(storageKey); await idbDeleteLedger(storageKey); state = { cash: 1000000, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0, splits: [], lastSplitCheck: 0, lastModified: Date.now(), recentTickers: ["NVDA", "2330.TW"], cardTickers: ["NVDA", "2330.TW"], navHistory: { timestamps: [], labels: [], data: [] }, stopLoss: { enabled: false, percent: 10 }, limitOrders: [], conditionalOrders: [], dcaPlans: [], lastActiveAt: 0, cardTags: {}, dripEnabled: false, unlockedAchievements: [], friends: [], achvShowcase: [], practiceDrills: [] }; await initData(); fetchStockHistoryData(currentTicker, true); } }
+    async function resetAccount() {
+        const baseCur = getBaseCurrency(state);
+        const initCap = getInitialCapitalRaw(state);
+        const initCur = getInitialCapitalCurrency(state);
+        if(confirm(`確定還原為初始本金 ${initCur} ${Math.round(initCap).toLocaleString()}（主要貨幣 ${baseCur}）？`)) {
+            const storageKey = getActiveAccount().storageKey;
+            localStorage.removeItem(storageKey);
+            await idbDeleteLedger(storageKey);
+            state = createFreshAccountState({ baseCurrency: baseCur, initialCapital: initCap, initialCapitalCurrency: initCur });
+            if (initCur !== baseCur) {
+                state.cash = 0;
+                state.wallet = { [initCur]: initCap };
+            }
+            state.lastModified = Date.now();
+            persistAccountState(storageKey, state);
+            await initData();
+            fetchStockHistoryData(currentTicker, true);
+        }
+    }
 
     function exportData() {
         const dataStr = JSON.stringify(state, null, 2), blob = new Blob([dataStr], { type: "application/json" }), url = URL.createObjectURL(blob), a = document.createElement("a");
@@ -370,14 +410,20 @@
             try {
                 const importedState = JSON.parse(e.target.result);
                 if (importedState && typeof importedState.cash === 'number') {
-                    state = importedState; state.cardTickers = state.cardTickers || []; state.recentTickers = state.recentTickers || []; state.holdings = state.holdings || {}; state.wallet = state.wallet || {}; state.ledger = state.ledger || []; state.dividends = state.dividends || []; state.lastDividendCheck = state.lastDividendCheck || 0; state.splits = state.splits || []; state.lastSplitCheck = state.lastSplitCheck || 0; state.lastModified = Date.now(); state.stopLoss = state.stopLoss || { enabled: false, percent: 10 }; state.limitOrders = state.limitOrders || []; state.conditionalOrders = state.conditionalOrders || []; state.dcaPlans = state.dcaPlans || []; state.lastActiveAt = state.lastActiveAt || 0; state.cardTags = state.cardTags || {}; state.dripEnabled = !!state.dripEnabled; state.unlockedAchievements = state.unlockedAchievements || []; state.friends = state.friends || []; state.achvShowcase = state.achvShowcase || []; state.practiceDrills = state.practiceDrills || [];
+                    state = importedState;
+                    state.baseCurrency = (typeof state.baseCurrency === 'string' && state.baseCurrency.trim()) ? state.baseCurrency.trim().toUpperCase() : 'TWD';
+                    state.initialCapital = (typeof state.initialCapital === 'number' && isFinite(state.initialCapital) && state.initialCapital > 0) ? state.initialCapital : DEFAULT_INITIAL_CAPITAL;
+                    state.initialCapitalCurrency = (typeof state.initialCapitalCurrency === 'string' && state.initialCapitalCurrency.trim()) ? state.initialCapitalCurrency.trim().toUpperCase() : state.baseCurrency;
+                    state.cardTickers = state.cardTickers || []; state.recentTickers = state.recentTickers || []; state.holdings = state.holdings || {}; state.wallet = state.wallet || {}; state.ledger = state.ledger || []; state.dividends = state.dividends || []; state.lastDividendCheck = state.lastDividendCheck || 0; state.splits = state.splits || []; state.lastSplitCheck = state.lastSplitCheck || 0; state.lastModified = Date.now(); state.stopLoss = state.stopLoss || { enabled: false, percent: 10 }; state.limitOrders = state.limitOrders || []; state.conditionalOrders = state.conditionalOrders || []; state.dcaPlans = state.dcaPlans || []; state.lastActiveAt = state.lastActiveAt || 0; state.cardTags = state.cardTags || {}; state.dripEnabled = !!state.dripEnabled; state.unlockedAchievements = state.unlockedAchievements || []; state.friends = state.friends || []; state.achvShowcase = state.achvShowcase || []; state.practiceDrills = state.practiceDrills || [];
+                    const acc = getActiveAccount();
+                    if (acc) { acc.baseCurrency = state.baseCurrency; acc.initialCapital = state.initialCapital; acc.initialCapitalCurrency = state.initialCapitalCurrency; saveAccountsMeta(); }
                     state.ledger.forEach(r => {
                         if (!r.timestamp) {
                             let d = new Date(), parts = r.time ? r.time.split(':') : [];
                             if (parts.length === 2) { d.setHours(parseInt(parts[0]), parseInt(parts[1]), 0, 0); r.timestamp = d.getTime(); } else if (r.time && r.time.includes('/')) { r.timestamp = new Date(r.time).getTime(); } else { r.timestamp = Date.now(); }
                         }
                     });
-                    state.ledger.sort((a, b) => b.timestamp - a.timestamp); rebuildNavHistoryFromLedger(); saveData(); updateStopLossSettingsUI(); updateDripSettingsUI(); fetchAllCardsData(); 
+                    state.ledger.sort((a, b) => b.timestamp - a.timestamp); rebuildNavHistoryFromLedger(); saveData(); updateBaseCurrencyUI(); updateStopLossSettingsUI(); updateDripSettingsUI(); fetchAllCardsData(); 
                     triggerDynamicFeedback("資料已成功還原！", "buy", null, "RESTORED");
                     checkAchievements();
                     renderAchievementsPage();

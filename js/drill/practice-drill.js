@@ -35,10 +35,14 @@
 
         const defaultSymbol = (realState.cardTickers && realState.cardTickers[0]) || realCurrentTicker || 'NVDA';
 
+        const drillBaseCur = getBaseCurrency(realState);
         // 🎮 這次演練專用的虛擬帳戶：形狀跟正式帳號的 state 完全一致，
         // 所以 executeTrade／updateAllViews／renderLedgerTable…等下單區既有函式完全不用改就能直接用
         state = {
-            cash: 1000000, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0,
+            baseCurrency: drillBaseCur,
+            initialCapital: DEFAULT_INITIAL_CAPITAL,
+            initialCapitalCurrency: drillBaseCur,
+            cash: DEFAULT_INITIAL_CAPITAL, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0,
             splits: [], lastSplitCheck: 0, lastModified: 0,
             recentTickers: [defaultSymbol],
             cardTickers: (realState.cardTickers || []).slice(),
@@ -59,7 +63,7 @@
             simTime: null,       // 目前模擬時間（Date），載入第一天資料後才會決定
             todayCandles: [],    // 目前代號、目前模擬日的完整候選K棒（依 simTime 決定要揭露到哪一筆）
             dayCandles: {},      // 快取：`${symbol}|${dateStr}` -> { interval, candles, name }
-            startEquity: 1000000,
+            startEquity: DEFAULT_INITIAL_CAPITAL,
             symbolCount: (realState.cardTickers || []).length,
         };
         drillActive = true;
@@ -203,17 +207,13 @@
     async function finishDrill(status) {
         if (!drillActive) return;
         // 用目前 state（演練用的虛擬帳戶）現有的現金/持股，以最近一次看到的報價（globalPriceCache）結算
-        // 🩹 這裡漏了套用 getCurrencyMultiplier(sym)：外幣計價的股票（例如美股）原本的 price 是「原幣別報價」
-        // （例如 100 美元／股），沒有換算成台幣就直接加總，等於把「100 美元」當成「100 台幣」計算，
-        // 直接讓外幣持股的市值被低估了匯率倍數（約 30 幾倍），才會看起來「手上有一半是外幣就虧損 50%」
-        // ——其實根本不是虧損，是這裡少乘了一次匯率。同時也漏算了「貨幣庫存」（外幣現金）的台幣等值。
         let holdingsVal = 0;
         Object.keys(state.holdings).forEach(sym => {
             const h = state.holdings[sym];
             const price = globalPriceCache[sym] || h.avgPrice;
             holdingsVal += price * h.shares * getCurrencyMultiplier(sym);
         });
-        const finalEquity = state.cash + getWalletValueTWD() + holdingsVal;
+        const finalEquity = state.cash + getWalletValueBase() + holdingsVal;
         const returnPct = (finalEquity - drillMeta.startEquity) / drillMeta.startEquity * 100;
         const record = {
             id: 'drill_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),

@@ -86,6 +86,9 @@
             try { cloudState = JSON.parse(result.stateJSON); } catch (e) { cloudState = null; }
             if (!cloudState || typeof cloudState.cash !== 'number') return;
 
+            cloudState.baseCurrency = (typeof cloudState.baseCurrency === 'string' && cloudState.baseCurrency.trim()) ? cloudState.baseCurrency.trim().toUpperCase() : (active.baseCurrency || 'TWD');
+            cloudState.initialCapital = (typeof cloudState.initialCapital === 'number' && isFinite(cloudState.initialCapital) && cloudState.initialCapital > 0) ? cloudState.initialCapital : (active.initialCapital || DEFAULT_INITIAL_CAPITAL);
+            cloudState.initialCapitalCurrency = (typeof cloudState.initialCapitalCurrency === 'string' && cloudState.initialCapitalCurrency.trim()) ? cloudState.initialCapitalCurrency.trim().toUpperCase() : cloudState.baseCurrency;
             cloudState.cardTickers = [...new Set(cloudState.cardTickers || ["NVDA", "2330.TW"])];
             cloudState.recentTickers = cloudState.recentTickers || ["NVDA", "2330.TW"];
             cloudState.holdings = cloudState.holdings || {};
@@ -105,7 +108,12 @@
             cloudState.practiceDrills = cloudState.practiceDrills || [];
 
             state = cloudState;
+            active.baseCurrency = state.baseCurrency;
+            active.initialCapital = state.initialCapital;
+            active.initialCapitalCurrency = state.initialCapitalCurrency;
+            saveAccountsMeta();
             persistAccountState(active.storageKey, state);
+            if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
             updateAllViews(true);
             triggerDynamicFeedback('已自動同步雲端最新進度', 'buy', null, null);
         } catch (e) {
@@ -224,6 +232,41 @@
         }
     }
 
+    // 🌍 首次進入初始化：要求選擇主要貨幣並填入初始本金（預設 1000000）
+    async function gateFirstTimeAccountSetup() {
+        if (!needsInitialAccountSetup) return;
+        const setup = await openAccountSetupModal({
+            mode: 'firstTime',
+            defaultName: '主帳戶',
+            defaultCapital: DEFAULT_INITIAL_CAPITAL
+        });
+        const baseCur = (setup && setup.baseCurrency) ? setup.baseCurrency : 'USD';
+        const initCap = (setup && setup.initialCapital > 0) ? setup.initialCapital : DEFAULT_INITIAL_CAPITAL;
+        const name = (setup && setup.name) ? setup.name : '主帳戶';
+        const id = generateAccountId();
+        ACCOUNTS = [{
+            id,
+            name,
+            storageKey: DATA_KEY,
+            baseCurrency: baseCur,
+            initialCapital: initCap,
+            initialCapitalCurrency: baseCur,
+            hasPassword: false,
+            passwordHash: null,
+            syncEnabled: false,
+            requirePasswordOnBoot: true,
+            createdAt: Date.now()
+        }];
+        activeAccountId = id;
+        localStorage.setItem(ACTIVE_ACCOUNT_KEY, activeAccountId);
+        saveAccountsMeta();
+
+        const freshState = createFreshAccountState({ baseCurrency: baseCur, initialCapital: initCap, initialCapitalCurrency: baseCur });
+        persistAccountState(DATA_KEY, freshState);
+        needsInitialAccountSetup = false;
+        ensureCurrencyRate(baseCur);
+    }
+
     async function startApp() {
         loadAccountsMeta();
 
@@ -232,6 +275,7 @@
         const qrToken = urlParams.get('qr_token');
         if (qrToken) { history.replaceState({}, document.title, window.location.pathname); }
 
+        await gateFirstTimeAccountSetup();
         await gateBootWithPassword();
         await bootSystem();
 

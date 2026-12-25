@@ -84,7 +84,16 @@
             return;
         }
         document.getElementById('friend-detail-name').innerText = result.displayName || id;
-        document.getElementById('friend-detail-assets').innerText = `$ ${Math.floor(result.totalAssets || 0).toLocaleString()}`;
+        // 🏆 好友資產估值改顯示為「初始本金的 X.XX 倍」（優先採用後端回傳的 assetMultiple 或 totalAssets/initialCapital，向下相容舊版以 1,000,000 歸一化的 totalAssets）
+        let assetMult = null;
+        if (typeof result.assetMultiple === 'number' && isFinite(result.assetMultiple)) {
+            assetMult = result.assetMultiple;
+        } else if (typeof result.totalAssets === 'number' && typeof result.initialCapital === 'number' && result.initialCapital > 0) {
+            assetMult = result.totalAssets / result.initialCapital;
+        } else if (typeof result.totalAssets === 'number' && isFinite(result.totalAssets)) {
+            assetMult = result.totalAssets / 1000000;
+        }
+        document.getElementById('friend-detail-assets').innerText = assetMult !== null ? `${assetMult.toFixed(2)} 倍` : '--';
         document.getElementById('friend-detail-winrate').innerText = (typeof result.winRate === 'number') ? `${(result.winRate * 100).toFixed(1)}%` : '--';
 
         const unlockedIds = result.unlockedAchievements || [];

@@ -3,18 +3,40 @@
 
 
     function generateAccountId() { return 'acc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+    let needsInitialAccountSetup = false;
 
     function loadAccountsMeta() {
+        const rawMeta = localStorage.getItem(ACCOUNTS_META_KEY);
+        const rawLegacyData = localStorage.getItem(DATA_KEY);
+        ACCOUNTS = [];
         try {
-            const saved = localStorage.getItem(ACCOUNTS_META_KEY);
-            if (saved) ACCOUNTS = JSON.parse(saved);
+            if (rawMeta) {
+                const parsed = JSON.parse(rawMeta);
+                if (Array.isArray(parsed)) ACCOUNTS = parsed;
+            }
         } catch(e) { ACCOUNTS = []; }
 
-        if (!Array.isArray(ACCOUNTS) || ACCOUNTS.length === 0) {
-            ACCOUNTS = [{ id: generateAccountId(), name: '主帳戶', storageKey: DATA_KEY, hasPassword: false, passwordHash: null, syncEnabled: false, requirePasswordOnBoot: true, createdAt: Date.now() }];
+        if (ACCOUNTS.length === 0) {
+            if (!rawMeta && !rawLegacyData) {
+                // 首次進入且完全沒有本機紀錄：先等待使用者選擇主要貨幣與初始本金，不再強制以台幣開戶
+                needsInitialAccountSetup = true;
+                activeAccountId = null;
+                return;
+            }
+            // 舊版升級相容：已有 DATA_KEY 紀錄時自動無痛遷移為預設帳號
+            needsInitialAccountSetup = false;
+            ACCOUNTS = [{ id: generateAccountId(), name: '主帳戶', storageKey: DATA_KEY, baseCurrency: 'TWD', initialCapital: DEFAULT_INITIAL_CAPITAL, initialCapitalCurrency: 'TWD', hasPassword: false, passwordHash: null, syncEnabled: false, requirePasswordOnBoot: true, createdAt: Date.now() }];
             saveAccountsMeta();
+        } else {
+            needsInitialAccountSetup = false;
         }
-        ACCOUNTS.forEach(a => { if (typeof a.syncEnabled === 'undefined') a.syncEnabled = false; if (typeof a.requirePasswordOnBoot === 'undefined') a.requirePasswordOnBoot = true; });
+        ACCOUNTS.forEach(a => {
+            if (typeof a.syncEnabled === 'undefined') a.syncEnabled = false;
+            if (typeof a.requirePasswordOnBoot === 'undefined') a.requirePasswordOnBoot = true;
+            if (!a.baseCurrency) a.baseCurrency = 'TWD';
+            if (!(typeof a.initialCapital === 'number' && isFinite(a.initialCapital) && a.initialCapital > 0)) a.initialCapital = DEFAULT_INITIAL_CAPITAL;
+            if (!a.initialCapitalCurrency) a.initialCapitalCurrency = a.baseCurrency;
+        });
 
         activeAccountId = localStorage.getItem(ACTIVE_ACCOUNT_KEY);
         if (!activeAccountId || !ACCOUNTS.find(a => a.id === activeAccountId)) {
@@ -265,21 +287,215 @@
         return String(str).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     }
 
+    const POPULAR_BASE_CURRENCIES = ['USD', 'TWD', 'JPY', 'HKD', 'EUR', 'GBP', 'CNY', 'AUD', 'CAD', 'SGD'];
+
+    // 🌍 首次進入／新增帳號／設定頁更改主要貨幣 共用設定彈窗
+    function openAccountSetupModal(opts) {
+        opts = opts || {};
+        const mode = opts.mode || 'firstTime'; // 'firstTime' | 'create' | 'changeCurrency'
+        const isFirstTime = mode === 'firstTime';
+        const isChangeCur = mode === 'changeCurrency';
+
+        return new Promise((resolve) => {
+            const overlay = document.getElementById('account-setup-overlay');
+            const titleEl = document.getElementById('acct-setup-title');
+            const descEl = document.getElementById('acct-setup-desc');
+            const nameWrap = document.getElementById('acct-setup-name-wrap');
+            const nameInput = document.getElementById('acct-setup-name');
+            const curSelect = document.getElementById('acct-setup-currency-select');
+            const capWrap = document.getElementById('acct-setup-capital-wrap');
+            const capInput = document.getElementById('acct-setup-capital');
+            const errEl = document.getElementById('acct-setup-error');
+            const errText = document.getElementById('acct-setup-error-text');
+            const confirmBtn = document.getElementById('acct-setup-confirm');
+            const cancelBtn = document.getElementById('acct-setup-cancel');
+
+            const initialCur = isChangeCur ? String(opts.currentCurrency || getBaseCurrency()).toUpperCase() : '';
+
+            overlay.classList.toggle('acct-setup-first-boot', isFirstTime);
+            if (isFirstTime) {
+                titleEl.innerHTML = '<i class="fa-solid fa-coins" style="color:var(--color-acc)"></i> 初始化帳戶設定';
+                descEl.innerText = '請選擇帳戶的主要計價貨幣並填入初始本金，成就與好友排行將以初始本金倍數計算。';
+                confirmBtn.innerText = '開始使用';
+            } else if (isChangeCur) {
+                titleEl.innerHTML = '<i class="fa-solid fa-coins" style="color:var(--color-acc)"></i> 更改主要貨幣';
+                descEl.innerText = '更改主要貨幣後，所有貨幣的持有餘額皆維持不變，僅切換總資產與圖表的計價單位。';
+                confirmBtn.innerText = '確認更改';
+            } else {
+                titleEl.innerHTML = '<i class="fa-solid fa-user-plus" style="color:var(--color-acc)"></i> 新增帳號設定';
+                descEl.innerText = '請為新帳號選擇主要計價貨幣並填入初始本金。';
+                confirmBtn.innerText = '建立帳號';
+            }
+
+            nameWrap.style.display = isChangeCur ? 'none' : 'block';
+            capWrap.style.display = isChangeCur ? 'none' : 'block';
+            cancelBtn.style.display = isFirstTime ? 'none' : 'inline-block';
+
+            nameInput.value = opts.defaultName || (isFirstTime ? '主帳戶' : '');
+            capInput.value = String(opts.defaultCapital || DEFAULT_INITIAL_CAPITAL);
+            errEl.style.display = 'none';
+
+            // 乾淨單一選擇器：常用貨幣置頂分組，其餘全球貨幣依序排列
+            const popularSet = new Set(POPULAR_BASE_CURRENCIES);
+            const popularOpts = POPULAR_BASE_CURRENCIES.map(code => {
+                const info = getCurrencyInfo(code);
+                const label = info ? `${code} — ${info.name}` : code;
+                return `<option value="${code}">${escapeHtml(label)}</option>`;
+            }).join('');
+            const otherOpts = ALL_CURRENCIES
+                .filter(c => !popularSet.has(c.code))
+                .map(c => `<option value="${c.code}">${escapeHtml(`${c.code} — ${c.name}`)}</option>`)
+                .join('');
+            curSelect.innerHTML =
+                `<option value="" disabled${!initialCur ? ' selected' : ''}>請選擇主要貨幣</option>` +
+                `<optgroup label="常用貨幣">${popularOpts}</optgroup>` +
+                `<optgroup label="其他貨幣">${otherOpts}</optgroup>`;
+            curSelect.value = initialCur || '';
+            curSelect.classList.toggle('is-placeholder', !curSelect.value);
+
+            overlay.style.display = 'flex';
+
+            function onCurChange() {
+                curSelect.classList.toggle('is-placeholder', !curSelect.value);
+                if (curSelect.value) errEl.style.display = 'none';
+            }
+            function cleanup(result) {
+                overlay.style.display = 'none';
+                overlay.classList.remove('acct-setup-first-boot');
+                confirmBtn.removeEventListener('click', onConfirm);
+                cancelBtn.removeEventListener('click', onCancel);
+                curSelect.removeEventListener('change', onCurChange);
+                capInput.removeEventListener('keydown', onKeydown);
+                nameInput.removeEventListener('keydown', onKeydown);
+                resolve(result);
+            }
+            function onCancel() {
+                if (isFirstTime) return;
+                cleanup(null);
+            }
+            function onConfirm() {
+                const code = String(curSelect.value || '').trim().toUpperCase();
+                if (!code) {
+                    errText.innerText = '請選擇主要貨幣';
+                    errEl.style.display = 'block';
+                    curSelect.focus();
+                    return;
+                }
+                if (isChangeCur) {
+                    cleanup({ baseCurrency: code });
+                    return;
+                }
+                const capRaw = String(capInput.value || '').replace(/,/g, '').trim();
+                const capital = parseFloat(capRaw);
+                if (!isFinite(capital) || capital <= 0) {
+                    errText.innerText = '請輸入大於 0 的初始本金';
+                    errEl.style.display = 'block';
+                    capInput.focus();
+                    return;
+                }
+                const name = nameInput.value.trim() || (isFirstTime ? '主帳戶' : `帳戶 ${ACCOUNTS.length + 1}`);
+                cleanup({ name, baseCurrency: code, initialCapital: Math.round(capital * 100) / 100 });
+            }
+            function onKeydown(e) { if (e.key === 'Enter') onConfirm(); }
+
+            confirmBtn.addEventListener('click', onConfirm);
+            cancelBtn.addEventListener('click', onCancel);
+            curSelect.addEventListener('change', onCurChange);
+            capInput.addEventListener('keydown', onKeydown);
+            nameInput.addEventListener('keydown', onKeydown);
+        });
+    }
+
+    // ⚙️ 在設定頁更改目前帳號的主要貨幣（所有貨幣餘額完全不變動，僅切換計價基準）
+    async function openChangeBaseCurrencyModal() {
+        const curBase = getBaseCurrency();
+        const picked = await openAccountSetupModal({ mode: 'changeCurrency', currentCurrency: curBase });
+        if (!picked || !picked.baseCurrency) return;
+        await changeBaseCurrency(picked.baseCurrency);
+    }
+
+    async function changeBaseCurrency(newBaseRaw) {
+        const newBase = String(newBaseRaw || '').trim().toUpperCase();
+        const oldBase = getBaseCurrency();
+        if (!newBase || newBase === oldBase) return;
+
+        const [rOld, rNew] = await Promise.all([ensureCurrencyRate(oldBase), ensureCurrencyRate(newBase)]);
+        if (!rOld || !rNew) {
+            alert(`無法取得「${newBase}」的即時匯率，請確認幣別代碼後再試。`);
+            return;
+        }
+
+        // 各貨幣的持有金額完全維持不變：原主要貨幣餘額移入 wallet，新主要貨幣餘額自 wallet 取出作為 cash
+        const oldCash = Number(state.cash) || 0;
+        state.wallet = state.wallet || {};
+        if (Math.abs(oldCash) > 0.0001) {
+            state.wallet[oldBase] = (state.wallet[oldBase] || 0) + oldCash;
+        } else {
+            delete state.wallet[oldBase];
+        }
+        const newCash = state.wallet[newBase] || 0;
+        delete state.wallet[newBase];
+        state.cash = newCash;
+        state.baseCurrency = newBase;
+
+        const acc = getActiveAccount();
+        if (acc) {
+            acc.baseCurrency = newBase;
+            saveAccountsMeta();
+        }
+
+        // 清除貨幣轉換欄位手動標記，讓預設來源同步到新主要貨幣
+        const fxFrom = document.getElementById('fx-from-input');
+        const fxTo = document.getElementById('fx-to-input');
+        if (fxFrom) delete fxFrom.dataset.userEdited;
+        if (fxTo) delete fxTo.dataset.userEdited;
+
+        rebuildNavHistoryFromLedger();
+        state.lastModified = Date.now();
+        updateBaseCurrencyUI();
+        saveData();
+        renderCurrencyInventory();
+        renderLedgerTable();
+        renderDividendsTable();
+        renderDcaPlansList();
+        renderAccountManagerList();
+        renderAchievementsPage();
+        validateSharesInput();
+        recalculateOrder();
+        triggerDynamicFeedback(`主要貨幣已更改為 ${newBase}（各貨幣餘額維持不變）`, 'buy', null, null);
+    }
+
     // --- 帳號 CRUD ---
-    function createAccount() {
+    async function createAccount() {
         const nameInput = document.getElementById('new-account-name');
-        let name = nameInput.value.trim();
-        if (!name) name = `帳戶 ${ACCOUNTS.length + 1}`;
+        const setup = await openAccountSetupModal({
+            mode: 'create',
+            defaultName: nameInput ? nameInput.value.trim() : '',
+            defaultCapital: DEFAULT_INITIAL_CAPITAL
+        });
+        if (!setup) return;
+
+        const name = setup.name || `帳戶 ${ACCOUNTS.length + 1}`;
+        const baseCur = setup.baseCurrency;
+        const initCap = setup.initialCapital;
         const id = generateAccountId(), storageKey = `ACORNTRADE_DATA_${id}`;
-        ACCOUNTS.push({ id, name, storageKey, hasPassword: false, passwordHash: null, syncEnabled: false, requirePasswordOnBoot: true, createdAt: Date.now() });
+        ACCOUNTS.push({
+            id, name, storageKey,
+            baseCurrency: baseCur,
+            initialCapital: initCap,
+            initialCapitalCurrency: baseCur,
+            hasPassword: false, passwordHash: null, syncEnabled: false, requirePasswordOnBoot: true,
+            createdAt: Date.now()
+        });
         saveAccountsMeta();
 
-        const freshState = { cash: 1000000, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0, splits: [], lastSplitCheck: 0, recentTickers: ["NVDA", "2330.TW"], cardTickers: ["NVDA", "2330.TW"], navHistory: { timestamps: [], labels: [], data: [] }, stopLoss: { enabled: false, percent: 10 }, limitOrders: [], conditionalOrders: [], dcaPlans: [], lastActiveAt: 0, cardTags: {} };
+        const freshState = createFreshAccountState({ baseCurrency: baseCur, initialCapital: initCap, initialCapitalCurrency: baseCur });
         persistAccountState(storageKey, freshState);
+        ensureCurrencyRate(baseCur);
 
-        nameInput.value = '';
+        if (nameInput) nameInput.value = '';
         renderAccountManagerList();
-        triggerDynamicFeedback(`已建立新帳號：${name}`, 'buy', null, null);
+        triggerDynamicFeedback(`已建立新帳號：${name}（${baseCur} ${Math.round(initCap).toLocaleString()}）`, 'buy', null, null);
     }
 
     function renameAccount(accountId) {
@@ -384,6 +600,12 @@
         localStorage.setItem(ACTIVE_ACCOUNT_KEY, activeAccountId);
 
         await loadAccountState();
+        ensureCurrencyRate(getBaseCurrency());
+        const fxFrom = document.getElementById('fx-from-input');
+        const fxTo = document.getElementById('fx-to-input');
+        if (fxFrom) delete fxFrom.dataset.userEdited;
+        if (fxTo) delete fxTo.dataset.userEdited;
+        updateBaseCurrencyUI();
         updateLiveNavNode();
         rebuildNavHistoryFromLedger();
         updateAllViews(true);
@@ -393,6 +615,9 @@
         renderAccountManagerList();
         renderPendingLimitOrders();
         renderDcaPlansList();
+        renderCurrencyInventory();
+        validateSharesInput();
+        recalculateOrder();
 
         fetchHoldingsPrices().then(() => { updateLiveNavNode(); updateAllViews(true); checkDcaPlans(); });
         fetchAllCardsData();
@@ -418,15 +643,19 @@
         if (!container) return;
         container.innerHTML = ACCOUNTS.map(acc => {
             const isActive = acc.id === activeAccountId;
+            const accBase = acc.baseCurrency || 'TWD';
+            const accInitCap = (typeof acc.initialCapital === 'number' && acc.initialCapital > 0) ? acc.initialCapital : DEFAULT_INITIAL_CAPITAL;
+            const accInitCur = acc.initialCapitalCurrency || accBase;
             return `<div class="glass-panel account-row ${isActive ? 'active-account' : ''}">
                 <div style="display:flex; flex-direction:column; gap:4px; min-width:140px;">
                     <div style="font-weight:bold; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <span>${acc.name}</span>
                         ${isActive ? '<span style="font-size:10px; background:rgba(0,212,255,0.15); color:var(--color-acc); padding:2px 6px; border-radius:4px; font-weight:bold;">使用中</span>' : ''}
+                        <span style="font-size:10px; background:rgba(255,255,255,0.08); color:#ccc; padding:2px 6px; border-radius:4px; font-family:monospace;">${accBase}</span>
                         ${acc.hasPassword ? '<i class="fa-solid fa-lock" style="color:#888; font-size:11px;" title="已設定密碼"></i>' : ''}
                         ${acc.syncEnabled ? '<i class="fa-solid fa-cloud" style="color:var(--color-buy); font-size:11px;" title="已啟用遠端同步"></i>' : ''}
                     </div>
-                    <div style="font-size:10px; color:#666;">建立於 ${new Date(acc.createdAt).toLocaleDateString()}</div>
+                    <div style="font-size:10px; color:#777;">初始本金：${accInitCur} ${Math.round(accInitCap).toLocaleString()} · 建立於 ${new Date(acc.createdAt).toLocaleDateString()}</div>
                     <div onclick="copyAccountLoginCode('${acc.id}')" title="點擊複製登入碼" style="font-size:10px; color:#666; cursor:pointer; display:flex; align-items:center; gap:5px; width:fit-content;">
                         <i class="fa-solid fa-copy" style="font-size:9px; color:#555;"></i>
                         <span>登入碼: <span style="color:#999; font-family:monospace;">${acc.id}</span></span>

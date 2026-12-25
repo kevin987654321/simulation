@@ -31,7 +31,8 @@
 
     function getDividendsTotalTWD() {
         if (!state.dividends || !state.dividends.length) return 0;
-        return state.dividends.reduce((sum, d) => sum + d.amountTWD, 0);
+        const curBase = getBaseCurrency();
+        return state.dividends.reduce((sum, d) => sum + convertAmount(d.amountTWD || 0, d.baseCurrency || 'TWD', curBase), 0);
     }
 
     // 是否已跨過一天未查詢過股息（達成「每天自動查詢一次」）
@@ -48,6 +49,7 @@
         if (manual) btns.forEach(b => { b.disabled = true; b.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 查詢中...`; });
 
         try {
+            const curBase = getBaseCurrency();
             const heldTickers = Object.keys(state.holdings).filter(t => state.holdings[t] && state.holdings[t].shares > 0);
             const tickers = heldTickers;
             state.dividends = state.dividends || [];
@@ -82,7 +84,7 @@
                         const perShare = ev.amount;
                         const amountTWD = perShare * sharesHeldAtExDate * rate;
 
-                        state.dividends.unshift({ key: dividendKey, date: exTimestamp, ticker: ticker, perShare: perShare, shares: sharesHeldAtExDate, amountTWD: amountTWD, receivedAt: Date.now() });
+                        state.dividends.unshift({ key: dividendKey, date: exTimestamp, ticker: ticker, perShare: perShare, shares: sharesHeldAtExDate, amountTWD: amountTWD, baseCurrency: curBase, receivedAt: Date.now() });
                         paidKeys.add(dividendKey);
 
                         // 💰 股息再投資 (DRIP)：若開啟，依目前快取報價自動買回整股，湊不滿 1 股的餘額仍存為現金；無可用報價時比照一般情況存入現金
@@ -99,7 +101,7 @@
                                     h.avgPrice = ((h.shares * h.avgPrice) + spend) / (h.shares + buyShares);
                                     h.shares += buyShares;
                                     state.cash += leftover;
-                                    state.ledger.unshift({ time: getFullFormattedTimeFromDate(Date.now()), timestamp: Date.now(), action: "BUY", ticker: ticker, price: curPrice, shares: buyShares, fee: 0, total: spend, realizedPnL: null, rate: rate, isDrip: true });
+                                    state.ledger.unshift({ time: getFullFormattedTimeFromDate(Date.now()), timestamp: Date.now(), action: "BUY", ticker: ticker, price: curPrice, shares: buyShares, fee: 0, total: spend, realizedPnL: null, rate: rate, baseCurrency: curBase, isDrip: true });
                                     reinvested = true;
                                 }
                             }
@@ -120,7 +122,7 @@
             updateLastDividendCheckLabel();
 
             if (newCount > 0) {
-                triggerDynamicFeedback(`已入帳 ${newCount} 筆股息，共 TWD $${Math.floor(totalNewTWD).toLocaleString()}`, 'buy', null, null);
+                triggerDynamicFeedback(`已入帳 ${newCount} 筆股息，共 ${curBase} $${Math.floor(totalNewTWD).toLocaleString()}`, 'buy', null, null);
             } else if (manual) {
                 triggerDynamicFeedback("查詢完成，目前無新股息入帳", 'gray', null, null);
             }
@@ -141,15 +143,16 @@
         const totalLabel = document.getElementById('dividend-total-label');
         if (!body) return;
         const divs = state.dividends || [];
-
+        const curBase = getBaseCurrency();
 
         body.innerHTML = divs.length ? divs.map(d => {
+            const dispAmt = convertAmount(d.amountTWD || 0, d.baseCurrency || 'TWD', curBase);
             return `<tr>
                 <td>${new Date(d.date).toLocaleDateString()}</td>
                 <td style="font-weight:bold; color:var(--color-acc)">${d.ticker}</td>
                 <td>$${d.perShare.toFixed(4)}</td>
                 <td>${d.shares}</td>
-                <td style="font-weight:bold; color:var(--color-buy);">+$${Math.floor(d.amountTWD).toLocaleString()}</td>
+                <td style="font-weight:bold; color:var(--color-buy);">+$${Math.floor(dispAmt).toLocaleString()}</td>
             </tr>`;
         }).join("") : `<tr><td colspan="5" style="text-align:center; color:#555; padding:40px;">尚無股息入帳紀錄</td></tr>`;
     }
@@ -230,14 +233,16 @@
                 // 帳本已被回溯調整，依新帳本重新結算庫存與現金（邏輯與補登/撤銷交易一致）
                 state.ledger.sort((a, b) => b.timestamp - a.timestamp);
                 const result = recalculateState(state.ledger);
-                state.cash = result.cash + getDividendsTotalTWD();
-                state.wallet = result.wallet;
+                const applied = applyDividendsToRecalcResult(result);
+                state.cash = applied.cash;
+                state.wallet = applied.wallet;
                 state.holdings = result.holdings;
 
                 // 🪙 碎股容錯：分割比例非整數（如 3:2）或合股（如 1:10）可能讓持股數出現小數點零股。
                 // 系統本身可完整支援小數股數運算（庫存、市值、損益皆以浮點數計算，不會出錯），
                 // 但為貼近實務上「零股無法在整股盤面直接下單」的限制，這裡針對本次分割新增的零股尾數，
                 // 主動詢問使用者是否要以目前市價自動折算為現金，折算後會於帳本留下一筆可追溯的紀錄。
+                const curBase = getBaseCurrency();
                 appliedTickers.forEach(ticker => {
                     const h = state.holdings[ticker];
                     if (!h || h.shares <= 0) return;
@@ -247,14 +252,14 @@
                     const settlePrice = globalPriceCache[ticker] || h.avgPrice;
                     const rate = getCurrencyMultiplier(ticker);
                     const settleValueTWD = fracShares * settlePrice * rate;
-                    const doSettle = confirm(`⚠️ ${ticker} 因股票分割／合股產生零股尾數：${formatShares(fracShares)} 股。\n\n是否要以目前市價 $${settlePrice.toFixed(2)} 自動折算為現金（約 $${Math.floor(settleValueTWD).toLocaleString()}）？\n\n選擇「取消」則保留小數股數（系統仍可正確計算市值與損益）。`);
+                    const doSettle = confirm(`⚠️ ${ticker} 因股票分割／合股產生零股尾數：${formatShares(fracShares)} 股。\n\n是否要以目前市價 $${settlePrice.toFixed(2)} 自動折算為現金（約 ${curBase} $${Math.floor(settleValueTWD).toLocaleString()}）？\n\n選擇「取消」則保留小數股數（系統仍可正確計算市值與損益）。`);
                     if (!doSettle) return;
                     const timestamp = Date.now(), tradeTime = getFullFormattedTimeFromDate(timestamp);
                     const costBasisTWD = fracShares * h.avgPrice * rate, realizedPnL = settleValueTWD - costBasisTWD;
                     state.cash += settleValueTWD;
                     h.shares = wholeShares;
                     if (h.shares === 0) delete state.holdings[ticker];
-                    state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "SELL", ticker: ticker, price: settlePrice, shares: fracShares, fee: 0, total: settleValueTWD, realizedPnL: realizedPnL, rate: rate, orderType: 'ODDLOT' });
+                    state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "SELL", ticker: ticker, price: settlePrice, shares: fracShares, fee: 0, total: settleValueTWD, realizedPnL: realizedPnL, rate: rate, baseCurrency: curBase, orderType: 'ODDLOT' });
                 });
 
                 rebuildNavHistoryFromLedger();

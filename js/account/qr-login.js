@@ -159,6 +159,9 @@
         let importedState = null;
         try { importedState = JSON.parse(result.stateJSON); } catch (e) { importedState = null; }
         if (!importedState) { triggerDynamicFeedback('雲端資料格式錯誤，無法還原', 'sell', null, null); return; }
+        importedState.baseCurrency = (typeof importedState.baseCurrency === 'string' && importedState.baseCurrency.trim()) ? importedState.baseCurrency.trim().toUpperCase() : 'TWD';
+        importedState.initialCapital = (typeof importedState.initialCapital === 'number' && isFinite(importedState.initialCapital) && importedState.initialCapital > 0) ? importedState.initialCapital : DEFAULT_INITIAL_CAPITAL;
+        importedState.initialCapitalCurrency = (typeof importedState.initialCapitalCurrency === 'string' && importedState.initialCapitalCurrency.trim()) ? importedState.initialCapitalCurrency.trim().toUpperCase() : importedState.baseCurrency;
         importedState.stopLoss = importedState.stopLoss || { enabled: false, percent: 10 };
         importedState.limitOrders = importedState.limitOrders || [];
         importedState.lastActiveAt = importedState.lastActiveAt || 0;
@@ -173,6 +176,9 @@
             // 本機已存在此帳號：更新資料並切換過去（ledger 拆存 IndexedDB，localStorage 只留輕量欄位）
             persistAccountState(existing.storageKey, importedState);
             existing.name = finalName;
+            existing.baseCurrency = importedState.baseCurrency;
+            existing.initialCapital = importedState.initialCapital;
+            existing.initialCapitalCurrency = importedState.initialCapitalCurrency;
             if (result.passwordHash) existing.passwordHash = result.passwordHash; // 🩹 確保密碼雜湊同步寫入，避免本機密碼與雲端不一致導致後續驗證失敗
             saveAccountsMeta();
             activeAccountId = null;
@@ -183,7 +189,13 @@
 
         const storageKey = `ACORNTRADE_DATA_${id}`;
         persistAccountState(storageKey, importedState);
-        ACCOUNTS.push({ id, name: finalName, storageKey, hasPassword: true, passwordHash: result.passwordHash || null, syncEnabled: true, requirePasswordOnBoot: true, createdAt: Date.now() });
+        ACCOUNTS.push({
+            id, name: finalName, storageKey,
+            baseCurrency: importedState.baseCurrency,
+            initialCapital: importedState.initialCapital,
+            initialCapitalCurrency: importedState.initialCapitalCurrency,
+            hasPassword: true, passwordHash: result.passwordHash || null, syncEnabled: true, requirePasswordOnBoot: true, createdAt: Date.now()
+        });
         saveAccountsMeta();
         renderAccountManagerList();
         activeAccountId = null;

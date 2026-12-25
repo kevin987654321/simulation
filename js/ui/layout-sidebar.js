@@ -61,35 +61,52 @@
         const ticker = document.getElementById("tm-ticker").value.trim().toUpperCase();
         if (!dateVal || !ticker || hVal.length !== 2 || mVal.length !== 2) return;
 
+        const baseCur = getBaseCurrency();
         const currency = getCurrencyForTicker(ticker);
-        if (currency === 'TWD') { fxInput.value = '1'; fxInput.placeholder = ''; fxInput.disabled = true; return; }
+        if (currency === baseCur) { fxInput.value = '1'; fxInput.placeholder = ''; fxInput.disabled = true; return; }
         fxInput.disabled = false;
 
         const targetTime = new Date(`${dateVal}T${hVal}:${mVal}`).getTime();
         if (isNaN(targetTime)) return;
         const targetSec = Math.floor(targetTime / 1000);
 
-        const symbol = getCurrencyFxSymbol(currency);
+        async function fetchClosestDailyClose(symbol) {
+            const p1 = targetSec - (86400 * 5), p2 = targetSec + (86400 * 5);
+            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${p1}&period2=${p2}&interval=1d`)}`;
+            const res = await fetch(proxyUrl, { cache: "no-store" });
+            if (!res.ok) return null;
+            const json = await res.json();
+            if (json.chart && json.chart.result && json.chart.result[0]) {
+                const result = json.chart.result[0], timestamps = result.timestamp || [], closes = result.indicators.quote[0].close || [];
+                let closestIdx = -1, minDiff = Infinity;
+                for (let i = 0; i < timestamps.length; i++) {
+                    if (closes[i] === null || closes[i] === undefined) continue;
+                    const diff = Math.abs(timestamps[i] - targetSec); if (diff < minDiff) { minDiff = diff; closestIdx = i; }
+                }
+                if (closestIdx !== -1 && closes[closestIdx] > 0) return closes[closestIdx];
+            }
+            return null;
+        }
 
         fxInput.placeholder = "查詢歷史匯率中...";
         fetchFxTimer = setTimeout(async () => {
             try {
-                const p1 = targetSec - (86400 * 5), p2 = targetSec + (86400 * 5);
-                const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${p1}&period2=${p2}&interval=1d`)}`;
-                const res = await fetch(proxyUrl, { cache: "no-store" }), json = await res.json();
-
-                if (json.chart && json.chart.result && json.chart.result[0]) {
-                    const result = json.chart.result[0], timestamps = result.timestamp || [], closes = result.indicators.quote[0].close || [];
-                    let closestIdx = -1, minDiff = Infinity;
-                    for (let i = 0; i < timestamps.length; i++) {
-                        if (closes[i] === null || closes[i] === undefined) continue;
-                        const diff = Math.abs(timestamps[i] - targetSec); if (diff < minDiff) { minDiff = diff; closestIdx = i; }
+                let fxVal = null;
+                if (baseCur === 'TWD') {
+                    fxVal = await fetchClosestDailyClose(getCurrencyFxSymbol(currency));
+                } else {
+                    const directSym = currency === 'USD' ? `${baseCur}=X` : `${currency}${baseCur}=X`;
+                    fxVal = await fetchClosestDailyClose(directSym);
+                    if (!fxVal) {
+                        const rFrom = currency === 'TWD' ? 1 : await fetchClosestDailyClose(getCurrencyFxSymbol(currency));
+                        const rTo = await fetchClosestDailyClose(getCurrencyFxSymbol(baseCur));
+                        if (rFrom && rTo && rTo > 0) fxVal = rFrom / rTo;
                     }
-                    if (closestIdx !== -1) {
-                        fxInput.value = closes[closestIdx].toFixed(4); fxInput.placeholder = '';
-                        triggerDynamicFeedback(`已鎖定當日結匯匯率 ${closes[closestIdx].toFixed(4)}`, 'gray', fxInput, closes[closestIdx].toFixed(4));
-                        return;
-                    }
+                }
+                if (fxVal && isFinite(fxVal) && fxVal > 0) {
+                    fxInput.value = fxVal.toFixed(4); fxInput.placeholder = '';
+                    triggerDynamicFeedback(`已鎖定當日結匯匯率 ${fxVal.toFixed(4)}`, 'gray', fxInput, fxVal.toFixed(4));
+                    return;
                 }
                 fxInput.placeholder = "查無歷史匯率，請手動輸入";
             } catch (e) { fxInput.placeholder = "查詢失敗，請手動輸入"; }

@@ -41,9 +41,8 @@
         { suffixes: ['.L'],         currency: 'GBP' },  // 英股
     ];
 
-    // 各幣別兌台幣匯率快取。所有非台幣幣別皆由 fetchExchangeRate() 即時向 Yahoo Finance 查詢更新
-    // （每 8 秒隨報價一起刷新，見 bootSystem 的 setInterval），這裡的初始值僅為「頁面剛載入、
-    // 尚未完成第一次即時匯率查詢」前的暫時預設值，避免計算 NAV 時因匯率未就緒而出現 undefined。
+    // 各幣別兌台幣內部基準匯率快取（以 TWD 為內部計算樞紐，透過比例即可換算任意兩幣別）。
+    // 所有非台幣幣別皆由 fetchExchangeRate() 即時向 Yahoo Finance 查詢更新，這裡的初始值僅為首次載入前的暫時預設值。
     let currencyRatesToTWD = Object.assign({
         TWD: 1,
         USD: currentUSDTWD,
@@ -52,7 +51,86 @@
         CNY: 4.5,
         KRW: 0.024,
         GBP: 40.5,
+        EUR: 34.5,
+        AUD: 21.0,
+        CAD: 23.2,
+        SGD: 24.0,
+        CHF: 36.5,
+        NZD: 19.0,
+        THB: 0.94,
+        MYR: 7.3,
     }, cachedFxRates || {}, { TWD: 1 }); // TWD 恆為 1，即使快取內容異常也不受影響
+
+    const DEFAULT_INITIAL_CAPITAL = 1000000;
+
+    function getBaseCurrency(stateObj) {
+        const s = stateObj || (typeof state !== 'undefined' ? state : null);
+        if (s && typeof s.baseCurrency === 'string' && s.baseCurrency.trim()) {
+            return s.baseCurrency.trim().toUpperCase();
+        }
+        return 'TWD';
+    }
+
+    function getCurrencyInfo(code) {
+        const c = String(code || '').trim().toUpperCase();
+        if (!c || typeof ALL_CURRENCIES === 'undefined') return null;
+        return ALL_CURRENCIES.find(item => item.code === c) || null;
+    }
+
+    function getCurrencyShortName(code) {
+        const info = getCurrencyInfo(code);
+        return info ? info.name.split(' ')[0] : '';
+    }
+
+    function getRateToTWD(code) {
+        const c = String(code || '').trim().toUpperCase();
+        if (!c || c === 'TWD') return 1;
+        const r = currencyRatesToTWD[c];
+        if (typeof r === 'number' && isFinite(r) && r > 0) return r;
+        return currentUSDTWD;
+    }
+
+    function getFxRate(fromCur, toCur) {
+        const from = String(fromCur || '').trim().toUpperCase() || 'TWD';
+        const to = String(toCur || '').trim().toUpperCase() || getBaseCurrency();
+        if (from === to) return 1;
+        const rFrom = getRateToTWD(from);
+        const rTo = getRateToTWD(to);
+        if (!(rTo > 0)) return 1;
+        return rFrom / rTo;
+    }
+
+    function convertAmount(amount, fromCur, toCur) {
+        const n = Number(amount);
+        if (!isFinite(n)) return 0;
+        return n * getFxRate(fromCur, toCur);
+    }
+
+    function getInitialCapitalRaw(stateObj) {
+        const s = stateObj || (typeof state !== 'undefined' ? state : null);
+        if (s && typeof s.initialCapital === 'number' && isFinite(s.initialCapital) && s.initialCapital > 0) {
+            return s.initialCapital;
+        }
+        return DEFAULT_INITIAL_CAPITAL;
+    }
+
+    function getInitialCapitalCurrency(stateObj) {
+        const s = stateObj || (typeof state !== 'undefined' ? state : null);
+        if (s && typeof s.initialCapitalCurrency === 'string' && s.initialCapitalCurrency.trim()) {
+            return s.initialCapitalCurrency.trim().toUpperCase();
+        }
+        return getBaseCurrency(s);
+    }
+
+    // 取得目前帳號初始本金換算為「目前主要貨幣」後的基準值，供成就系統、好友倍率與淨值曲線使用
+    function getInitialCapitalInBase(stateObj) {
+        const s = stateObj || (typeof state !== 'undefined' ? state : null);
+        const raw = getInitialCapitalRaw(s);
+        const initCur = getInitialCapitalCurrency(s);
+        const baseCur = getBaseCurrency(s);
+        const val = convertAmount(raw, initCur, baseCur);
+        return (isFinite(val) && val > 0) ? val : DEFAULT_INITIAL_CAPITAL;
+    }
 
     // 依 Ticker 後綴查表判定所屬幣別；找不到對應後綴時，防呆回退為 USD（維持舊版預設行為，不會讓系統崩潰）
     function getCurrencyForTicker(ticker) {
@@ -68,7 +146,7 @@
     // 若代碼含有這種「點號 + 1~4 碼英文字母」的後綴樣式，但該後綴不在 MARKET_CURRENCY_MAP 已知清單中
     // （例如加拿大 .TO、澳洲 .AX、德國 .DE、印度 .NS 等系統尚未支援的市場），
     // 代表這很可能是「非美股、但幣別未知」的代碼——若此時仍靜默 fallback 為 USD 去換算 NAV，
-    // 會用美金匯率（約 32.5）去放大實際上可能是其他幣別（如 CAD/AUD/EUR/INR 等）的價格，
+    // 會用美金匯率去放大實際上可能是其他幣別（如 CAD/AUD/EUR/INR 等）的價格，
     // 造成資產淨值瞬間暴增或暴跌。純代碼（無後綴，如 AAPL、BTC-USD）視為真的美股/美元計價，不算風險。
     function isCurrencySuffixUnrecognized(ticker) {
         if (!ticker) return false;
@@ -83,35 +161,61 @@
 
     // 🌍 全幣別即時匯率查詢（不再限於預先寫死的幾種幣別）
     // Yahoo Finance 的台幣交叉匯率代碼規則固定為「{幣別代碼}TWD=X」，唯獨美元例外簡寫為「TWD=X」，
-    // 依此規則即可泛用地查詢「任何」ISO 4217 幣別代碼兌台幣的即時匯率，不需要再維護一份固定清單。
+    // 若冷門幣別查無對台幣直盤，再自動回退以美元交叉匯率（USD{code}=X / {code}USD=X）換算。
     function getCurrencyFxSymbol(code) { return code === 'USD' ? 'TWD=X' : `${code}TWD=X`; }
 
-    // 查詢單一幣別的即時匯率並寫入快取；查詢失敗時保留當下快取值，不會讓匯率被清空或歸零。
-    async function fetchSingleExchangeRate(code) {
-        if (code === 'TWD') return 1;
+    async function fetchYahooSinglePrice(symbol) {
         try {
-            const symbol = getCurrencyFxSymbol(code);
             const res = await fetch(`${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`)}`, { cache: "no-store" });
-            if (res.ok) {
-                const json = await res.json();
-                const price = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta.regularMarketPrice;
-                if (price) {
-                    currencyRatesToTWD[code] = price;
-                    if (code === 'USD') currentUSDTWD = price;
-                    persistFxRatesCache(); // 🩹 每次成功查詢都立即寫回快取，確保下次開機能讀到最新值
-                    return price;
-                }
-            }
-        } catch (e) {}
-        return currencyRatesToTWD[code] !== undefined ? currencyRatesToTWD[code] : null;
+            if (!res.ok) return null;
+            const json = await res.json();
+            const price = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta.regularMarketPrice;
+            return (typeof price === 'number' && isFinite(price) && price > 0) ? price : null;
+        } catch (e) { return null; }
     }
 
-    // 目前系統中「需要保持匯率新鮮」的幣別集合：既有快取幣別 ∪ 貨幣庫存持有幣別 ∪ 目前持股計價幣別 ∪ 美元（永遠保留）
+    // 查詢單一幣別的即時匯率（兌內部基準 TWD）並寫入快取；查詢失敗時保留當下快取值，不會讓匯率被清空或歸零。
+    async function fetchSingleExchangeRate(code) {
+        const c = String(code || '').trim().toUpperCase();
+        if (!c || c === 'TWD') return 1;
+        const directPrice = await fetchYahooSinglePrice(getCurrencyFxSymbol(c));
+        if (directPrice) {
+            currencyRatesToTWD[c] = directPrice;
+            if (c === 'USD') currentUSDTWD = directPrice;
+            persistFxRatesCache();
+            return directPrice;
+        }
+        if (c !== 'USD') {
+            const usdToCode = await fetchYahooSinglePrice(`${c}=X`);
+            if (usdToCode && usdToCode > 0) {
+                const derived = currentUSDTWD / usdToCode;
+                currencyRatesToTWD[c] = derived;
+                persistFxRatesCache();
+                return derived;
+            }
+            const codeToUsd = await fetchYahooSinglePrice(`${c}USD=X`);
+            if (codeToUsd && codeToUsd > 0) {
+                const derived = codeToUsd * currentUSDTWD;
+                currencyRatesToTWD[c] = derived;
+                persistFxRatesCache();
+                return derived;
+            }
+        }
+        return currencyRatesToTWD[c] !== undefined ? currencyRatesToTWD[c] : null;
+    }
+
+    // 目前系統中「需要保持匯率新鮮」的幣別集合：既有快取幣別 ∪ 主要貨幣 ∪ 初始本金幣別 ∪ 貨幣庫存持有幣別 ∪ 目前持股計價幣別 ∪ 美元
     function getActiveCurrencySet() {
         const set = new Set(['USD']);
+        const baseCur = getBaseCurrency();
+        const initCur = getInitialCapitalCurrency();
+        if (baseCur) set.add(baseCur);
+        if (initCur) set.add(initCur);
         Object.keys(currencyRatesToTWD).forEach(c => set.add(c));
-        Object.keys(state.wallet || {}).forEach(c => set.add(c));
-        Object.keys(state.holdings || {}).forEach(t => set.add(getCurrencyForTicker(t)));
+        if (typeof state !== 'undefined' && state) {
+            Object.keys(state.wallet || {}).forEach(c => set.add(c));
+            Object.keys(state.holdings || {}).forEach(t => set.add(getCurrencyForTicker(t)));
+        }
         set.delete('TWD');
         return Array.from(set);
     }
@@ -122,11 +226,12 @@
         await Promise.all(currencies.map(c => fetchSingleExchangeRate(c)));
     }
 
-    // 使用者在貨幣庫存頁搜尋／選擇了尚未快取匯率的幣別時，立即查詢一次，不必等下一輪 8 秒刷新
+    // 使用者在貨幣庫存頁或設定頁選擇尚未快取匯率的幣別時，立即查詢一次，不必等下一輪 8 秒刷新
     async function ensureCurrencyRate(code) {
-        if (code === 'TWD') return 1;
-        if (currencyRatesToTWD[code] !== undefined) return currencyRatesToTWD[code];
-        return await fetchSingleExchangeRate(code);
+        const c = String(code || '').trim().toUpperCase();
+        if (!c || c === 'TWD') return 1;
+        if (currencyRatesToTWD[c] !== undefined) return currencyRatesToTWD[c];
+        return await fetchSingleExchangeRate(c);
     }
 
     async function fetchHoldingsPrices() {
@@ -231,11 +336,9 @@
         }
     }
 
-    // 依 Ticker 判定的幣別，回傳「換算為台幣」所需的乘數；未知幣別防呆回退至 USD 匯率，避免 NAV 計算中斷
+    // 依 Ticker 判定的幣別，回傳「換算為目前主要貨幣」所需的乘數
     function getCurrencyMultiplier(ticker) {
-        const currency = getCurrencyForTicker(ticker);
-        if (currency === 'TWD') return 1;
-        return currencyRatesToTWD[currency] !== undefined ? currencyRatesToTWD[currency] : currentUSDTWD;
+        return getFxRate(getCurrencyForTicker(ticker), getBaseCurrency());
     }
 
     // 🔢 股數顯示格式化：股票分割／合股比例非整數時（如 3:2、1:10）會產生小數點股數，
@@ -338,17 +441,63 @@
         return ALL_CURRENCIES.filter(c => c.code.includes(q) || c.name.toUpperCase().includes(q)).slice(0, 8);
     }
 
-    // 貨幣庫存（TWD 以外）台幣總價值。TWD 現金本身已計入 state.cash，不重複計算。
-    function getWalletValueTWD(walletObj) {
-        walletObj = walletObj || state.wallet || {};
+    // 貨幣庫存（主要貨幣以外）換算為目前主要貨幣的總價值。主要貨幣現金本身已計入 state.cash，不重複計算。
+    function getWalletValueBase(walletObj, baseCurArg) {
+        walletObj = walletObj || (typeof state !== 'undefined' && state ? state.wallet : null) || {};
+        const baseCur = baseCurArg || getBaseCurrency();
         let total = 0;
         for (const cur in walletObj) {
+            if (cur === baseCur) continue;
             const amt = walletObj[cur];
             if (!amt) continue;
-            const rate = cur === 'TWD' ? 1 : (currencyRatesToTWD[cur] !== undefined ? currencyRatesToTWD[cur] : currentUSDTWD);
-            total += amt * rate;
+            total += amt * getFxRate(cur, baseCur);
         }
         return total;
+    }
+    // 保留舊名稱別名向下相容
+    function getWalletValueTWD(walletObj) { return getWalletValueBase(walletObj); }
+
+    // 同步更新全站標示主要貨幣的文字標籤（設定頁、貨幣庫存表頭、定期定額、帳本／股息表頭、主頁 NAV 幣別標籤）
+    function updateBaseCurrencyUI() {
+        const baseCur = getBaseCurrency();
+        const shortName = getCurrencyShortName(baseCur);
+        const initCap = getInitialCapitalRaw();
+        const initCur = getInitialCapitalCurrency();
+
+        const navBadge = document.getElementById('nav-base-currency-badge');
+        if (navBadge) navBadge.textContent = baseCur;
+
+        const settingsBtn = document.getElementById('settings-base-currency-btn');
+        if (settingsBtn) {
+            settingsBtn.innerHTML = `${baseCur}${shortName ? ' ' + shortName : ''} <i class="fa-solid fa-chevron-right" style="font-size:10px; margin-left:4px;"></i>`;
+        }
+        const settingsInitEl = document.getElementById('settings-initial-capital-label');
+        if (settingsInitEl) {
+            settingsInitEl.textContent = `${initCur} ${Math.round(initCap).toLocaleString()}`;
+        }
+
+        const curThRate = document.getElementById('currency-th-rate');
+        if (curThRate) curThRate.textContent = `兌 ${baseCur} 匯率`;
+        const curThVal = document.getElementById('currency-th-value');
+        if (curThVal) curThVal.textContent = `${baseCur} 價值`;
+
+        const dcaAmtLabel = document.getElementById('dca-amount-label');
+        if (dcaAmtLabel) dcaAmtLabel.textContent = `每期投入金額（${baseCur}）`;
+
+        const ledgerThTotal = document.getElementById('ledger-th-total');
+        if (ledgerThTotal) ledgerThTotal.textContent = `交割金額(${baseCur})`;
+        const ledgerThPnl = document.getElementById('ledger-th-pnl');
+        if (ledgerThPnl) ledgerThPnl.textContent = `已實現損益(${baseCur})`;
+        const divThAmt = document.getElementById('dividends-th-amount');
+        if (divThAmt) divThAmt.textContent = `入帳金額(${baseCur})`;
+
+        const tmFxLabel = document.getElementById('tm-fxrate-label');
+        if (tmFxLabel) tmFxLabel.title = `換算 ${baseCur} 所使用的匯率，預設自動查詢當日歷史匯率，可手動調整以凍結交易當下實際結匯成本`;
+
+        const fxFrom = document.getElementById('fx-from-input');
+        const fxTo = document.getElementById('fx-to-input');
+        if (fxFrom && !fxFrom.dataset.userEdited) fxFrom.value = baseCur;
+        if (fxTo && !fxTo.dataset.userEdited) fxTo.value = baseCur === 'USD' ? 'TWD' : 'USD';
     }
 
     // 🔀 分頁切換鈕（股票庫存／貨幣庫存／定期定額）現在固定顯示在「第一個區塊」右上角：
@@ -373,20 +522,30 @@
     }
 
     async function renderCurrencyInventory() {
+        const tbody = document.getElementById('currency-wallet-table-body');
+        if (!tbody) return;
+        const baseCur = getBaseCurrency();
         const wallet = state.wallet || {};
-        const codes = Object.keys(wallet).filter(c => wallet[c] && Math.abs(wallet[c]) > 0.0001);
-        // 補查目前尚未有快取匯率的持有幣別
-        await Promise.all(codes.filter(c => currencyRatesToTWD[c] === undefined).map(c => ensureCurrencyRate(c)));
+        const codes = Object.keys(wallet).filter(c => c !== baseCur && wallet[c] && Math.abs(wallet[c]) > 0.0001);
+        // 補查目前尚未有快取匯率的持有幣別與主要貨幣
+        const needFetch = [...codes, baseCur].filter(c => c !== 'TWD' && currencyRatesToTWD[c] === undefined);
+        if (needFetch.length) await Promise.all(needFetch.map(c => ensureCurrencyRate(c)));
 
-        let rows = `<tr><td><strong style="color:#fff;">TWD</strong> <span style="color:#888; font-size:11px;">新台幣</span></td><td style="font-family:monospace;">$ ${Math.floor(getSettledBalance('TWD')).toLocaleString()}</td><td style="font-family:monospace; color:#888;">1.0000</td><td style="font-family:monospace;">$ ${Math.floor(getSettledBalance('TWD')).toLocaleString()}</td></tr>`;
+        updateBaseCurrencyUI();
+        const baseName = getCurrencyShortName(baseCur);
+        const baseBal = getSettledBalance(baseCur);
+        const baseDecimals = (baseCur === 'TWD' || baseCur === 'JPY' || baseCur === 'KRW') ? 0 : 2;
+        const fmtBase = (v) => v.toLocaleString(undefined, { minimumFractionDigits: baseDecimals, maximumFractionDigits: baseDecimals });
+
+        let rows = `<tr><td><strong style="color:#fff;">${baseCur}</strong> <span style="color:#888; font-size:11px;">${baseName}</span> <span style="font-size:9.5px; color:var(--color-acc); background:rgba(0,212,255,0.12); border:1px solid rgba(0,212,255,0.28); border-radius:4px; padding:1px 5px; margin-left:4px;">主要貨幣</span></td><td style="font-family:monospace;">${fmtBase(baseBal)}</td><td style="font-family:monospace; color:#888;">1.0000</td><td style="font-family:monospace;">${fmtBase(baseBal)} ${baseCur}</td></tr>`;
         codes.sort().forEach(cur => {
-            const amt = wallet[cur];
-            const rate = currencyRatesToTWD[cur] !== undefined ? currencyRatesToTWD[cur] : currentUSDTWD;
-            const twdVal = amt * rate;
-            const info = ALL_CURRENCIES.find(c => c.code === cur);
-            rows += `<tr><td><strong style="color:#fff;">${cur}</strong> <span style="color:#888; font-size:11px;">${info ? info.name.split(' ')[0] : ''}</span></td><td style="font-family:monospace;">${amt.toLocaleString(undefined, {maximumFractionDigits:2})}</td><td style="font-family:monospace; color:#888;">${rate.toFixed(4)}</td><td style="font-family:monospace;">$ ${Math.floor(twdVal).toLocaleString()}</td></tr>`;
+            const amt = getSettledBalance(cur);
+            const rate = getFxRate(cur, baseCur);
+            const baseVal = amt * rate;
+            const infoName = getCurrencyShortName(cur);
+            rows += `<tr><td><strong style="color:#fff;">${cur}</strong> <span style="color:#888; font-size:11px;">${infoName}</span></td><td style="font-family:monospace;">${amt.toLocaleString(undefined, {maximumFractionDigits:2})}</td><td style="font-family:monospace; color:#888;">${rate.toFixed(4)}</td><td style="font-family:monospace;">${fmtBase(baseVal)} ${baseCur}</td></tr>`;
         });
-        document.getElementById('currency-wallet-table-body').innerHTML = rows;
+        tbody.innerHTML = rows;
         updateCurrencyConversionPreview();
     }
 
@@ -405,7 +564,8 @@
     }
 
     function selectCurrency(target, code) {
-        document.getElementById(`fx-${target}-input`).value = code;
+        const inp = document.getElementById(`fx-${target}-input`);
+        if (inp) { inp.value = code; inp.dataset.userEdited = '1'; }
         document.getElementById(`fx-${target}-dropdown`).classList.remove('show');
         updateCurrencyConversionPreview();
     }
@@ -415,6 +575,7 @@
             const input = document.getElementById(`fx-${target}-input`);
             if (!input) return;
             input.addEventListener('input', (e) => {
+                input.dataset.userEdited = '1';
                 document.getElementById(`fx-${target}-dropdown`).classList.add('show');
                 renderCurrencySearchList(target, e.target.value);
             });
@@ -442,15 +603,17 @@
     }
 
     function getCurrencyBalance(code) {
-        if (code === 'TWD') return state.cash;
-        return (state.wallet && state.wallet[code]) || 0;
+        const c = String(code || '').trim().toUpperCase();
+        if (c === getBaseCurrency()) return state.cash;
+        return (state.wallet && state.wallet[c]) || 0;
     }
 
     function adjustCurrencyBalance(code, delta) {
-        if (code === 'TWD') { state.cash += delta; return; }
+        const c = String(code || '').trim().toUpperCase();
+        if (c === getBaseCurrency()) { state.cash += delta; return; }
         if (!state.wallet) state.wallet = {};
-        state.wallet[code] = (state.wallet[code] || 0) + delta;
-        if (Math.abs(state.wallet[code]) < 0.0001) delete state.wallet[code];
+        state.wallet[c] = (state.wallet[c] || 0) + delta;
+        if (Math.abs(state.wallet[c]) < 0.0001) delete state.wallet[c];
     }
 
     async function executeCurrencyConversion() {

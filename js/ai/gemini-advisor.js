@@ -249,8 +249,8 @@
 • 帳戶夏普值 (Sharpe Ratio): ${sharpeText}
 • 當前持股數量: ${holding.shares} 股（約占「此標的市值＋現金」的 ${positionRatio.toFixed(0)}%）
 • 持股買入均價: $${holding.avgPrice.toFixed(2)}
-• 該標的未實現損益: TWD $${Math.floor(pnlTWD).toLocaleString()}
-• 帳戶可用現金: TWD $${Math.floor(state.cash - getPendingSettlement('TWD')).toLocaleString()}（已扣除待付款與未入帳款項）
+• 該標的未實現損益: ${getBaseCurrency()} $${Math.floor(pnlTWD).toLocaleString()}
+• 帳戶可用現金: ${getBaseCurrency()} $${Math.floor(state.cash - getPendingSettlement(getBaseCurrency())).toLocaleString()}（已扣除待付款與未入帳款項）
 
 請以簡潔專業的口吻回答（約 150-200 字內，直接切入重點，無須重複列舉上述數據）。
 
@@ -484,17 +484,22 @@
         if (filteredLedger.length === 0) {
             lines.push("(此時間範圍內查無交易紀錄)");
         } else {
+            const curBase = getBaseCurrency();
             filteredLedger.forEach(r => {
                 const displayTime = r.timestamp ? getFullFormattedTimeFromDate(r.timestamp) : r.time;
                 const actionText = r.action === 'BUY' ? '買進' : '賣出';
-                const pnlText = (r.realizedPnL !== null && r.realizedPnL !== undefined)
-                    ? `${r.realizedPnL >= 0 ? '+' : ''}$${Math.floor(r.realizedPnL).toLocaleString()}`
+                const recBase = r.baseCurrency || 'TWD';
+                const dispFee = convertAmount(r.fee || 0, recBase, curBase);
+                const dispTotal = convertAmount(r.total || 0, recBase, curBase);
+                const dispPnl = (r.realizedPnL !== null && r.realizedPnL !== undefined) ? convertAmount(r.realizedPnL, recBase, curBase) : null;
+                const pnlText = dispPnl !== null
+                    ? `${dispPnl >= 0 ? '+' : ''}$${Math.floor(dispPnl).toLocaleString()}`
                     : "-";
                 lines.push(`[${displayTime}] ${actionText} ${r.ticker}`);
                 lines.push(`  成交均價: $${r.price.toFixed(2)}　股數: ${r.shares}`);
-                lines.push(`  手續費/稅: $${r.fee.toFixed(1)}`);
-                lines.push(`  交割金額(TWD): $${Math.floor(r.total).toLocaleString()}`);
-                lines.push(`  已實現損益(TWD): ${pnlText}`);
+                lines.push(`  手續費/稅: $${dispFee.toFixed(1)}`);
+                lines.push(`  交割金額(${curBase}): $${Math.floor(dispTotal).toLocaleString()}`);
+                lines.push(`  已實現損益(${curBase}): ${pnlText}`);
                 lines.push(DIV);
             });
             if (truncated) lines.push(`（交易筆數過多，僅附上最新 ${filteredLedger.length} 筆，範圍內實際共 ${totalMatched} 筆）`);

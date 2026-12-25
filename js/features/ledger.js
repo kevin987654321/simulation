@@ -61,16 +61,21 @@
             summaryEl.innerText = isFiltered ? `符合篩選條件：${totalRecords} / ${state.ledger.length} 筆` : '';
         }
 
+        const curBase = getBaseCurrency();
         document.getElementById("ledger-table-body").innerHTML = pageItems.length ? pageItems.map((r, i) => {
             const index = pageIndices[i]; // 對應 state.ledger 原始索引，供撤銷/跳轉/設定條件單定位使用
-            const pnlHtml = (r.realizedPnL !== null && r.realizedPnL !== undefined) 
-                ? `<td style="color:${r.realizedPnL >= 0 ? 'var(--color-up)' : 'var(--color-down)'}; font-weight:bold;">${r.realizedPnL >= 0 ? '+' : ''}$${Math.floor(r.realizedPnL).toLocaleString()}</td>`
+            const recBase = r.baseCurrency || 'TWD';
+            const dispFee = convertAmount(r.fee || 0, recBase, curBase);
+            const dispTotal = convertAmount(r.total || 0, recBase, curBase);
+            const dispPnl = (r.realizedPnL !== null && r.realizedPnL !== undefined) ? convertAmount(r.realizedPnL, recBase, curBase) : null;
+            const pnlHtml = (dispPnl !== null)
+                ? `<td style="color:${dispPnl >= 0 ? 'var(--color-up)' : 'var(--color-down)'}; font-weight:bold;">${dispPnl >= 0 ? '+' : ''}$${Math.floor(dispPnl).toLocaleString()}</td>`
                 : `<td style="color:#666;">-</td>`;
             const displayTime = r.timestamp ? getFullFormattedTimeFromDate(r.timestamp) : r.time;
             return `<tr id="ledger-row-${index}">
                 <td>${displayTime}</td><td><span class="badge ${r.action==='BUY'?'badge-buy':'badge-sell'}">${r.action}</span>${r.orderType==='LIMIT' ? '<span title="限價單自動成交" style="font-size:9px; color:var(--color-acc); border:1px solid var(--color-acc); border-radius:3px; padding:0 3px; margin-left:4px; vertical-align:middle;">限</span>' : ''}${r.orderType==='DCA' ? '<span title="定期定額自動成交" style="font-size:9px; color:var(--color-buy); border:1px solid var(--color-buy); border-radius:3px; padding:0 3px; margin-left:4px; vertical-align:middle;">定</span>' : ''}${r.orderType==='ODDLOT' ? '<span title="股票分割零股現金折算" style="font-size:9px; color:var(--color-warn); border:1px solid var(--color-warn); border-radius:3px; padding:0 3px; margin-left:4px; vertical-align:middle;">碎</span>' : ''}${r.orderType==='SLTP' ? '<span title="觸價停損/停利單自動成交" style="font-size:9px; color:var(--color-sell); border:1px solid var(--color-sell); border-radius:3px; padding:0 3px; margin-left:4px; vertical-align:middle;">停</span>' : ''}</td>
-                <td style="font-weight:bold;">${r.ticker}</td><td>$${r.price.toFixed(2)}</td><td>${formatShares(r.shares)}</td><td>$${r.fee.toFixed(1)}</td>
-                <td style="font-weight:bold;">$${Math.floor(r.total).toLocaleString()}</td>${pnlHtml}
+                <td style="font-weight:bold;">${r.ticker}</td><td>$${r.price.toFixed(2)}</td><td>${formatShares(r.shares)}</td><td>$${dispFee.toFixed(1)}</td>
+                <td style="font-weight:bold;">$${Math.floor(dispTotal).toLocaleString()}</td>${pnlHtml}
                 <td style="position:relative;"><button onclick="toggleLedgerRowActions(${index})" id="ledger-action-btn-${index}" title="操作" style="background:rgba(255,255,255,0.08); color:#ccc; border:1px solid rgba(255,255,255,0.2); padding:4px 10px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:11px; transition:all 0.2s;"><i class="fa-solid fa-ellipsis"></i></button>
                     <div id="ledger-action-panel-${index}" class="ledger-action-panel" style="display:none;">
                         <button onclick="undoTradeFromPanel(${index})" style="width:100%; background:rgba(255,69,96,0.15); color:var(--color-sell); border:1px solid rgba(255,69,96,0.3); padding:7px 10px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:11px; white-space:nowrap; text-align:left;"><i class="fa-solid fa-rotate-left"></i> 撤銷此筆交易</button>

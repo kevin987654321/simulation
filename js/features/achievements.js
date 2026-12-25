@@ -16,7 +16,16 @@
         }
         return val;
     }
-    function achv_totalAssets(state, priceCache) { return state.cash + getWalletValueTWD(state.wallet) + achv_getHoldingsValue(state, priceCache); }
+    function achv_totalAssets(state, priceCache) { return state.cash + getWalletValueBase(state.wallet) + achv_getHoldingsValue(state, priceCache); }
+    function achv_initCap(state) { return getInitialCapitalInBase(state); }
+    function achv_ledgerValInBase(r, curBase) {
+        const rBase = (r && r.baseCurrency) || 'TWD';
+        return {
+            total: convertAmount((r && r.total) || 0, rBase, curBase),
+            fee: convertAmount((r && r.fee) || 0, rBase, curBase),
+            realizedPnL: (r && typeof r.realizedPnL === 'number') ? convertAmount(r.realizedPnL, rBase, curBase) : null
+        };
+    }
 
     const ACHV_TIERS = [
         { key: 'bronze',   label: '銅',  icon: '<i class="fa-solid fa-star achv-star-bronze"></i>' },
@@ -27,13 +36,14 @@
     // 產生同一成就類別的四個級別（銅/銀/金/白金），thresholds 依序對應
     // metricFn(state, priceCache) 回傳「目前數值」，用來跟每一級的 threshold 比對是否達成，
     // 同時也提供給畫面計算進度條百分比（家族只顯示單一目標，故需要保留原始數值而非只有布林值）
-    function achv_makeTiered(idPrefix, name, descFn, thresholds, metricFn) {
+    function achv_makeTiered(idPrefix, name, descFn, thresholds, metricFn, unit) {
         return ACHV_TIERS.map((tier, i) => ({
             id: `${idPrefix}_${tier.key}`,
             family: idPrefix,
             familyName: name,
             tierIndex: i,
             tier: tier.key,
+            unit: unit || '',
             name: `${name}・${tier.label}`,
             description: descFn(thresholds[i], i),
             icon: tier.icon,
@@ -45,29 +55,49 @@
     const HIDDEN_ICON = '<i class="fa-solid fa-gem diamond-gem"></i>';
 
     const achievementsConfig = [
-        // 【資本巨獸】總資產（現金＋庫存市值）達門檻
+        // 【資本巨獸】總資產（現金＋貨幣庫存＋持股估值）達初始本金倍數門檻
         ...achv_makeTiered('capital_beast', '資本巨獸',
-            (th) => `總資產（現金＋庫存市值）達到 NT$${th.toLocaleString()}`,
-            [1200000, 2000000, 5000000, 100000000],
-            (state, priceCache) => achv_totalAssets(state, priceCache)),
+            (th) => `總資產（現金＋庫存市值）達到初始本金的 ${th.toFixed(2)} 倍`,
+            [1.20, 2.00, 5.00, 100.00],
+            (state, priceCache) => achv_totalAssets(state, priceCache) / achv_initCap(state),
+            'multiple'),
 
-        // 【一擊必殺】單筆 SELL 的 realizedPnL 達門檻
+        // 【一擊必殺】單筆 SELL 的 realizedPnL 達初始本金倍數門檻
         ...achv_makeTiered('one_shot_kill', '一擊必殺',
-            (th) => `單筆賣出實現獲利超過 NT$${th.toLocaleString()}`,
-            [50000, 200000, 1000000, 3000000],
-            (state) => (state.ledger || []).reduce((max, r) => (r.action === 'SELL' && typeof r.realizedPnL === 'number' && r.realizedPnL > max) ? r.realizedPnL : max, 0)),
+            (th) => `單筆賣出實現獲利超過初始本金的 ${th.toFixed(2)} 倍`,
+            [0.05, 0.20, 1.00, 3.00],
+            (state) => {
+                const curBase = getBaseCurrency(state), cap = achv_initCap(state);
+                const maxPnl = (state.ledger || []).reduce((max, r) => {
+                    if (r.action !== 'SELL' || typeof r.realizedPnL !== 'number') return max;
+                    const pnl = achv_ledgerValInBase(r, curBase).realizedPnL;
+                    return (pnl !== null && pnl > max) ? pnl : max;
+                }, 0);
+                return maxPnl / cap;
+            },
+            'multiple'),
 
-        // 【造市商】ledger 全部 total（買+賣）加總達門檻
+        // 【造市商】ledger 全部 total（買+賣）加總達初始本金倍數門檻
         ...achv_makeTiered('market_maker', '造市商',
-            (th) => `累積買賣交易總額達到 NT$${th.toLocaleString()}`,
-            [5000000, 20000000, 100000000, 500000000],
-            (state) => (state.ledger || []).reduce((sum, r) => sum + (r.total || 0), 0)),
+            (th) => `累積買賣交易總額達到初始本金的 ${th.toFixed(2)} 倍`,
+            [5.00, 20.00, 100.00, 500.00],
+            (state) => {
+                const curBase = getBaseCurrency(state), cap = achv_initCap(state);
+                const sum = (state.ledger || []).reduce((acc, r) => acc + achv_ledgerValInBase(r, curBase).total, 0);
+                return sum / cap;
+            },
+            'multiple'),
 
-        // 【被動收入】dividends 的 amountTWD 加總達門檻
+        // 【被動收入】累積股息收入達初始本金倍數門檻
         ...achv_makeTiered('passive_income', '被動收入',
-            (th) => `累積股息收入達到 NT$${th.toLocaleString()}`,
-            [5000, 50000, 200000, 1000000],
-            (state) => (state.dividends || []).reduce((sum, d) => sum + (d.amountTWD || 0), 0)),
+            (th) => `累積股息收入達到初始本金的 ${th.toFixed(2)} 倍`,
+            [0.01, 0.05, 0.20, 1.00],
+            (state) => {
+                const curBase = getBaseCurrency(state), cap = achv_initCap(state);
+                const sum = (state.dividends || []).reduce((acc, d) => acc + convertAmount(d.amountTWD || 0, d.baseCurrency || 'TWD', curBase), 0);
+                return sum / cap;
+            },
+            'multiple'),
 
         // 【常勝將軍】依時間排序的 SELL 紀錄中，連續 realizedPnL > 0 的最長連勝次數達門檻
         ...achv_makeTiered('winning_streak', '常勝將軍',
@@ -97,16 +127,17 @@
                 return maxSpan;
             }),
 
-        // 【資產配置大師】單一持股市值 > 10,000 的 Ticker 數量達門檻
+        // 【資產配置大師】單一持股市值超過初始本金 0.01 倍的 Ticker 數量達門檻
         ...achv_makeTiered('asset_allocation_master', '資產配置大師',
-            (th) => `同時持有 ${th} 檔市值超過 NT$10,000 的標的`,
+            (th) => `同時持有 ${th} 檔市值超過初始本金 0.01 倍的標的`,
             [5, 10, 20, 50],
             (state, priceCache) => {
+                const minVal = achv_initCap(state) * 0.01;
                 let count = 0;
                 for (const t in state.holdings) {
                     const h = state.holdings[t], rate = getCurrencyMultiplier(t);
                     const price = (priceCache && priceCache[t]) || h.avgPrice;
-                    if (h.shares * price * rate > 10000) count++;
+                    if (h.shares * price * rate > minVal) count++;
                 }
                 return count;
             }),
@@ -117,9 +148,13 @@
             name: '券商的乾爹',
             description: '賺的錢全拿去繳手續費和稅了，營業員感謝你這個月幫他扛業績。',
             condition: (state) => {
-                const totalFeeTax = (state.ledger || []).reduce((sum, r) => sum + (r.fee || 0), 0);
-                const totalProfit = (state.ledger || []).reduce((sum, r) => sum + (typeof r.realizedPnL === 'number' ? r.realizedPnL : 0), 0);
-                return totalFeeTax >= 3000 && totalFeeTax > totalProfit;
+                const curBase = getBaseCurrency(state), cap = achv_initCap(state);
+                const totalFeeTax = (state.ledger || []).reduce((sum, r) => sum + achv_ledgerValInBase(r, curBase).fee, 0);
+                const totalProfit = (state.ledger || []).reduce((sum, r) => {
+                    const pnl = achv_ledgerValInBase(r, curBase).realizedPnL;
+                    return sum + (pnl !== null ? pnl : 0);
+                }, 0);
+                return totalFeeTax >= cap * 0.003 && totalFeeTax > totalProfit;
             },
         },
         {
@@ -128,7 +163,8 @@
             description: '資金利用率 99%，不是別墅靠海，就是吃土度日。',
             condition: (state, priceCache) => {
                 const nav = achv_totalAssets(state, priceCache);
-                return Object.keys(state.holdings).length > 0 && nav > 0 && state.cash < nav * 0.01;
+                const cashAndWallet = state.cash + getWalletValueBase(state.wallet);
+                return Object.keys(state.holdings).length > 0 && nav > 0 && cashAndWallet < nav * 0.01;
             },
         },
         {
@@ -254,6 +290,9 @@
             let value = 0;
             try { value = progressTier.metricFn(state, globalPriceCache); } catch (e) { value = 0; }
             const pct = isMaxed ? 100 : Math.max(0, Math.min(100, (value / progressTier.threshold) * 100));
+            const progressText = isMaxed
+                ? (progressTier.unit === 'multiple' ? `${value.toFixed(2)} 倍 · 已達成最高品質` : '已達成最高品質')
+                : (progressTier.unit === 'multiple' ? `${value.toFixed(2)} 倍 / ${progressTier.threshold.toFixed(2)} 倍（${Math.floor(pct)}%）` : `${Math.floor(pct)}%`);
 
             return `<div class="glass-panel achv-card ${isLocked ? 'locked' : ''}" style="padding:14px; display:flex; gap:12px; align-items:flex-start; ${isMaxed ? `border-color:${badgeColor}40;` : ''}">
                 <div style="font-size:26px; flex-shrink:0; width:32px; text-align:center;">${badgeIcon}</div>
@@ -267,7 +306,7 @@
                     <div style="margin-top:8px; height:5px; border-radius:3px; background:rgba(255,255,255,0.08); overflow:hidden;">
                         <div style="height:100%; width:${pct}%; background:${barColor}; box-shadow:0 0 6px ${barColor}88; transition:width 0.4s ease;"></div>
                     </div>
-                    <div style="font-size:10px; color:#666; margin-top:3px; text-align:right;">${isMaxed ? '已達成最高品質' : `${Math.floor(pct)}%`}</div>
+                    <div style="font-size:10px; color:#666; margin-top:3px; text-align:right; font-family:monospace;">${progressText}</div>
                 </div>
             </div>`;
         });

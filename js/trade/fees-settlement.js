@@ -5,12 +5,13 @@
     function stepShares(delta) { sharesInput.value = Math.max(1, (parseFloat(sharesInput.value) || 0) + delta); validateSharesInput(); }
     
     // 💱 買進某代號時的可用購買力（以「該標的原生計價幣別」為單位）：
-    // 優先使用貨幣庫存中同幣別的餘額，不足的部分視為可即時以台幣現金換匯補足。
+    // 優先使用貨幣庫存中同幣別的餘額，不足的部分視為可即時以主要貨幣現金換匯補足。
     function getAvailableBuyingPowerNative(ticker) {
+        const baseCur = getBaseCurrency();
         const curr = getCurrencyForTicker(ticker), rate = getCurrencyMultiplier(ticker);
         // 🗓️ 扣除「待交割」的賣出款項：交割日前不可用於買進
-        const availCash = getAvailableCurrencyBalance('TWD');
-        if (curr === 'TWD') return availCash;
+        const availCash = getAvailableCurrencyBalance(baseCur);
+        if (curr === baseCur) return availCash;
         return getAvailableCurrencyBalance(curr) + (availCash / rate);
     }
 
@@ -201,8 +202,12 @@
             const r = state.ledger[i];
             if (r.action !== 'SELL' || !r.settleAt || r.settleAt <= now) continue;
             if (r.timestamp > now) continue;
-            if (cur === 'TWD') { if (!r.walletCurrency) sum += r.total; }
-            else if (r.walletCurrency === cur) sum += (r.walletCreditNative || 0);
+            const recBase = r.baseCurrency || 'TWD';
+            if (!r.walletCurrency) {
+                if (cur === recBase) sum += r.total;
+            } else if (r.walletCurrency === cur) {
+                sum += (r.walletCreditNative || 0);
+            }
         }
         return sum;
     }
@@ -212,8 +217,13 @@
         for (let i = 0; i < state.ledger.length; i++) {
             const r = state.ledger[i];
             if (r.action !== 'BUY' || !r.settleAt || r.settleAt <= now || r.timestamp > now) continue;
-            if (cur === 'TWD') sum += r.walletCurrency ? (r.cashSpendTWD || 0) : (r.total || 0);
-            else if (r.walletCurrency === cur) sum += (r.walletSpendNative || 0);
+            const recBase = r.baseCurrency || 'TWD';
+            if (r.walletCurrency) {
+                if (cur === recBase) sum += (r.cashSpendBase !== undefined ? r.cashSpendBase : (r.cashSpendTWD || 0));
+                if (r.walletCurrency === cur) sum += (r.walletSpendNative || 0);
+            } else if (cur === recBase) {
+                sum += (r.total || 0);
+            }
         }
         return sum;
     }
@@ -313,8 +323,7 @@
             tl.innerHTML = h;
         }
         const now2 = _feeNowMs(), pend = state.ledger.filter(r => (r.action === 'SELL' || r.action === 'BUY') && r.settleAt && r.settleAt > now2 && r.timestamp <= now2);
-        feeUiEl('fx-pending').innerHTML = pend.length ? pend.slice(0, 20).map(r => { const buy = r.action === 'BUY', c = r.walletCurrency || 'TWD', amt = buy ? (r.walletCurrency ? (r.walletSpendNative || 0) + (r.cashSpendTWD || 0) / (r.rate || 1) : r.total) : (r.walletCurrency ? (r.walletCreditNative || 0) : r.total); return `<div class="fx-pending-row"><span>${r.ticker}　${fmt(r.settleAt)} ${buy ? '扣款' : '入帳'}</span><span>${buy ? '−' : '+'}${c} ${fmtFeeMoney(c, amt)}</span></div>`; }).join('') : '目前沒有待交割款項';
-        feeUiEl('fx-pending').innerHTML = pend.length ? pend.slice(0, 20).map(r => { const c = r.walletCurrency || 'TWD', amt = r.walletCurrency ? (r.walletCreditNative || 0) : r.total; return `<div class="fx-pending-row"><span>${r.ticker}　${fmt(r.settleAt)} 入帳</span><span>${c} ${fmtFeeMoney(c, amt)}</span></div>`; }).join('') : '目前沒有待交割款項';
+        feeUiEl('fx-pending').innerHTML = pend.length ? pend.slice(0, 20).map(r => { const buy = r.action === 'BUY', recBase = r.baseCurrency || 'TWD', c = r.walletCurrency || recBase, cashSpend = r.cashSpendBase !== undefined ? r.cashSpendBase : (r.cashSpendTWD || 0), amt = buy ? (r.walletCurrency ? (r.walletSpendNative || 0) + cashSpend / (r.rate || 1) : r.total) : (r.walletCurrency ? (r.walletCreditNative || 0) : r.total); return `<div class="fx-pending-row"><span>${r.ticker}　${fmt(r.settleAt)} ${buy ? '扣款' : '入帳'}</span><span>${buy ? '−' : '+'}${c} ${fmtFeeMoney(c, amt)}</span></div>`; }).join('') : '目前沒有待交割款項';
     }
     function refreshFeeSettingsUI() {
         if (!feeUiEl('fx-tabs')) return;
@@ -404,14 +413,15 @@
         const maxBuy = maxAffordableShares(currentTicker, buyingPower, getEffectivePrice()); const holding = state.holdings[currentTicker]?.shares || 0;
         document.getElementById("holding-shares-display").innerText = holding.toLocaleString();
 
-        // 💰 現金／外幣錢包可用餘額：改為兩種情況都顯示——台幣標的顯示現金餘額，非台幣標的顯示對應外幣錢包餘額
+        // 💰 現金／外幣錢包可用餘額：主要貨幣標的顯示主要現金餘額，其他幣別標的顯示對應外幣錢包餘額
         const walletIndicator = document.getElementById("wallet-balance-indicator"), walletIndicatorVal = document.getElementById("wallet-balance-indicator-val"), walletIndicatorLabel = document.getElementById("wallet-balance-indicator-label");
         if (walletIndicator) {
+            const baseCur = getBaseCurrency();
             const curr = getCurrencyForTicker(currentTicker);
-            if (curr === 'TWD') {
+            if (curr === baseCur) {
                 walletIndicatorLabel.innerHTML = `<i class="fa-solid fa-wallet"></i> 現金可用`;
-                const pendTWD = getPendingSettlement('TWD'), payTWD = getPendingBuyPayable('TWD');
-                walletIndicatorVal.innerText = `NT$ ${Math.floor(state.cash - pendTWD).toLocaleString()}` + ((pendTWD > 0.5 || payTWD > 0.5) ? `（${payTWD > 0.5 ? '待付款 ' + Math.floor(payTWD).toLocaleString() : ''}${payTWD > 0.5 && pendTWD > 0.5 ? '、' : ''}${pendTWD > 0.5 ? '待入帳 ' + Math.floor(pendTWD).toLocaleString() : ''}）` : '');
+                const pendBase = getPendingSettlement(baseCur), payBase = getPendingBuyPayable(baseCur);
+                walletIndicatorVal.innerText = `${baseCur} ${Math.floor(state.cash - pendBase).toLocaleString()}` + ((pendBase > 0.5 || payBase > 0.5) ? `（${payBase > 0.5 ? '待付款 ' + Math.floor(payBase).toLocaleString() : ''}${payBase > 0.5 && pendBase > 0.5 ? '、' : ''}${pendBase > 0.5 ? '待入帳 ' + Math.floor(pendBase).toLocaleString() : ''}）` : '');
             } else {
                 walletIndicatorLabel.innerHTML = `<i class="fa-solid fa-wallet"></i> 外幣錢包可用`;
                 const pendF = getPendingSettlement(curr), payF = getPendingBuyPayable(curr), _f = (n) => n.toLocaleString(undefined, {maximumFractionDigits:2});

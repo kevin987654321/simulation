@@ -243,7 +243,7 @@
             ['14日 RSI', (rsi !== null && rsi !== undefined) ? rsi.toFixed(1) : '--', rsiColor],
             ['持有數量', h.shares + ' 股'],
             ['買入均價', fmtPrice(h.avgPrice)],
-            ['買入總成本(TWD)', '$' + totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]
+            [`買入總成本(${getBaseCurrency()})`, '$' + totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]
         ];
         document.getElementById('detail-info-grid').innerHTML = rows.map(([label, val, color]) =>
             `<div class="detail-info-cell"><span class="detail-info-label">${escapeHtml(label)}</span><span class="detail-info-value"${color ? ` style="color:${color};"` : ''}>${escapeHtml(String(val))}</span></div>`

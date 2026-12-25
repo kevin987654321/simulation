@@ -9,6 +9,7 @@
     // ============================================================
     function executeTradeCore(ticker, mode, s, price, opts) {
         opts = opts || {};
+        const baseCur = getBaseCurrency();
         const rate = getCurrencyMultiplier(ticker), origSubtotal = s * price;
         const _tc = computeTradeCosts(ticker, origSubtotal, s, mode);
         const origFee = _tc.fee;
@@ -20,32 +21,32 @@
 
         if (mode === 'BUY') {
             const curr = getCurrencyForTicker(ticker), nativeCost = origSubtotal + origFee;
-            let walletSpendNative = 0, cashSpendTWD = 0;
-            if (curr === 'TWD') {
-                if (nativeCost > getAvailableCurrencyBalance('TWD') + 1e-6) return { success: false, reason: 'cash' };
-                cashSpendTWD = nativeCost; state.cash -= cashSpendTWD;
+            let walletSpendNative = 0, cashSpendBase = 0;
+            if (curr === baseCur) {
+                if (nativeCost > getAvailableCurrencyBalance(baseCur) + 1e-6) return { success: false, reason: 'cash' };
+                cashSpendBase = nativeCost; state.cash -= cashSpendBase;
             } else {
                 const walletAvail = getAvailableCurrencyBalance(curr);
-                const buyingPowerNative = walletAvail + (getAvailableCurrencyBalance('TWD') / rate);
+                const buyingPowerNative = walletAvail + (getAvailableCurrencyBalance(baseCur) / rate);
                 if (nativeCost > buyingPowerNative + 1e-6) return { success: false, reason: 'cash' };
                 walletSpendNative = Math.min(walletAvail, nativeCost);
                 const shortfallNative = nativeCost - walletSpendNative;
-                if (shortfallNative > 0) { cashSpendTWD = shortfallNative * rate; state.cash -= cashSpendTWD; }
+                if (shortfallNative > 0) { cashSpendBase = shortfallNative * rate; state.cash -= cashSpendBase; }
                 adjustCurrencyBalance(curr, -walletSpendNative);
             }
             if(!state.holdings[ticker]) state.holdings[ticker] = { shares: 0, avgPrice: 0 };
             const h = state.holdings[ticker], origTotalSpend = origSubtotal + origFee;
             h.avgPrice = ((h.shares * h.avgPrice) + origTotalSpend) / (h.shares + s); h.shares += s;
-            state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "BUY", ticker: ticker, price: price, shares: s, fee: twdFee, total: twdTotalSpend, realizedPnL: null, rate: rate, origTotalSpend: origTotalSpend, walletCurrency: curr !== 'TWD' ? curr : undefined, walletSpendNative: curr !== 'TWD' ? walletSpendNative : undefined, cashSpendTWD: curr !== 'TWD' ? cashSpendTWD : undefined, orderType: opts.orderType, settleAt: computeSettleAt(ticker, timestamp) });
-            return { success: true, curr, walletSpendNative, twdTotalSpend };
+            state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "BUY", ticker: ticker, price: price, shares: s, fee: twdFee, total: twdTotalSpend, realizedPnL: null, rate: rate, baseCurrency: baseCur, origTotalSpend: origTotalSpend, walletCurrency: curr !== baseCur ? curr : undefined, walletSpendNative: curr !== baseCur ? walletSpendNative : undefined, cashSpendBase: curr !== baseCur ? cashSpendBase : undefined, cashSpendTWD: curr !== baseCur ? cashSpendBase : undefined, orderType: opts.orderType, settleAt: computeSettleAt(ticker, timestamp) });
+            return { success: true, curr, baseCur, walletSpendNative, twdTotalSpend };
         } else {
             const h = state.holdings[ticker]; if(!h || h.shares < s) return { success: false, reason: 'shares' };
             const curr = getCurrencyForTicker(ticker), netNative = origSubtotal - origFee - origTax;
-            if (curr === 'TWD') { state.cash += twdTotalGet; } else { adjustCurrencyBalance(curr, netNative); }
+            if (curr === baseCur) { state.cash += twdTotalGet; } else { adjustCurrencyBalance(curr, netNative); }
             const costBasisTWD = s * h.avgPrice * rate, realizedPnL = twdTotalGet - costBasisTWD;
             h.shares -= s; if(h.shares === 0) delete state.holdings[ticker];
-            state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "SELL", ticker: ticker, price: price, shares: s, fee: twdFee + twdTax, total: twdTotalGet, realizedPnL: realizedPnL, rate: rate, walletCurrency: curr !== 'TWD' ? curr : undefined, walletCreditNative: curr !== 'TWD' ? netNative : undefined, orderType: opts.orderType, settleAt: computeSettleAt(ticker, timestamp) });
-            return { success: true, curr, netNative, twdTotalGet };
+            state.ledger.unshift({ time: tradeTime, timestamp: timestamp, action: "SELL", ticker: ticker, price: price, shares: s, fee: twdFee + twdTax, total: twdTotalGet, realizedPnL: realizedPnL, rate: rate, baseCurrency: baseCur, walletCurrency: curr !== baseCur ? curr : undefined, walletCreditNative: curr !== baseCur ? netNative : undefined, orderType: opts.orderType, settleAt: computeSettleAt(ticker, timestamp) });
+            return { success: true, curr, baseCur, netNative, twdTotalGet };
         }
     }
 
@@ -107,23 +108,25 @@
         // 🛡️ 幣別未知風險攔截：代碼後綴不在系統已知的市場清單中，代表計價幣別是用美金 Fallback「猜測」出來的，
         // 若該代碼實際上是其他幣別計價（如 CAD/AUD/EUR/INR），直接執行會用錯誤匯率算出離譜的 NAV。
         // 交易前強制跳出警告並要求使用者明確確認，避免帳戶淨值被靜默污染。
+        const baseCur = getBaseCurrency();
         if (isCurrencySuffixUnrecognized(currentTicker)) {
-            const proceed = confirm(`⚠️ 無法辨識「${currentTicker}」的交易所後綴，系統暫時無法判斷正確計價幣別，將暫以美金匯率（約 ${currentUSDTWD}）換算。\n\n若此代碼實際上並非美元計價，換算出的金額將會嚴重錯誤！\n\n請確認代碼是否輸入正確，或聯絡開發者新增此市場支援。\n\n仍要以美金匯率繼續執行此筆交易嗎？`);
+            const usdToBase = getFxRate('USD', baseCur).toFixed(4);
+            const proceed = confirm(`⚠️ 無法辨識「${currentTicker}」的交易所後綴，系統暫時無法判斷正確計價幣別，將暫以美元兌 ${baseCur} 匯率（約 ${usdToBase}）換算。\n\n若此代碼實際上並非美元計價，換算出的金額將會嚴重錯誤！\n\n請確認代碼是否輸入正確，或聯絡開發者新增此市場支援。\n\n仍要以美元匯率繼續執行此筆交易嗎？`);
             if (!proceed) { validateSharesInput(); return; }
         }
         let s = parseFloat(sharesInput.value); if(!s || s <= 0) { validateSharesInput(); return; }
 
         const result = executeTradeCore(currentTicker, tradeMode, s, currentRealPrice, {});
         if (!result.success) {
-            alert(result.reason === 'cash' ? (getCurrencyForTicker(currentTicker) === 'TWD' ? "現有現金不足！" : `「${getCurrencyForTicker(currentTicker)}」貨幣庫存與現有台幣現金合計不足！`) : "持股數量不足！");
+            alert(result.reason === 'cash' ? (getCurrencyForTicker(currentTicker) === baseCur ? "現有現金不足！" : `「${getCurrencyForTicker(currentTicker)}」貨幣庫存與現有 ${baseCur} 現金合計不足！`) : "持股數量不足！");
             validateSharesInput(); return;
         }
 
         if (tradeMode === 'BUY') {
-            const walletNote = (result.curr !== 'TWD' && result.walletSpendNative > 0) ? `（含使用貨幣庫存 ${result.curr} ${result.walletSpendNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
+            const walletNote = (result.curr !== result.baseCur && result.walletSpendNative > 0) ? `（含使用貨幣庫存 ${result.curr} ${result.walletSpendNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
             triggerDynamicFeedback(`成功買進 ${s} 股 ${currentTicker}${walletNote}`, 'buy', document.getElementById('exec-trade-btn'), `+${s} Shares`);
         } else {
-            const walletNote = result.curr !== 'TWD' ? `（已存入貨幣庫存 ${result.curr} ${result.netNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
+            const walletNote = result.curr !== result.baseCur ? `（已存入貨幣庫存 ${result.curr} ${result.netNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
             triggerDynamicFeedback(`成功賣出 ${s} 股 ${currentTicker}${walletNote}`, 'sell', document.getElementById('exec-trade-btn'), `+$${Math.floor(result.twdTotalGet).toLocaleString()}`);
         }
 
@@ -136,7 +139,9 @@
     // 送出模擬限價單：不立即扣款/扣股，僅記錄委託，待背景報價輪詢偵測到價格觸價時自動成交（見 checkLimitOrders）
     async function placeLimitOrder() {
         if (isCurrencySuffixUnrecognized(currentTicker)) {
-            const proceed = confirm(`⚠️ 無法辨識「${currentTicker}」的交易所後綴，系統暫時無法判斷正確計價幣別，將暫以美金匯率（約 ${currentUSDTWD}）換算。\n\n若此代碼實際上並非美元計價，換算出的金額將會嚴重錯誤！\n\n仍要以美金匯率繼續送出此筆限價單嗎？`);
+            const baseCur = getBaseCurrency();
+            const usdToBase = getFxRate('USD', baseCur).toFixed(4);
+            const proceed = confirm(`⚠️ 無法辨識「${currentTicker}」的交易所後綴，系統暫時無法判斷正確計價幣別，將暫以美元兌 ${baseCur} 匯率（約 ${usdToBase}）換算。\n\n若此代碼實際上並非美元計價，換算出的金額將會嚴重錯誤！\n\n仍要以美元匯率繼續送出此筆限價單嗎？`);
             if (!proceed) { validateSharesInput(); return; }
         }
         let s = parseFloat(sharesInput.value); if(!s || s <= 0) { validateSharesInput(); return; }

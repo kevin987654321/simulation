@@ -2,7 +2,41 @@
 // 自 index.html 拆出的傳統 <script>（非 ES module），與其他檔案共用全域作用域；載入順序見 index.html。
 
     const DATA_KEY = "ACORNTRADE_MANUAL_DATA";
-    let state = { cash: 1000000, wallet: {}, holdings: {}, ledger: [], dividends: [], lastDividendCheck: 0, splits: [], lastSplitCheck: 0, lastModified: 0, recentTickers: ["NVDA", "2330.TW", "TSLA"], cardTickers: ["NVDA", "2330.TW"], navHistory: { timestamps: [], labels: [], data: [] }, stopLoss: { enabled: false, percent: 10 }, limitOrders: [], conditionalOrders: [], dcaPlans: [], lastActiveAt: 0, cardTags: {}, dripEnabled: false, unlockedAchievements: [], friends: [], achvShowcase: [], practiceDrills: [] };
+    function createFreshAccountState(opts) {
+        opts = opts || {};
+        const baseCur = (typeof opts.baseCurrency === 'string' && opts.baseCurrency.trim()) ? opts.baseCurrency.trim().toUpperCase() : 'TWD';
+        const initCap = (typeof opts.initialCapital === 'number' && isFinite(opts.initialCapital) && opts.initialCapital > 0) ? opts.initialCapital : 1000000;
+        const initCur = (typeof opts.initialCapitalCurrency === 'string' && opts.initialCapitalCurrency.trim()) ? opts.initialCapitalCurrency.trim().toUpperCase() : baseCur;
+        return {
+            baseCurrency: baseCur,
+            initialCapital: initCap,
+            initialCapitalCurrency: initCur,
+            cash: initCap,
+            wallet: {},
+            holdings: {},
+            ledger: [],
+            dividends: [],
+            lastDividendCheck: 0,
+            splits: [],
+            lastSplitCheck: 0,
+            lastModified: 0,
+            recentTickers: ["NVDA", "2330.TW", "TSLA"],
+            cardTickers: ["NVDA", "2330.TW"],
+            navHistory: { timestamps: [], labels: [], data: [] },
+            stopLoss: { enabled: false, percent: 10 },
+            limitOrders: [],
+            conditionalOrders: [],
+            dcaPlans: [],
+            lastActiveAt: 0,
+            cardTags: {},
+            dripEnabled: false,
+            unlockedAchievements: [],
+            friends: [],
+            achvShowcase: [],
+            practiceDrills: []
+        };
+    }
+    let state = createFreshAccountState();
     let stopLossAlertShown = false; // 避免同一次觸發反覆彈出警示，虧損回復到門檻之上才會重置
     let currentTicker = localStorage.getItem('LAST_SELECTED_TICKER') || "NVDA";
 

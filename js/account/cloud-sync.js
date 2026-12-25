@@ -869,6 +869,9 @@
         let importedState = null;
         try { importedState = JSON.parse(result.stateJSON); } catch (e) { importedState = null; }
         if (!importedState) { triggerDynamicFeedback('雲端資料格式錯誤，無法還原', 'sell', null, null); return; }
+        importedState.baseCurrency = (typeof importedState.baseCurrency === 'string' && importedState.baseCurrency.trim()) ? importedState.baseCurrency.trim().toUpperCase() : 'TWD';
+        importedState.initialCapital = (typeof importedState.initialCapital === 'number' && isFinite(importedState.initialCapital) && importedState.initialCapital > 0) ? importedState.initialCapital : DEFAULT_INITIAL_CAPITAL;
+        importedState.initialCapitalCurrency = (typeof importedState.initialCapitalCurrency === 'string' && importedState.initialCapitalCurrency.trim()) ? importedState.initialCapitalCurrency.trim().toUpperCase() : importedState.baseCurrency;
         importedState.stopLoss = importedState.stopLoss || { enabled: false, percent: 10 };
         importedState.limitOrders = importedState.limitOrders || [];
         importedState.lastActiveAt = importedState.lastActiveAt || 0;
@@ -882,7 +885,13 @@
         const finalName = result.accountName || '雲端下載帳戶';
         // 🩹 從雲端下載的完整資料（含歷史交易紀錄）落地時，ledger 拆存進 IndexedDB，localStorage 只留輕量欄位
         persistAccountState(storageKey, importedState);
-        ACCOUNTS.push({ id, name: finalName, storageKey, hasPassword: true, passwordHash, syncEnabled: true, requirePasswordOnBoot: true, createdAt: Date.now() });
+        ACCOUNTS.push({
+            id, name: finalName, storageKey,
+            baseCurrency: importedState.baseCurrency,
+            initialCapital: importedState.initialCapital,
+            initialCapitalCurrency: importedState.initialCapitalCurrency,
+            hasPassword: true, passwordHash, syncEnabled: true, requirePasswordOnBoot: true, createdAt: Date.now()
+        });
         saveAccountsMeta();
         renderAccountManagerList();
         triggerDynamicFeedback(`已從雲端登入帳號「${finalName}」`, 'buy', null, null);

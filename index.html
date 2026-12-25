@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=16').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=17').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=16">
-    <link rel="stylesheet" href="css/glow-fx.css?v=16">
-    <link rel="stylesheet" href="css/layout.css?v=16">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=16">
-    <link rel="stylesheet" href="css/components.css?v=16">
-    <link rel="stylesheet" href="css/mobile.css?v=16">
+    <link rel="stylesheet" href="css/base.css?v=17">
+    <link rel="stylesheet" href="css/glow-fx.css?v=17">
+    <link rel="stylesheet" href="css/layout.css?v=17">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=17">
+    <link rel="stylesheet" href="css/components.css?v=17">
+    <link rel="stylesheet" href="css/mobile.css?v=17">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -54,7 +54,7 @@
 <div id="mobile-boot-splash" aria-hidden="true">
     <div id="mobile-boot-splash-logo" class="mobile-boot-splash-logo"></div>
 </div>
-<script src="js/features/boar-splash.js?v=16"></script>
+<script src="js/features/boar-splash.js?v=17"></script>
 
 <!-- 手機端極簡玻璃數字鍵盤 -->
 <div id="glass-numpad" class="glass-numpad"></div>
@@ -131,7 +131,7 @@
             </div>
             <div class="glow-line glow-line-v" style="grid-area: l2;"></div>
             <div class="stat-card" style="grid-area: area-nav;">
-                <div class="stat-title"><img src="總資產.png" width="12" height="12"> 總資產估值 (NAV)</div>
+                <div class="stat-title"><img src="總資產.png" width="12" height="12"> 總資產估值 <span id="nav-base-currency-badge" class="nav-cur-badge"></span></div>
                 <div class="stat-value" id="nav-total">$ 1,000,000</div>
             </div>
             <div class="glow-line glow-line-v" style="grid-area: l3;"></div>
@@ -771,7 +771,7 @@
                 </div>
                 <div class="table-responsive">
                     <table>
-                        <thead><tr><th>幣別</th><th>持有金額</th><th>兌台幣匯率</th><th>台幣價值</th></tr></thead>
+                        <thead><tr><th>幣別</th><th>持有金額</th><th id="currency-th-rate">兌主要貨幣匯率</th><th id="currency-th-value">主要貨幣價值</th></tr></thead>
                         <tbody id="currency-wallet-table-body"></tbody>
                     </table>
                 </div>
@@ -842,7 +842,7 @@
                         </div>
                     </div>
                     <div>
-                        <div style="font-size:11px; color:#888; margin-bottom:4px;">每期投入金額（TWD）</div>
+                        <div id="dca-amount-label" style="font-size:11px; color:#888; margin-bottom:4px;">每期投入金額</div>
                         <input type="text" id="dca-amount-input" class="mobile-num" data-decimal="true" onfocus="this.select()" placeholder="0" style="width:130px; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:0 10px; border-radius:6px; font-family:monospace; font-weight:bold; height:38px; box-sizing:border-box;">
                     </div>
                     <div>
@@ -909,7 +909,7 @@
                     <input type="text" id="tm-price" class="mobile-num" data-decimal="true" onfocus="this.select()" placeholder="自動查詢中..." style="width:100px; background:rgba(0,0,0,0.5); border:1px solid var(--color-acc); color:var(--color-acc); padding:6px; border-radius:6px; font-family:monospace; font-weight:bold; height:30px; box-sizing:border-box;">
                 </div>
                 <div>
-                    <div style="font-size:11px; color:#888; margin-bottom:4px;" title="換算台幣所使用的匯率，預設自動查詢當日歷史匯率，可手動調整以凍結交易當下實際結匯成本">結匯匯率</div>
+                    <div id="tm-fxrate-label" style="font-size:11px; color:#888; margin-bottom:4px;" title="換算主要貨幣所使用的匯率，預設自動查詢當日歷史匯率，可手動調整以凍結交易當下實際結匯成本">結匯匯率</div>
                     <input type="text" id="tm-fxrate" class="mobile-num" data-decimal="true" onfocus="this.select()" placeholder="自動查詢中..." style="width:90px; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px; border-radius:6px; font-family:monospace; height:30px; box-sizing:border-box;">
                 </div>
                 <div>
@@ -965,14 +965,14 @@
                     <span id="ledger-filter-summary" style="font-size:11px; color:#666;"></span>
                 </div>
                 <table>
-                    <thead><tr><th>時間</th><th>動作</th><th>代號</th><th>成交均價</th><th>股數</th><th>手續費/稅</th><th>交割金額(TWD)</th><th>已實現損益(TWD)</th><th>操作</th></tr></thead>
+                    <thead><tr><th>時間</th><th>動作</th><th>代號</th><th>成交均價</th><th>股數</th><th>手續費/稅</th><th id="ledger-th-total">交割金額</th><th id="ledger-th-pnl">已實現損益</th><th>操作</th></tr></thead>
                     <tbody id="ledger-table-body"></tbody>
                 </table>
                 <div class="ledger-pagination" id="ledger-pagination"></div>
             </div>
             <div class="table-responsive" id="ledger-tab-view-dividends" style="display:none;">
                 <table>
-                    <thead><tr><th>發放日期</th><th>代號</th><th>每股股息</th><th>持有股數</th><th>入帳金額(TWD)</th></tr></thead>
+                    <thead><tr><th>發放日期</th><th>代號</th><th>每股股息</th><th>持有股數</th><th id="dividends-th-amount">入帳金額</th></tr></thead>
                     <tbody id="dividends-table-body"></tbody>
                 </table>
             </div>
@@ -1011,6 +1011,16 @@
                 </div>
                 <button onclick="switchView('view-accounts', null)" style="background:rgba(0,212,255,0.15); border:1px solid var(--color-acc); color:var(--color-acc); padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">
                     管理帳號 <i class="fa-solid fa-chevron-right" style="font-size:10px;"></i>
+                </button>
+            </div>
+
+            <div class="glow-divide-top setting-item" id="setting-item-base-currency">
+                <div>
+                    <div style="font-weight:bold;">主要貨幣</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">更改主要貨幣後各貨幣餘額維持不變 · 初始本金：<span id="settings-initial-capital-label" style="color:#ccc; font-family:monospace;">--</span></div>
+                </div>
+                <button type="button" id="settings-base-currency-btn" onclick="openChangeBaseCurrencyModal()" style="background:rgba(0,212,255,0.15); border:1px solid var(--color-acc); color:var(--color-acc); padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">
+                    -- <i class="fa-solid fa-chevron-right" style="font-size:10px; margin-left:4px;"></i>
                 </button>
             </div>
 
@@ -1480,7 +1490,7 @@
                 <span style="font-size:16px; font-weight:bold;">好友</span>
                 <button onclick="addFriendByCode()" style="margin-left:auto; background:rgba(0,212,255,0.15); border:1px solid var(--color-acc); color:var(--color-acc); padding:7px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; white-space:nowrap;"><i class="fa-solid fa-user-plus"></i> 新增好友</button>
             </div>
-            <div style="font-size:11px; color:#777; margin:0 4px 12px;">輸入對方的「登入碼」(Account ID) 即可新增好友，可查看對方的成就展示櫃、資產估值及勝率。此功能需該帳號已啟用雲端同步。</div>
+            <div style="font-size:11px; color:#777; margin:0 4px 12px;">輸入對方的「登入碼」(Account ID) 即可新增好友，可查看對方的成就展示櫃、資產倍率及勝率。此功能需該帳號已啟用雲端同步。</div>
             <div id="friends-list-container" style="max-width:750px; margin:0 auto; width:100%; display:flex; flex-direction:column; gap:10px;"></div>
         </div>
 
@@ -1778,7 +1788,7 @@
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
             <div class="glass-panel" style="padding:10px; text-align:center;">
-                <div style="font-size:10.5px; color:#888;">資產估值</div>
+                <div style="font-size:10.5px; color:#888;">資產倍率（初始本金）</div>
                 <div id="friend-detail-assets" style="font-size:15px; font-weight:bold; color:var(--color-acc); margin-top:4px;">--</div>
             </div>
             <div class="glass-panel" style="padding:10px; text-align:center;">
@@ -1835,6 +1845,40 @@
                 <div id="achv-celebration-title" style="font-size:13.5px; font-weight:bold; color:#fff;"></div>
                 <div id="achv-celebration-desc" style="font-size:10.5px; color:#999; margin-top:3px; line-height:1.45;"></div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- 🌍 首次進入／新增帳號／設定更改主要貨幣 共用設定彈窗 -->
+<div id="account-setup-overlay" class="modal-overlay">
+    <div class="glass-panel modal-box" style="max-width:420px; overflow:visible;">
+        <div id="acct-setup-title" style="font-weight:bold; font-size:15px; display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-coins" style="color:var(--color-acc)"></i> 初始化帳戶設定
+        </div>
+        <div id="acct-setup-desc" style="font-size:11.5px; color:#888; line-height:1.5; margin-top:-4px;"></div>
+
+        <div id="acct-setup-name-wrap">
+            <div style="font-size:11px; color:#999; margin-bottom:5px;">帳號名稱</div>
+            <input type="text" id="acct-setup-name" class="modal-input" placeholder="請輸入帳號名稱" autocomplete="off">
+        </div>
+
+        <div>
+            <div style="font-size:11px; color:#999; margin-bottom:5px;">主要貨幣</div>
+            <select id="acct-setup-currency-select" class="modal-input acct-cur-select is-placeholder"></select>
+        </div>
+
+        <div id="acct-setup-capital-wrap">
+            <div style="font-size:11px; color:#999; margin-bottom:5px;">初始本金</div>
+            <input type="text" id="acct-setup-capital" class="modal-input mobile-num" data-decimal="true" inputmode="decimal" value="1000000" placeholder="1000000" autocomplete="off" style="font-family:monospace; font-weight:bold;">
+        </div>
+
+        <div id="acct-setup-error" style="display:none; color:var(--color-sell); font-size:11.5px;">
+            <i class="fa-solid fa-triangle-exclamation"></i> <span id="acct-setup-error-text"></span>
+        </div>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+            <button type="button" id="acct-setup-cancel" style="background:transparent; border:1px solid rgba(255,255,255,0.2); color:#aaa; padding:9px 16px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;">取消</button>
+            <button type="button" id="acct-setup-confirm" style="background:var(--color-acc); border:none; color:#000; padding:9px 18px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;">開始使用</button>
         </div>
     </div>
 </div>
@@ -2142,54 +2186,54 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=16"></script>
-<script src="js/core/fx-currency.js?v=16"></script>
-<script src="js/ui/layout-sidebar.js?v=16"></script>
-<script src="js/features/achievements.js?v=16"></script>
-<script src="js/drill/drill-state.js?v=16"></script>
-<script src="js/sim/open-simulator.js?v=16"></script>
-<script src="js/sim/relay-optimizer.js?v=16"></script>
-<script src="js/sim/sim-intraday-data.js?v=16"></script>
-<script src="js/sim/open-optimizer.js?v=16"></script>
-<script src="js/sim/regime-engine.js?v=16"></script>
-<script src="js/sim/swing-module.js?v=16"></script>
-<script src="js/sim/text-export.js?v=16"></script>
-<script src="js/drill/practice-drill.js?v=16"></script>
-<script src="js/features/friends.js?v=16"></script>
-<script src="js/ui/navigation.js?v=16"></script>
-<script src="js/charts/chart-plugins.js?v=16"></script>
-<script src="js/core/state-storage.js?v=16"></script>
-<script src="js/account/cloud-sync.js?v=16"></script>
-<script src="js/account/qr-login.js?v=16"></script>
-<script src="js/account/accounts.js?v=16"></script>
-<script src="js/core/app-data.js?v=16"></script>
-<script src="js/features/reports.js?v=16"></script>
-<script src="js/core/ledger-recalc.js?v=16"></script>
-<script src="js/features/dividends-splits.js?v=16"></script>
-<script src="js/ui/watchlist-cards.js?v=16"></script>
-<script src="js/features/ticker-detail.js?v=16"></script>
-<script src="js/features/order-flow.js?v=16"></script>
-<script src="js/features/news.js?v=16"></script>
-<script src="js/trade/ticker-search.js?v=16"></script>
-<script src="js/trade/price-history.js?v=16"></script>
-<script src="js/trade/fees-settlement.js?v=16"></script>
-<script src="js/trade/orders.js?v=16"></script>
-<script src="js/trade/dca.js?v=16"></script>
-<script src="js/ui/views.js?v=16"></script>
-<script src="js/features/ledger.js?v=16"></script>
-<script src="js/charts/charts-core.js?v=16"></script>
-<script src="js/charts/charts-render.js?v=16"></script>
-<script src="js/features/card-history.js?v=16"></script>
-<script src="js/features/boar-scene.js?v=16"></script>
-<script src="js/ui/settings-bindings.js?v=16"></script>
-<script src="js/ai/gemini-advisor.js?v=16"></script>
-<script src="js/ui/numpad.js?v=16"></script>
-<script src="js/boot/boot.js?v=16"></script>
-<script src="js/ui/glow-fx.js?v=16"></script>
-<script src="js/main.js?v=16"></script>
-<script src="js/sim/sim-hub.js?v=16"></script>
-<script src="js/sim/alpaca-key-panel.js?v=16"></script>
-<script src="js/sim/live-intraday-monitor.js?v=16"></script>
+<script src="js/ui/mobile-num-input.js?v=17"></script>
+<script src="js/core/fx-currency.js?v=17"></script>
+<script src="js/ui/layout-sidebar.js?v=17"></script>
+<script src="js/features/achievements.js?v=17"></script>
+<script src="js/drill/drill-state.js?v=17"></script>
+<script src="js/sim/open-simulator.js?v=17"></script>
+<script src="js/sim/relay-optimizer.js?v=17"></script>
+<script src="js/sim/sim-intraday-data.js?v=17"></script>
+<script src="js/sim/open-optimizer.js?v=17"></script>
+<script src="js/sim/regime-engine.js?v=17"></script>
+<script src="js/sim/swing-module.js?v=17"></script>
+<script src="js/sim/text-export.js?v=17"></script>
+<script src="js/drill/practice-drill.js?v=17"></script>
+<script src="js/features/friends.js?v=17"></script>
+<script src="js/ui/navigation.js?v=17"></script>
+<script src="js/charts/chart-plugins.js?v=17"></script>
+<script src="js/core/state-storage.js?v=17"></script>
+<script src="js/account/cloud-sync.js?v=17"></script>
+<script src="js/account/qr-login.js?v=17"></script>
+<script src="js/account/accounts.js?v=17"></script>
+<script src="js/core/app-data.js?v=17"></script>
+<script src="js/features/reports.js?v=17"></script>
+<script src="js/core/ledger-recalc.js?v=17"></script>
+<script src="js/features/dividends-splits.js?v=17"></script>
+<script src="js/ui/watchlist-cards.js?v=17"></script>
+<script src="js/features/ticker-detail.js?v=17"></script>
+<script src="js/features/order-flow.js?v=17"></script>
+<script src="js/features/news.js?v=17"></script>
+<script src="js/trade/ticker-search.js?v=17"></script>
+<script src="js/trade/price-history.js?v=17"></script>
+<script src="js/trade/fees-settlement.js?v=17"></script>
+<script src="js/trade/orders.js?v=17"></script>
+<script src="js/trade/dca.js?v=17"></script>
+<script src="js/ui/views.js?v=17"></script>
+<script src="js/features/ledger.js?v=17"></script>
+<script src="js/charts/charts-core.js?v=17"></script>
+<script src="js/charts/charts-render.js?v=17"></script>
+<script src="js/features/card-history.js?v=17"></script>
+<script src="js/features/boar-scene.js?v=17"></script>
+<script src="js/ui/settings-bindings.js?v=17"></script>
+<script src="js/ai/gemini-advisor.js?v=17"></script>
+<script src="js/ui/numpad.js?v=17"></script>
+<script src="js/boot/boot.js?v=17"></script>
+<script src="js/ui/glow-fx.js?v=17"></script>
+<script src="js/main.js?v=17"></script>
+<script src="js/sim/sim-hub.js?v=17"></script>
+<script src="js/sim/alpaca-key-panel.js?v=17"></script>
+<script src="js/sim/live-intraday-monitor.js?v=17"></script>
 
 </body>
 </html>

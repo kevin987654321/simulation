@@ -20,29 +20,34 @@
             totalCost += costBasis;
             return { ticker: t, shares: h.shares, avgPrice: h.avgPrice, breakEvenPrice: breakEvenPrice, curPrice: curP, val: val, pnl: itemPnl };
         });
-        const nav = state.cash + getWalletValueTWD() + holdingsVal;
+        const baseCur = getBaseCurrency();
+        const nav = state.cash + getWalletValueBase() + holdingsVal;
         const pnl = unrealizedPnlNet;
         const pnlPct = totalCost > 0 ? ((pnl / totalCost) * 100).toFixed(2) : "0.00";
 
-        const ledgerDetail = state.ledger.map(r => ({
-            displayTime: r.timestamp ? getFullFormattedTimeFromDate(r.timestamp) : r.time,
-            action: r.action,
-            actionText: r.action === 'BUY' ? '買進' : '賣出',
-            ticker: r.ticker,
-            price: r.price,
-            shares: r.shares,
-            fee: r.fee,
-            total: r.total,
-            realizedPnL: (r.realizedPnL !== null && r.realizedPnL !== undefined) ? r.realizedPnL : null,
-        }));
+        const ledgerDetail = state.ledger.map(r => {
+            const recBase = r.baseCurrency || 'TWD';
+            return {
+                displayTime: r.timestamp ? getFullFormattedTimeFromDate(r.timestamp) : r.time,
+                action: r.action,
+                actionText: r.action === 'BUY' ? '買進' : '賣出',
+                ticker: r.ticker,
+                price: r.price,
+                shares: r.shares,
+                fee: convertAmount(r.fee || 0, recBase, baseCur),
+                total: convertAmount(r.total || 0, recBase, baseCur),
+                realizedPnL: (r.realizedPnL !== null && r.realizedPnL !== undefined) ? convertAmount(r.realizedPnL, recBase, baseCur) : null,
+            };
+        });
 
-        return { now, nav, cash: state.cash, holdingsVal, pnl, pnlPct, holdingsDetail, ledgerDetail };
+        return { now, baseCur, nav, cash: state.cash, holdingsVal, pnl, pnlPct, holdingsDetail, ledgerDetail };
     }
 
     function formatReportAsText(data) {
         const DIV = "----------------------------------------";
+        const cur = data.baseCur || getBaseCurrency();
         let lines = [];
-        lines.push("【帳戶總覽】");
+        lines.push(`【帳戶總覽（主要貨幣：${cur}）】`);
         lines.push(DIV);
         lines.push(`總資產淨值 (NAV):   $ ${Math.floor(data.nav).toLocaleString()}`);
         lines.push(`現金餘額:           $ ${Math.floor(data.cash).toLocaleString()}`);
@@ -77,8 +82,8 @@
                 lines.push(`[${r.displayTime}] ${r.actionText} ${r.ticker}`);
                 lines.push(`  成交均價: $${r.price.toFixed(2)}　股數: ${r.shares}`);
                 lines.push(`  手續費/稅: $${r.fee.toFixed(1)}`);
-                lines.push(`  交割金額(TWD): $${Math.floor(r.total).toLocaleString()}`);
-                lines.push(`  已實現損益(TWD): ${pnlText}`);
+                lines.push(`  交割金額(${cur}): $${Math.floor(r.total).toLocaleString()}`);
+                lines.push(`  已實現損益(${cur}): ${pnlText}`);
                 lines.push(DIV);
             });
         }
@@ -95,8 +100,9 @@
     function csvRow(cells) { return cells.map(csvEscapeField).join(","); }
 
     function formatReportAsCSV(data) {
+        const cur = data.baseCur || getBaseCurrency();
         let rows = [];
-        rows.push(csvRow(["帳戶總覽"]));
+        rows.push(csvRow([`帳戶總覽（主要貨幣：${cur}）`]));
         rows.push(csvRow(["總資產淨值(NAV)", "現金餘額", "持倉總市值", "未實現總損益", "未實現損益率(%)"]));
         rows.push(csvRow([Math.floor(data.nav), Math.floor(data.cash), Math.floor(data.holdingsVal), Math.floor(data.pnl), data.pnlPct]));
         rows.push("");
@@ -113,7 +119,7 @@
         rows.push("");
 
         rows.push(csvRow([`歷史交易紀錄（共 ${data.ledgerDetail.length} 筆，依時間新到舊排序）`]));
-        rows.push(csvRow(["時間", "動作", "代號", "成交均價", "股數", "手續費/稅", "交割金額(TWD)", "已實現損益(TWD)"]));
+        rows.push(csvRow(["時間", "動作", "代號", "成交均價", "股數", "手續費/稅", `交割金額(${cur})`, `已實現損益(${cur})`]));
         if (data.ledgerDetail.length === 0) {
             rows.push(csvRow(["(尚無交易紀錄)"]));
         } else {

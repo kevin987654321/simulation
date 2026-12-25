@@ -53,22 +53,27 @@
             holdingsVal += val; 
             totalCost += costBasis; 
         }
-        const nav = state.cash + getWalletValueTWD() + holdingsVal, pnl = unrealizedPnlNet;
-        // 🩹 修復「好友資產估值只顯示現金餘額」：把主頁計算出的 NAV（含即時股價與匯率換算的庫存市值、
-        // 以及貨幣庫存台幣等值）快取進 state.totalAssetsTWD，隨帳號資料一起存本機並同步雲端，讓後端 get_public_profile /
-        // add_friend_mutual 可以直接讀這個已經算好的正確總資產，而不必自己在後端重算（後端沒有即時報價與匯率）
-        state.totalAssetsTWD = nav;
+        const baseCur = getBaseCurrency();
+        const walletValBase = getWalletValueBase();
+        const nav = state.cash + walletValBase + holdingsVal, pnl = unrealizedPnlNet;
+        const initCapBase = getInitialCapitalInBase(state);
+        const assetMultiple = initCapBase > 0 ? (nav / initCapBase) : 0;
+        // 🩹 將總資產與初始本金倍率快取於 state 同步至雲端：
+        // assetMultiple 為精確倍率；totalAssetsTWD 以 1,000,000 歸一化倍率寫入，確保既有 GAS 後端也能正確回傳好友的初始本金倍率
+        state.totalAssets = nav;
+        state.assetMultiple = Number(assetMultiple.toFixed(4));
+        state.totalAssetsTWD = assetMultiple * 1000000;
         document.getElementById("nav-total").innerText = `$ ${Math.floor(nav).toLocaleString()}`;
-        const settledCashTWD = getSettledBalance('TWD');
-        { const _pb = getPendingBuyPayable('TWD'), _ps = getPendingSettlement('TWD'), _navCashEl = document.getElementById("nav-cash");
-            _navCashEl.innerText = `$ ${Math.floor(settledCashTWD).toLocaleString()}`;
-            _navCashEl.title = (_pb > 0.5 || _ps > 0.5) ? `帳戶餘額（依交割日計）。待付款 ${Math.floor(_pb).toLocaleString()}、待入帳 ${Math.floor(_ps).toLocaleString()}；目前可用 ${Math.floor(state.cash - _ps).toLocaleString()}` : ''; }
+        const settledCashBase = getSettledBalance(baseCur);
+        { const _pb = getPendingBuyPayable(baseCur), _ps = getPendingSettlement(baseCur), _navCashEl = document.getElementById("nav-cash");
+            _navCashEl.innerText = `$ ${Math.floor(settledCashBase).toLocaleString()}`;
+            _navCashEl.title = (_pb > 0.5 || _ps > 0.5) ? `帳戶餘額（${baseCur}，依交割日計）。待付款 ${Math.floor(_pb).toLocaleString()}、待入帳 ${Math.floor(_ps).toLocaleString()}；目前可用 ${Math.floor(state.cash - _ps).toLocaleString()}` : `${baseCur} 現金餘額`; }
         document.getElementById("nav-holdings").innerText = `$ ${Math.floor(holdingsVal).toLocaleString()}`;
         document.getElementById("nav-pnl").innerText = `${pnl >= 0 ? '+' : ''}$ ${Math.floor(pnl).toLocaleString()} (${totalCost > 0 ? ((pnl/totalCost)*100).toFixed(1) : 0}%)`;
         document.getElementById("nav-pnl").style.color = pnl >= 0 ? "var(--color-up)" : "var(--color-down)";
 
-        // 極簡數值條：白色線條「可用現金餘額 + 證券庫存總值 = 100%」
-        const cashForBar = Math.max(0, settledCashTWD);
+        // 極簡數值條：白色線條「可用現金餘額（含各貨幣現金等值） + 證券庫存總值 = 100%」
+        const cashForBar = Math.max(0, settledCashBase) + Math.max(0, walletValBase);
         const holdingsForBar = Math.max(0, holdingsVal);
         const barSum = cashForBar + holdingsForBar;
         const cashBarPct = barSum > 0 ? (cashForBar / barSum) * 100 : 0;
@@ -83,6 +88,7 @@
             holdingsBarEl.style.width = `${holdingsBarPct.toFixed(2)}%`;
             holdingsBarEl.style.minWidth = (holdingsBarPct > 0 && holdingsBarPct < 2.5) ? '4px' : '0px';
         }
+        if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
 
         // 若目前正顯示「貨幣庫存」分頁，隨每輪報價/匯率刷新同步更新其內容
         if (document.getElementById('holdings-subview-currency') && document.getElementById('holdings-subview-currency').style.display !== 'none') renderCurrencyInventory();
