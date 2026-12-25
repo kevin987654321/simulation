@@ -186,9 +186,10 @@
         'cfg-timeaxis-val':      { type: 'slider', sliderId: 'cfg-timeaxis-slider' },
         'cfg-valueaxis-val':     { type: 'slider', sliderId: 'cfg-valueaxis-slider' },
         'cfg-glow-intensity-val':{ type: 'slider', sliderId: 'cfg-glow-intensity' },
-        'trade-shares':          { type: 'stepShares' },
-        'limit-price-input':     { type: 'decimal', min: 0.01, step: 0.01, decimals: 2 },
-        'sltp-trigger-price':    { type: 'decimal', min: 0.01, step: 1, decimals: 2 }
+        'trade-shares':              { type: 'stepShares' },
+        'stop-trigger-price-input':  { type: 'decimal', min: 0.01, step: 0.01, decimals: 2 },
+        'limit-price-input':         { type: 'decimal', min: 0.01, step: 0.01, decimals: 2 },
+        'sltp-trigger-price':        { type: 'decimal', min: 0.01, step: 1, decimals: 2 }
     };
 
     function adjustNumInput(input, dir) {

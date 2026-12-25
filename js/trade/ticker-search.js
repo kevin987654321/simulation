@@ -193,8 +193,12 @@
         lastFlashedPrice = null; // 💹 切換代號視為全新報價序列的開端，不應與上一檔標的的價格比較後觸發閃爍
         document.getElementById("trade-price-display").innerHTML = `<span style="font-size:14px; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i> 報價連線中...</span>`;
         document.getElementById("exec-trade-btn").disabled = true;
-        // ⏰ 切換代號時，若正處於限價輸入模式則退回市價顯示，避免沿用上一個代號的限價金額造成誤解
-        if (isLimitOrderMode) toggleLimitOrderMode();
+        // ⏰ 切換代號時保留使用者選擇的委託類型（限價／觸價／市價），清除前一代號手動填入的限價與觸發價
+        const stopInp = document.getElementById("stop-trigger-price-input");
+        if (stopInp) stopInp.value = '';
+        const limitInp = document.getElementById("limit-price-input");
+        if (limitInp) limitInp.value = '';
+        if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
         
         const pPrice = fetchRealPrice(t); 
         const pHist = fetchStockHistoryData(t, true); 

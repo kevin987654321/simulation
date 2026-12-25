@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=17').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=19').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=17">
-    <link rel="stylesheet" href="css/glow-fx.css?v=17">
-    <link rel="stylesheet" href="css/layout.css?v=17">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=17">
-    <link rel="stylesheet" href="css/components.css?v=17">
-    <link rel="stylesheet" href="css/mobile.css?v=17">
+    <link rel="stylesheet" href="css/base.css?v=19">
+    <link rel="stylesheet" href="css/glow-fx.css?v=19">
+    <link rel="stylesheet" href="css/layout.css?v=19">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=19">
+    <link rel="stylesheet" href="css/components.css?v=19">
+    <link rel="stylesheet" href="css/mobile.css?v=19">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -54,7 +54,7 @@
 <div id="mobile-boot-splash" aria-hidden="true">
     <div id="mobile-boot-splash-logo" class="mobile-boot-splash-logo"></div>
 </div>
-<script src="js/features/boar-splash.js?v=17"></script>
+<script src="js/features/boar-splash.js?v=19"></script>
 
 <!-- 手機端極簡玻璃數字鍵盤 -->
 <div id="glass-numpad" class="glass-numpad"></div>
@@ -957,6 +957,7 @@
                         <option value="">全部類型</option>
                         <option value="MARKET">市價單</option>
                         <option value="LIMIT">限價單</option>
+                        <option value="STOP">觸價單</option>
                         <option value="DCA">定期定額</option>
                         <option value="SLTP">停損/停利</option>
                         <option value="ODDLOT">碎股折算</option>
@@ -1152,6 +1153,10 @@
             <div class="glow-divide-top setting-item">
                 <div><div style="font-weight:bold;">紅綠反轉</div><div style="font-size:11px; color:#777; margin-top:2px;">預設綠漲紅跌，開啟為紅漲綠跌</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-color-invert"><span class="slider"></span></label>
+            </div>
+            <div class="glow-divide-top setting-item" id="trade-btn-color-invert-wrapper">
+                <div><div style="font-weight:bold;">買賣按鈕適配紅綠反轉</div><div style="font-size:11px; color:#777; margin-top:2px;">獨立設定：開啟後，當「紅綠反轉」啟用時，下單區的買進／賣出按鈕將同步切換為紅買綠賣並最佳化文字與光暈對比</div></div>
+                <label class="switch"><input type="checkbox" id="cfg-trade-btn-color-invert"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item">
                 <div><div style="font-weight:bold;">圖表動態十字輔助線</div><div style="font-size:11px; color:#777; margin-top:2px;">滑動時，顯示垂直輔助線</div></div>
@@ -2076,17 +2081,9 @@
 </div>
 
 <div id="shared-trade-panel" class="glass-panel trade-panel">
-    <div class="panel-header">
-        <span><img src="終端.png" width="14" height="14"> 即時報價與下單</span>
-        <button id="limit-order-toggle-btn" class="limit-order-toggle-btn" onclick="toggleLimitOrderMode()" title="模擬限價單">
-            <i class="fa-regular fa-clock"></i>
-        </button>
-    </div>
-
-    <div>
+    <div class="trade-top-row">
         <div class="custom-select-wrapper" id="ticker-select-wrapper">
             <div class="select-input-box">
-                <i class="fa-solid fa-magnifying-glass" style="color:#666; font-size:12px; margin-right:8px;"></i>
                 <input type="text" id="trade-ticker" value="NVDA" autocomplete="off" placeholder="搜尋代號">
                 <button class="select-dropdown-btn" onclick="toggleTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
             </div>
@@ -2101,48 +2098,62 @@
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="mode-toggle-group">
-        <button id="mode-btn-buy" class="mode-toggle-btn buy active" onclick="setTradeMode('BUY')">BUY</button>
-        <button id="mode-btn-sell" class="mode-toggle-btn sell" onclick="setTradeMode('SELL')">SELL</button>
+        <div class="mode-toggle-group">
+            <button id="mode-btn-buy" class="mode-toggle-btn buy active" onclick="setTradeMode('BUY')">BUY</button>
+            <button id="mode-btn-sell" class="mode-toggle-btn sell" onclick="setTradeMode('SELL')">SELL</button>
+        </div>
     </div>
 
     <div class="price-rsi-container">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-                <div id="trade-price-display" style="font-size:20px; font-weight:800; font-family:monospace; color:#fff;">$ ----</div>
-                <!-- ⏰ 模擬限價單輸入框：點擊標題右上角時鐘圖示後顯示，取代現價顯示。
-                     改用與 App 內其他數字輸入框一致的 class="mobile-num" data-decimal="true"（text 型別），
-                     手機上才能正確觸發自訂玻璃數字小鍵盤（原生 type="number" 在此 App 環境下小鍵盤不會正常彈出）；
-                     上下鍵／滑鼠滾輪調整已統一註冊於 NUM_ADJUST_CONFIG（見下方 script），與其他欄位共用同一套邏輯。 -->
-                <input type="text" id="limit-price-input" class="limit-price-input mobile-num" data-decimal="true" style="display:none;"
-                    placeholder="輸入限價"
-                    oninput="onLimitPriceInput()" onfocus="this.select()">
+        <div class="trade-price-row">
+            <div class="trade-price-col">
+                <div id="trade-price-display" style="font-size:20px; font-weight:800; font-family:monospace; color:#fff;">----</div>
+                <!-- ⏰ 限價／觸價限價輸入框：限價與觸價皆由使用者手動填入（不自動帶入現價）；
+                     觸價模式並排顯示「觸（觸發價 X）→ 限（限價 Y）」，下方小字保留即時市價參考。
+                     皆採用與 App 內其他數字輸入框一致的 class="mobile-num" data-decimal="true"，
+                     手機上才能正確觸發自訂玻璃數字小鍵盤；上下鍵／滑鼠滾輪調整註冊於 NUM_ADJUST_CONFIG。 -->
+                <div id="order-price-input-wrap" class="order-price-input-wrap" style="display:none;">
+                    <div id="order-price-inputs-row" class="order-price-inputs-row">
+                        <div id="stop-trigger-field" class="order-price-field stop-trigger-field" style="display:none;">
+                            <span class="order-price-tag stop-tag">觸</span>
+                            <input type="text" id="stop-trigger-price-input" class="limit-price-input stop-trigger-input mobile-num" data-decimal="true"
+                                placeholder="觸發"
+                                oninput="onOrderPriceInput()" onfocus="this.select()">
+                        </div>
+                        <span id="stop-price-arrow" class="stop-price-arrow" style="display:none;">→</span>
+                        <div id="limit-price-field" class="order-price-field">
+                            <span id="limit-field-tag" class="order-price-tag limit-tag" style="display:none;">限</span>
+                            <input type="text" id="limit-price-input" class="limit-price-input mobile-num" data-decimal="true"
+                                placeholder="輸入限價"
+                                oninput="onOrderPriceInput()" onfocus="this.select()">
+                        </div>
+                    </div>
+                    <div id="order-live-price-hint" class="order-live-price-hint">--</div>
+                </div>
             </div>
-            <div style="text-align:right;">
+            <div style="text-align:right; flex-shrink:0;">
                 <div style="font-size:11px; color:#888;">持股 / <span id="limit-label">上限</span></div>
                 <div style="font-size:13px; font-family:monospace; color:var(--color-acc);"><span id="holding-shares-display">0</span> / <span id="max-buy-display">0</span> 股</div>
             </div>
         </div>
-        <div style="border-top:1px solid rgba(255,255,255,0.05); padding-top:6px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:11px; color:#aaa;">RSI</span>
-            <div>
-                <span id="rsi-val-display" style="font-family:monospace; font-weight:bold; font-size:13px;">--</span>
-                <span id="rsi-status-badge" class="rsi-badge" style="background:rgba(255,255,255,0.1); color:#ccc;">計算中</span>
+        <!-- 💰 錢包可用餘額（僅保留錢包圖示＋靠左數值）＋ 右側限價／觸價／市價迷你極簡選擇器 -->
+        <div id="wallet-balance-indicator" class="wallet-order-row">
+            <div class="wallet-balance-left">
+                <i class="fa-solid fa-wallet wallet-balance-icon" aria-hidden="true"></i>
+                <span id="wallet-balance-indicator-val" class="wallet-balance-val">--</span>
             </div>
-        </div>
-        <!-- 💰 現金／外幣錢包可用餘額：台幣標的顯示現金餘額，非台幣標的顯示對應外幣錢包餘額，兩種情況都會顯示 -->
-        <div id="wallet-balance-indicator" style="display:flex; align-items:center; justify-content:space-between; font-size:10.5px; color:#aaa;">
-            <span id="wallet-balance-indicator-label"><i class="fa-solid fa-wallet"></i> 外幣錢包可用</span>
-            <span id="wallet-balance-indicator-val" style="font-family:monospace; color:var(--color-buy); font-weight:bold;">--</span>
+            <select id="order-type-select" class="order-type-mini-select" onchange="setOrderTypeMode(this.value)" aria-label="委託類型">
+                <option value="LIMIT" selected>限價</option>
+                <option value="STOP">觸價</option>
+                <option value="MARKET">市價</option>
+            </select>
         </div>
     </div>
 
     <div class="mobile-stock-chart-box">
         <div class="mobile-chart-header">
             <span style="font-size:11px; color:#aaa; font-weight:bold; display:flex; align-items:center; gap:6px;">
-                <span id="m-main-chart-title" onclick="quickToggleChartType(true)" style="cursor:pointer;" title="點擊切換 K線圖／折線圖"></span>
                 <!-- 👁️ 歷史買賣點標記開關（手機版下單櫃檯走勢圖），與主頁圖表共用同一份開關狀態；長按可快速切換 K線圖／折線圖 -->
                 <button class="chart-marker-eye-btn chart-marker-eye-btn-mobile" id="chart-trade-marker-toggle-mobile" onclick="handleTradeMarkerEyeClick(event)" oncontextmenu="return false;" title="點擊：標記歷史買賣點／長按：切換 K線圖・折線圖">
                     <i class="fa-regular fa-eye" id="chart-trade-marker-icon-mobile"></i>
@@ -2157,83 +2168,93 @@
             </span>
             <div class="timeframe-selector" id="m-tf-group" style="padding:2px;"></div>
         </div>
-        <div style="height: 92px; position:relative; width:100%;"><canvas id="mobileStockChart"></canvas><div id="chart-interval-label-mobile" class="chart-interval-label"></div></div>
+        <div class="mobile-stock-chart-canvas-wrap"><canvas id="mobileStockChart"></canvas><div id="chart-interval-label-mobile" class="chart-interval-label"></div></div>
     </div>
 
-    <div>
+    <div class="trade-shares-block">
         <div class="stepper-row">
             <button class="stepper-btn" onclick="stepShares(-1)">-</button>
             <input type="text" id="trade-shares" class="stepper-input mobile-num" value="1" oninput="validateSharesInput()" data-percent="true" placeholder="">
             <button class="stepper-btn" onclick="stepShares(1)">+</button>
         </div>
-        <div class="quick-percent-grid" style="margin-top:6px;">
-            <button class="qp-btn" onclick="applyPercentShares(0.25)">25%</button>
-            <button class="qp-btn" onclick="applyPercentShares(0.50)">50%</button>
-            <button class="qp-btn" onclick="applyPercentShares(0.75)">75%</button>
-            <button class="qp-btn" onclick="applyPercentShares(1.00)">MAX</button>
+        <div class="pct-slider-row" id="pct-slider-row">
+            <span class="pct-slider-label" id="pct-slider-label">0%</span>
+            <div class="pct-slider-track-hit" id="pct-slider-track-hit" role="slider" aria-label="下單百分比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                <div class="pct-slider-track">
+                    <div class="pct-slider-fill" id="pct-slider-fill" style="width: 0%;"></div>
+                </div>
+            </div>
         </div>
     </div>
 
-    <div class="fee-breakdown">
-        <div class="fee-row"><span>預算總計:</span><span id="calc-subtotal" style="color:#fff;">$ 0.00</span></div>
-        <div class="fee-row"><span>券商手續費:</span><span id="calc-fee" style="color:#fff;">$ 0.00</span></div>
-        <div class="fee-row"><span>預估證交稅:</span><span id="calc-tax" style="color:#fff;">$ 0.00</span></div>
-        <div class="fee-row total"><span id="total-label" style="color:#fff;">預估交割金:</span><span id="calc-total" style="color:#fff;">$ 0.00</span></div>
+    <div class="fee-breakdown" id="fee-breakdown">
+        <div class="fee-details-group" id="fee-details-group">
+            <div class="fee-details-inner">
+                <div class="fee-row"><span>預算總計:</span><span id="calc-subtotal" style="color:#fff;">0.00</span></div>
+                <div class="fee-row"><span>券商手續費:</span><span id="calc-fee" style="color:#fff;">0.00</span></div>
+                <div class="fee-row"><span>預估證交稅:</span><span id="calc-tax" style="color:#fff;">0.00</span></div>
+            </div>
+        </div>
+        <div class="fee-divider-toggle" id="fee-divider-toggle" onclick="toggleFeeBreakdownDetails()" title="展開／收合試算明細" role="button" tabindex="0" aria-expanded="false">
+            <span class="fee-divider-line"></span>
+            <i class="fa-solid fa-chevron-up fee-divider-icon" aria-hidden="true"></i>
+        </div>
+        <div class="fee-row total"><span id="total-label" style="color:#fff;">預估交割金:</span><span id="calc-total" style="color:#fff;">0.00</span></div>
     </div>
 
-    <button class="exec-btn buy" id="exec-trade-btn" onclick="executeTrade()" disabled>確認買進 BUY</button>
+    <button class="exec-btn buy" id="exec-trade-btn" onclick="executeTrade()" disabled>送出限價買單</button>
 </div>
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=17"></script>
-<script src="js/core/fx-currency.js?v=17"></script>
-<script src="js/ui/layout-sidebar.js?v=17"></script>
-<script src="js/features/achievements.js?v=17"></script>
-<script src="js/drill/drill-state.js?v=17"></script>
-<script src="js/sim/open-simulator.js?v=17"></script>
-<script src="js/sim/relay-optimizer.js?v=17"></script>
-<script src="js/sim/sim-intraday-data.js?v=17"></script>
-<script src="js/sim/open-optimizer.js?v=17"></script>
-<script src="js/sim/regime-engine.js?v=17"></script>
-<script src="js/sim/swing-module.js?v=17"></script>
-<script src="js/sim/text-export.js?v=17"></script>
-<script src="js/drill/practice-drill.js?v=17"></script>
-<script src="js/features/friends.js?v=17"></script>
-<script src="js/ui/navigation.js?v=17"></script>
-<script src="js/charts/chart-plugins.js?v=17"></script>
-<script src="js/core/state-storage.js?v=17"></script>
-<script src="js/account/cloud-sync.js?v=17"></script>
-<script src="js/account/qr-login.js?v=17"></script>
-<script src="js/account/accounts.js?v=17"></script>
-<script src="js/core/app-data.js?v=17"></script>
-<script src="js/features/reports.js?v=17"></script>
-<script src="js/core/ledger-recalc.js?v=17"></script>
-<script src="js/features/dividends-splits.js?v=17"></script>
-<script src="js/ui/watchlist-cards.js?v=17"></script>
-<script src="js/features/ticker-detail.js?v=17"></script>
-<script src="js/features/order-flow.js?v=17"></script>
-<script src="js/features/news.js?v=17"></script>
-<script src="js/trade/ticker-search.js?v=17"></script>
-<script src="js/trade/price-history.js?v=17"></script>
-<script src="js/trade/fees-settlement.js?v=17"></script>
-<script src="js/trade/orders.js?v=17"></script>
-<script src="js/trade/dca.js?v=17"></script>
-<script src="js/ui/views.js?v=17"></script>
-<script src="js/features/ledger.js?v=17"></script>
-<script src="js/charts/charts-core.js?v=17"></script>
-<script src="js/charts/charts-render.js?v=17"></script>
-<script src="js/features/card-history.js?v=17"></script>
-<script src="js/features/boar-scene.js?v=17"></script>
-<script src="js/ui/settings-bindings.js?v=17"></script>
-<script src="js/ai/gemini-advisor.js?v=17"></script>
-<script src="js/ui/numpad.js?v=17"></script>
-<script src="js/boot/boot.js?v=17"></script>
-<script src="js/ui/glow-fx.js?v=17"></script>
-<script src="js/main.js?v=17"></script>
-<script src="js/sim/sim-hub.js?v=17"></script>
-<script src="js/sim/alpaca-key-panel.js?v=17"></script>
-<script src="js/sim/live-intraday-monitor.js?v=17"></script>
+<script src="js/ui/mobile-num-input.js?v=19"></script>
+<script src="js/core/fx-currency.js?v=19"></script>
+<script src="js/ui/layout-sidebar.js?v=19"></script>
+<script src="js/features/achievements.js?v=19"></script>
+<script src="js/drill/drill-state.js?v=19"></script>
+<script src="js/sim/open-simulator.js?v=19"></script>
+<script src="js/sim/relay-optimizer.js?v=19"></script>
+<script src="js/sim/sim-intraday-data.js?v=19"></script>
+<script src="js/sim/open-optimizer.js?v=19"></script>
+<script src="js/sim/regime-engine.js?v=19"></script>
+<script src="js/sim/swing-module.js?v=19"></script>
+<script src="js/sim/text-export.js?v=19"></script>
+<script src="js/drill/practice-drill.js?v=19"></script>
+<script src="js/features/friends.js?v=19"></script>
+<script src="js/ui/navigation.js?v=19"></script>
+<script src="js/charts/chart-plugins.js?v=19"></script>
+<script src="js/core/state-storage.js?v=19"></script>
+<script src="js/account/cloud-sync.js?v=19"></script>
+<script src="js/account/qr-login.js?v=19"></script>
+<script src="js/account/accounts.js?v=19"></script>
+<script src="js/core/app-data.js?v=19"></script>
+<script src="js/features/reports.js?v=19"></script>
+<script src="js/core/ledger-recalc.js?v=19"></script>
+<script src="js/features/dividends-splits.js?v=19"></script>
+<script src="js/ui/watchlist-cards.js?v=19"></script>
+<script src="js/features/ticker-detail.js?v=19"></script>
+<script src="js/features/order-flow.js?v=19"></script>
+<script src="js/features/news.js?v=19"></script>
+<script src="js/trade/ticker-search.js?v=19"></script>
+<script src="js/trade/price-history.js?v=19"></script>
+<script src="js/trade/fees-settlement.js?v=19"></script>
+<script src="js/trade/orders.js?v=19"></script>
+<script src="js/trade/dca.js?v=19"></script>
+<script src="js/ui/views.js?v=19"></script>
+<script src="js/features/ledger.js?v=19"></script>
+<script src="js/charts/charts-core.js?v=19"></script>
+<script src="js/charts/charts-render.js?v=19"></script>
+<script src="js/features/card-history.js?v=19"></script>
+<script src="js/features/boar-scene.js?v=19"></script>
+<script src="js/ui/settings-bindings.js?v=19"></script>
+<script src="js/ai/gemini-advisor.js?v=19"></script>
+<script src="js/ui/numpad.js?v=19"></script>
+<script src="js/boot/boot.js?v=19"></script>
+<script src="js/ui/glow-fx.js?v=19"></script>
+<script src="js/main.js?v=19"></script>
+<script src="js/sim/sim-hub.js?v=19"></script>
+<script src="js/sim/alpaca-key-panel.js?v=19"></script>
+<script src="js/sim/live-intraday-monitor.js?v=19"></script>
 
 </body>
 </html>

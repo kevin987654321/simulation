@@ -92,6 +92,13 @@
                這樣「紅綠反轉」設定只會影響漲跌顏色本身，不會波及其他無關的紅／綠色 UI */
             --color-up: #00ffaa;
             --color-down: #ff4560;
+            /* 🛒 下單區買賣按鈕專屬配色：獨立於 --color-buy/--color-sell，搭配「買賣按鈕適配紅綠反轉」時可同步切換背景、光暈與文字對比色，不影響開關／警示／刪除按鈕 */
+            --trade-buy-color: #00ffaa;
+            --trade-buy-rgb: 0, 255, 170;
+            --trade-buy-text: #000000;
+            --trade-sell-color: #ff4560;
+            --trade-sell-rgb: 255, 69, 96;
+            --trade-sell-text: #ffffff;
             --color-acc: #00d4ff;
             --color-warn: #feb019;
 

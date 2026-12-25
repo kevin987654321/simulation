@@ -108,7 +108,13 @@
         }
         
         if(id === 'view-cards') { renderCards(); if (typeof window.onEnterCardsView === 'function') window.onEnterCardsView(); }
-        if(id === 'view-dashboard' || id === 'view-mobile-trade') { fetchStockHistoryData(currentTicker, true); }
+        if(id === 'view-dashboard' || id === 'view-mobile-trade') {
+            fetchStockHistoryData(currentTicker, true);
+            if (id === 'view-mobile-trade' && typeof mobileChart !== 'undefined' && mobileChart) {
+                requestAnimationFrame(() => { try { mobileChart.resize(); } catch (e) {} });
+                setTimeout(() => { try { mobileChart.resize(); } catch (e) {} }, 340);
+            }
+        }
         if(id === 'view-achievements') { renderAchievementsPage(); }
         if(id === 'view-fees') { refreshFeeSettingsUI(); }
         if(id === 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onEnterView === 'function') { window.BoarSplash.onEnterView(); }

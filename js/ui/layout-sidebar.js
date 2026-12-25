@@ -331,6 +331,7 @@
         activeTouches = e.touches.length;
         if (window.innerWidth > 768) return;
         if (isCardEditMode || document.body.classList.contains('mobile-splash-active')) { sIsDragging = false; return; }
+        if (e.target && e.target.closest && e.target.closest('.pct-slider-row')) { sIsDragging = false; return; }
         if (!sidebarEl.classList.contains('open') && isTouchInsideScrollableBlock(e.target)) { sIsDragging = false; return; }
         if (sidebarEl.classList.contains('open') && e.target.closest('input, select, textarea')) { sIsDragging = false; return; }
         

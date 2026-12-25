@@ -121,9 +121,18 @@
             /* 📊 手機版首頁圖表的基準指數對標選單改為4個選項高度 */
             #benchmark-dropdown { max-height: 144px; top: calc(100% + 32px) !important; }
             
-            #shared-trade-panel { height: auto !important; overflow-y: visible !important; padding: 12px !important; gap: 10px !important; }
+            #view-mobile-trade { overflow: hidden; }
+            #mobile-trade-col { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+            #shared-trade-panel {
+                flex: 1; height: 100% !important; min-height: 0; overflow-y: auto !important;
+                padding: 0 !important; gap: 10px !important;
+                background: transparent !important; border: none !important; border-radius: 0 !important;
+                box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+            }
+            #shared-trade-panel::after { display: none !important; }
+            #shared-trade-panel .fee-breakdown { margin-top: 0; }
 
-            .mobile-stock-chart-box { display: flex; }
+            .mobile-stock-chart-box { display: flex; flex: 1 1 0; min-height: 112px; overflow: hidden; }
             #chart-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
             #ai-commander { height: auto; flex-shrink: 0; }
 

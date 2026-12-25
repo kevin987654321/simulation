@@ -41,7 +41,8 @@
             if (currentRealPrice !== null && !isPriceLoading) {
                 priceFetchFailCount = 0;
                 // 💱 在價格文字右側以灰色字體顯示原幣幣別（例如 313.33 USD），方便使用者辨識非台幣計價的報價
-                document.getElementById("trade-price-display").innerHTML = `$ ${currentRealPrice.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
+                document.getElementById("trade-price-display").innerHTML = `${currentRealPrice.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
+                if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
                 const aiTickerEl1 = document.getElementById("ai-current-ticker"); if (aiTickerEl1) aiTickerEl1.innerText = currentTicker; validateSharesInput();
             } else if (!fetchSucceeded && ticker === currentTicker) {
                 priceFetchFailCount++;
@@ -50,6 +51,7 @@
                 } else {
                     document.getElementById("trade-price-display").innerHTML = `<span style="font-size:14px; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i> 報價連線中...</span>`;
                 }
+                if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
             }
             updateAllViews(false); 
             checkLimitOrders();
@@ -69,7 +71,7 @@
         // 🩹 不在這裡「順手」把 simTime 初始化成當天第一筆——那個時機只交給 loadDrillDay() 統一負責，
         // 避免這裡跟 fetchStockHistoryData 的圖表渲染路徑互搶著初始化，造成競速下偶爾整天資料被提早看光。
         // 在 loadDrillDay() 設好 simTime 之前，這裡先不顯示任何報價。
-        if (!drillMeta.simTime) { document.getElementById("trade-price-display").innerHTML = `<span style="font-size:14px; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i> 報價連線中...</span>`; return; }
+        if (!drillMeta.simTime) { document.getElementById("trade-price-display").innerHTML = `<span style="font-size:14px; color:#888;"><i class="fa-solid fa-spinner fa-spin"></i> 報價連線中...</span>`; if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay(); return; }
         setupDrillTimeSlider();
         const visible = data.candles.filter(c => c.t.getTime() <= drillMeta.simTime.getTime());
         const price = visible.length ? visible[visible.length - 1].c : null;
@@ -78,10 +80,12 @@
             lastFlashedPrice = price;
             currentRealPrice = price; globalPriceCache[ticker] = price; isPriceLoading = false; currentMarketState = 'REGULAR';
             priceFetchFailCount = 0;
-            document.getElementById("trade-price-display").innerHTML = `$ ${price.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
+            document.getElementById("trade-price-display").innerHTML = `${price.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(ticker)}</span>`;
+            if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
             const aiTickerEl2 = document.getElementById("ai-current-ticker"); if (aiTickerEl2) aiTickerEl2.innerText = currentTicker; validateSharesInput();
         } else {
             document.getElementById("trade-price-display").innerHTML = `<span style="font-size:13px; color:var(--color-warn);"><i class="fa-solid fa-moon"></i> 當天無報價（休市）</span>`;
+            if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
         }
         updateAllViews(false);
     }
@@ -97,8 +101,12 @@
         if (avgLoss === 0) return 100; return 100 - (100 / (1 + (avgGain / avgLoss)));
     }
 
+    let currentTickerRSI = null;
     function updateRSIDisplay(prices) {
-        const rsi = calculateRSI(prices, 14), valEl = document.getElementById('rsi-val-display'), badge = document.getElementById('rsi-status-badge');
+        const rsi = calculateRSI(prices, 14);
+        currentTickerRSI = rsi;
+        const valEl = document.getElementById('rsi-val-display'), badge = document.getElementById('rsi-status-badge');
+        if (!valEl || !badge) return;
         if (rsi === null) { valEl.innerText = '--'; badge.innerText = '資料不足'; badge.style.background = 'rgba(255,255,255,0.1)'; badge.style.color = '#ccc'; return; }
         valEl.innerText = rsi.toFixed(1);
         if (rsi >= 70) { badge.innerText = '超買區 (偏熱)'; badge.style.background = 'rgba(255,69,96,0.2)'; badge.style.color = 'var(--color-sell)'; }

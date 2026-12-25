@@ -310,7 +310,8 @@
                             priceFetchFailCount = 0;
                             currentMarketState = q.marketState || currentMarketState;
                             const priceDisplay = document.getElementById("trade-price-display");
-                            if (priceDisplay) priceDisplay.innerHTML = `$ ${q.regularMarketPrice.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(sym)}</span>`;
+                            if (priceDisplay) priceDisplay.innerHTML = `${q.regularMarketPrice.toFixed(2)} <span style="font-size:12px; font-weight:400; color:#888;">${getCurrencyForTicker(sym)}</span>`;
+                            if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
                             const aiTickerEl = document.getElementById("ai-current-ticker");
                             if (aiTickerEl) aiTickerEl.innerText = currentTicker;
                             validateSharesInput();
@@ -331,6 +332,7 @@
                 const priceDisplay = document.getElementById("trade-price-display");
                 if (priceDisplay && priceFetchFailCount >= 1) {
                     priceDisplay.innerHTML = `<span style="font-size:13px; color:var(--color-sell);"><i class="fa-solid fa-triangle-exclamation"></i> 查詢失敗</span> <button type="button" onclick="event.stopPropagation(); fetchRealPrice('${currentTicker}');" style="margin-left:6px; font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid var(--color-acc); background:transparent; color:var(--color-acc); cursor:pointer;">重試</button>`;
+                    if (typeof syncOrderPriceDisplay === 'function') syncOrderPriceDisplay();
                 }
             }
         }

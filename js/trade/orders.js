@@ -50,47 +50,151 @@
         }
     }
 
-    let isLimitOrderMode = false;
+    let orderMode = 'LIMIT'; // 'LIMIT'（預設） | 'STOP'（觸價限價） | 'MARKET'（市價）
+    let isLimitOrderMode = true;
 
-    function toggleLimitOrderMode() {
-        isLimitOrderMode = !isLimitOrderMode;
-        const btn = document.getElementById('limit-order-toggle-btn');
+    function syncOrderPriceDisplay() {
         const priceDisplay = document.getElementById('trade-price-display');
+        const inputWrap = document.getElementById('order-price-input-wrap');
+        const inputsRow = document.getElementById('order-price-inputs-row');
+        const stopField = document.getElementById('stop-trigger-field');
+        const stopArrow = document.getElementById('stop-price-arrow');
+        const limitTag = document.getElementById('limit-field-tag');
         const limitInput = document.getElementById('limit-price-input');
-        btn.classList.toggle('active', isLimitOrderMode);
-        btn.title = isLimitOrderMode ? '切換回市價下單' : '模擬限價單';
+        const hintEl = document.getElementById('order-live-price-hint');
+        const sel = document.getElementById('order-type-select');
+        if (sel && sel.value !== orderMode) sel.value = orderMode;
+        if (!priceDisplay || !inputWrap || !limitInput) return;
 
-        if (isLimitOrderMode) {
-            priceDisplay.style.display = 'none';
-            limitInput.style.display = 'inline-block';
-            // 預設帶入目前現價，使用者可再自行修改
-            if (currentRealPrice !== null) limitInput.value = currentRealPrice.toFixed(2);
-            limitInput.focus(); limitInput.select();
-        } else {
+        const hasLivePrice = !isPriceLoading && currentRealPrice !== null && isFinite(currentRealPrice);
+        const curCode = getCurrencyForTicker(currentTicker);
+
+        if (orderMode === 'MARKET' || !hasLivePrice) {
             priceDisplay.style.display = 'block';
-            limitInput.style.display = 'none';
+            inputWrap.style.display = 'none';
+            return;
+        }
+
+        const isStop = orderMode === 'STOP';
+        priceDisplay.style.display = 'none';
+        inputWrap.style.display = 'flex';
+        if (inputsRow) inputsRow.classList.toggle('is-stop', isStop);
+        if (stopField) stopField.style.display = isStop ? 'flex' : 'none';
+        if (stopArrow) stopArrow.style.display = isStop ? 'inline' : 'none';
+        if (limitTag) limitTag.style.display = isStop ? 'inline' : 'none';
+        limitInput.placeholder = isStop ? '限價' : '輸入限價';
+
+        if (hintEl) {
+            hintEl.innerText = `現價 ${currentRealPrice.toFixed(2)} ${curCode}`;
+        }
+    }
+    window.syncOrderPriceDisplay = syncOrderPriceDisplay;
+
+    function setOrderTypeMode(mode, focusInput) {
+        const normalized = (mode === 'MARKET' || mode === 'STOP' || mode === 'LIMIT') ? mode : 'LIMIT';
+        const modeChanged = normalized !== orderMode;
+        orderMode = normalized;
+        isLimitOrderMode = (orderMode !== 'MARKET');
+
+        const sel = document.getElementById('order-type-select');
+        if (sel && sel.value !== orderMode) sel.value = orderMode;
+
+        const stopInput = document.getElementById('stop-trigger-price-input');
+        const limitInput = document.getElementById('limit-price-input');
+        if (modeChanged) {
+            if (stopInput) stopInput.value = '';
+            if (limitInput) limitInput.value = '';
+        }
+        syncOrderPriceDisplay();
+        if (focusInput && orderMode !== 'MARKET' && !isPriceLoading && currentRealPrice !== null) {
+            const firstInput = (orderMode === 'STOP' && stopInput) ? stopInput : limitInput;
+            if (firstInput) firstInput.focus();
         }
         updateExecBtnLabel();
-        recalculateOrder();
+        validateSharesInput();
     }
+    window.setOrderTypeMode = setOrderTypeMode;
 
-    // ⌨️🖱️ 限價輸入框的上下鍵／滑鼠滾輪調整已統一改為註冊在 NUM_ADJUST_CONFIG（與 App 其他數字輸入框共用同一套邏輯，見下方 script）
+    // 保留舊名稱向下相容
+    function toggleLimitOrderMode() {
+        setOrderTypeMode(orderMode === 'LIMIT' ? 'MARKET' : 'LIMIT', true);
+    }
+    window.toggleLimitOrderMode = toggleLimitOrderMode;
 
-    function onLimitPriceInput() { recalculateOrder(); }
+    // 🧾 試算區明細（預算總計／券商手續費／預估證交稅）展開／收納
+    function toggleFeeBreakdownDetails() {
+        const group = document.getElementById('fee-details-group');
+        const toggle = document.getElementById('fee-divider-toggle');
+        if (!group || !toggle) return;
+        const isOpen = group.classList.toggle('open');
+        toggle.classList.toggle('open', isOpen);
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        // 📱 手機版圖表採 flex:1 動態自適應剩餘高度，展開／收合試算明細後同步觸發 Chart.js resize
+        if (typeof mobileChart !== 'undefined' && mobileChart) {
+            const resizeLater = () => { try { mobileChart.resize(); } catch (e) {} };
+            requestAnimationFrame(resizeLater);
+            setTimeout(resizeLater, 270);
+        }
+    }
+    window.toggleFeeBreakdownDetails = toggleFeeBreakdownDetails;
+
+    // 鍵盤 Enter / Space 支援試算區收納列
+    (function initFeeDividerKeyboard() {
+        const toggle = document.getElementById('fee-divider-toggle');
+        if (!toggle || toggle.dataset.kbBound) return;
+        toggle.dataset.kbBound = '1';
+        toggle.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleFeeBreakdownDetails();
+            }
+        });
+    })();
+
+    // ⌨️🖱️ 限價／觸價輸入框的上下鍵／滑鼠滾輪調整已統一改為註冊在 NUM_ADJUST_CONFIG（與 App 其他數字輸入框共用同一套邏輯，見 numpad.js）
+
+    function onOrderPriceInput() {
+        validateSharesInput();
+    }
+    window.onOrderPriceInput = onOrderPriceInput;
+    function onLimitPriceInput() {
+        onOrderPriceInput();
+    }
+    window.onLimitPriceInput = onLimitPriceInput;
 
     function getEffectivePrice() {
-        if (isLimitOrderMode) {
-            const lp = parseFloat(document.getElementById('limit-price-input').value);
+        if (orderMode !== 'MARKET') {
+            const inputEl = document.getElementById('limit-price-input');
+            const lp = inputEl ? parseFloat(inputEl.value) : NaN;
             if (!isNaN(lp) && lp > 0) return lp;
+            return null;
         }
         return currentRealPrice;
     }
 
+    function areOrderPricesValid() {
+        if (orderMode === 'MARKET') {
+            return currentRealPrice !== null && isFinite(currentRealPrice) && currentRealPrice > 0;
+        }
+        const limitEl = document.getElementById('limit-price-input');
+        const lp = limitEl ? parseFloat(limitEl.value) : NaN;
+        if (isNaN(lp) || lp <= 0) return false;
+        if (orderMode === 'STOP') {
+            const stopEl = document.getElementById('stop-trigger-price-input');
+            const tp = stopEl ? parseFloat(stopEl.value) : NaN;
+            if (isNaN(tp) || tp <= 0) return false;
+        }
+        return true;
+    }
+    window.areOrderPricesValid = areOrderPricesValid;
+
     function updateExecBtnLabel() {
         const execBtn = document.getElementById('exec-trade-btn');
         if (!execBtn) return;
-        if (isLimitOrderMode) {
+        if (orderMode === 'LIMIT') {
             execBtn.innerText = tradeMode === 'BUY' ? '送出限價買單' : '送出限價賣單';
+        } else if (orderMode === 'STOP') {
+            execBtn.innerText = tradeMode === 'BUY' ? '送出觸價買單' : '送出觸價賣單';
         } else {
             execBtn.innerText = tradeMode === 'BUY' ? '確認買進 BUY' : '確認賣出 SELL';
         }
@@ -103,7 +207,9 @@
         if (isPriceLoading || currentRealPrice === null) { alert("報價連線中，請稍候！"); validateSharesInput(); return; }
 
         // ⏰ 限價模式：不立即成交，改為送出待成交限價單
-        if (isLimitOrderMode) { placeLimitOrder(); return; }
+        if (orderMode === 'LIMIT') { placeLimitOrder(); return; }
+        // 🎯 觸價模式：不立即成交，改為送出待觸發條件單（觸及觸發價 X 後，改以限價 Y 委託成交）
+        if (orderMode === 'STOP') { placeStopOrder(); return; }
 
         // 🛡️ 幣別未知風險攔截：代碼後綴不在系統已知的市場清單中，代表計價幣別是用美金 Fallback「猜測」出來的，
         // 若該代碼實際上是其他幣別計價（如 CAD/AUD/EUR/INR），直接執行會用錯誤匯率算出離譜的 NAV。
@@ -127,7 +233,7 @@
             triggerDynamicFeedback(`成功買進 ${s} 股 ${currentTicker}${walletNote}`, 'buy', document.getElementById('exec-trade-btn'), `+${s} Shares`);
         } else {
             const walletNote = result.curr !== result.baseCur ? `（已存入貨幣庫存 ${result.curr} ${result.netNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
-            triggerDynamicFeedback(`成功賣出 ${s} 股 ${currentTicker}${walletNote}`, 'sell', document.getElementById('exec-trade-btn'), `+$${Math.floor(result.twdTotalGet).toLocaleString()}`);
+            triggerDynamicFeedback(`成功賣出 ${s} 股 ${currentTicker}${walletNote}`, 'sell', document.getElementById('exec-trade-btn'), `+${Math.floor(result.twdTotalGet).toLocaleString()}`);
         }
 
         rebuildNavHistoryFromLedger(); 
@@ -165,7 +271,51 @@
         saveData();
         renderPendingLimitOrders();
         const expiryNote = choice.expiry ? `，有效至 ${new Date(choice.expiry).toLocaleDateString('zh-TW')}` : '（無限期）';
-        triggerDynamicFeedback(`已送出限價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} @ $${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null);
+        triggerDynamicFeedback(`已送出限價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} @ ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null);
+        validateSharesInput();
+    }
+
+    // 🎯 送出模擬觸價限價單（Stop-Limit Order）：市價觸及觸發價 X 後，改以設定的限價 Y 執行買進／賣出
+    async function placeStopOrder() {
+        if (isCurrencySuffixUnrecognized(currentTicker)) {
+            const baseCur = getBaseCurrency();
+            const usdToBase = getFxRate('USD', baseCur).toFixed(4);
+            const proceed = confirm(`⚠️ 無法辨識「${currentTicker}」的交易所後綴，系統暫時無法判斷正確計價幣別，將暫以美元兌 ${baseCur} 匯率（約 ${usdToBase}）換算。\n\n若此代碼實際上並非美元計價，換算出的金額將會嚴重錯誤！\n\n仍要以美元匯率繼續送出此筆觸價單嗎？`);
+            if (!proceed) { validateSharesInput(); return; }
+        }
+        let s = parseFloat(sharesInput.value); if(!s || s <= 0) { validateSharesInput(); return; }
+        const stopInputEl = document.getElementById('stop-trigger-price-input');
+        const limitInputEl = document.getElementById('limit-price-input');
+        const tp = stopInputEl ? parseFloat(stopInputEl.value) : NaN;
+        const lp = limitInputEl ? parseFloat(limitInputEl.value) : NaN;
+        if (isNaN(tp) || tp <= 0) { alert("請輸入有效的觸發價格！"); validateSharesInput(); return; }
+        if (isNaN(lp) || lp <= 0) { alert("請輸入有效的限價金額！"); validateSharesInput(); return; }
+
+        const choice = await openLimitExpiryChoice();
+        if (choice.cancelled) { validateSharesInput(); return; }
+
+        const condition = tp > currentRealPrice ? 'GTE' : (tp < currentRealPrice ? 'LTE' : (tradeMode === 'BUY' ? 'GTE' : 'LTE'));
+        state.conditionalOrders = state.conditionalOrders || [];
+        state.conditionalOrders.push({
+            id: 'TRG' + Date.now() + Math.floor(Math.random() * 1000),
+            ticker: currentTicker,
+            side: tradeMode, // 'BUY' | 'SELL'
+            mode: tradeMode === 'SELL' ? (condition === 'LTE' ? 'SL' : 'TP') : 'TRIGGER_BUY',
+            condition: condition, // 'GTE' | 'LTE'
+            triggerPrice: Math.round(tp * 100) / 100,
+            limitPrice: Math.round(lp * 100) / 100,
+            triggered: false,
+            shares: s,
+            createdAt: Date.now(),
+            expiry: choice.expiry,
+            fromTradePanel: true
+        });
+        state.lastModified = Date.now();
+        saveData();
+        renderPendingLimitOrders();
+        const dirSym = condition === 'GTE' ? '≥' : '≤';
+        const expiryNote = choice.expiry ? `，有效至 ${new Date(choice.expiry).toLocaleDateString('zh-TW')}` : '（無限期）';
+        triggerDynamicFeedback(`已送出觸價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} 觸及 ${dirSym} ${tp.toFixed(2)} 後限價 ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null);
         validateSharesInput();
     }
 
@@ -191,24 +341,38 @@
         const limitHtml = orders.slice().reverse().map(o => `
             <div class="limit-order-item">
                 <div style="display:flex; flex-direction:column; gap:2px;">
-                    <span style="font-weight:bold; font-size:12px;"><span style="color:${o.mode === 'BUY' ? 'var(--color-buy)' : 'var(--color-sell)'};">${o.mode === 'BUY' ? '買' : '賣'}</span> ${o.ticker} <span style="font-size:9px; color:var(--color-acc); border:1px solid var(--color-acc); border-radius:3px; padding:0 3px;">限</span></span>
-                    <span style="font-size:11px; color:#888; font-family:monospace;">@ $${o.limitPrice.toFixed(2)} × ${formatShares(o.shares)} 股 · ${o.expiry ? `效期至 ${new Date(o.expiry).toLocaleDateString('zh-TW')}` : '無限期'}</span>
+                    <span style="font-weight:bold; font-size:12px;"><span style="color:${o.mode === 'BUY' ? 'var(--trade-buy-color)' : 'var(--trade-sell-color)'};">${o.mode === 'BUY' ? '買' : '賣'}</span> ${o.ticker} <span style="font-size:9px; color:var(--color-acc); border:1px solid var(--color-acc); border-radius:3px; padding:0 3px;">限</span></span>
+                    <span style="font-size:11px; color:#888; font-family:monospace;">@ ${o.limitPrice.toFixed(2)} × ${formatShares(o.shares)} 股 · ${o.expiry ? `效期至 ${new Date(o.expiry).toLocaleDateString('zh-TW')}` : '無限期'}</span>
                 </div>
                 <button onclick="cancelLimitOrder('${o.id}')" title="取消限價單" style="background:rgba(255,69,96,0.15); color:var(--color-sell); border:1px solid rgba(255,69,96,0.3); padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;"><i class="fa-solid fa-xmark"></i></button>
             </div>
         `).join('');
-        const condHtml = condOrders.slice().reverse().map(o => `
+        const condHtml = condOrders.slice().reverse().map(o => {
+            const isTriggerOrder = !!o.fromTradePanel || o.mode === 'TRIGGER_BUY';
+            const side = o.side || 'SELL';
+            const cond = o.condition || (o.mode === 'SL' ? 'LTE' : 'GTE');
+            const dirSym = cond === 'LTE' ? '≤' : '≥';
+            const hasLimit = typeof o.limitPrice === 'number' && o.limitPrice > 0;
+            const headHtml = isTriggerOrder
+                ? `<span style="color:${side === 'BUY' ? 'var(--trade-buy-color)' : 'var(--trade-sell-color)'};">${side === 'BUY' ? '買' : '賣'}</span> ${o.ticker} <span style="font-size:9px; color:var(--color-warn); border:1px solid var(--color-warn); border-radius:3px; padding:0 3px;">${hasLimit ? '觸限' : '觸'}</span>`
+                : `<span style="color:var(--color-warn);">${o.mode === 'SL' ? '停損' : '停利'}</span> ${o.ticker} <span style="font-size:9px; color:var(--color-warn); border:1px solid var(--color-warn); border-radius:3px; padding:0 3px;">條件</span>`;
+            const priceLine = hasLimit
+                ? `觸及 ${dirSym} ${o.triggerPrice.toFixed(2)} → 限價 ${o.limitPrice.toFixed(2)} × ${formatShares(o.shares)} 股${o.triggered ? ' · 已觸發待成交' : ''}`
+                : `觸發價 ${dirSym} ${o.triggerPrice.toFixed(2)} × ${formatShares(o.shares)} 股`;
+            const expiryText = o.expiry ? ` · 效期至 ${new Date(o.expiry).toLocaleDateString('zh-TW')}` : (isTriggerOrder ? ' · 無限期' : '');
+            return `
             <div class="limit-order-item">
                 <div style="display:flex; flex-direction:column; gap:2px;">
-                    <span style="font-weight:bold; font-size:12px;"><span style="color:var(--color-warn);">${o.mode === 'SL' ? '停損' : '停利'}</span> ${o.ticker} <span style="font-size:9px; color:var(--color-warn); border:1px solid var(--color-warn); border-radius:3px; padding:0 3px;">條件</span></span>
-                    <span style="font-size:11px; color:#888; font-family:monospace;">觸發價 $${o.triggerPrice.toFixed(2)} × ${formatShares(o.shares)} 股</span>
+                    <span style="font-weight:bold; font-size:12px;">${headHtml}</span>
+                    <span style="font-size:11px; color:#888; font-family:monospace;">${priceLine}${expiryText}</span>
                 </div>
                 <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button onclick="openSltpEditModal('${o.id}')" title="修改條件單" style="background:rgba(254,176,25,0.15); color:var(--color-warn); border:1px solid rgba(254,176,25,0.3); padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;"><i class="fa-solid fa-pen"></i></button>
+                    ${!isTriggerOrder ? `<button onclick="openSltpEditModal('${o.id}')" title="修改條件單" style="background:rgba(254,176,25,0.15); color:var(--color-warn); border:1px solid rgba(254,176,25,0.3); padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;"><i class="fa-solid fa-pen"></i></button>` : ''}
                     <button onclick="cancelConditionalOrder('${o.id}')" title="取消條件單" style="background:rgba(255,69,96,0.15); color:var(--color-sell); border:1px solid rgba(255,69,96,0.3); padding:4px 8px; border-radius:4px; cursor:pointer; font-size:11px;"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
         list.innerHTML = limitHtml + condHtml;
     }
 
@@ -225,7 +389,7 @@
                 const idx = state.limitOrders.findIndex(o => o.id === order.id);
                 if (idx !== -1) state.limitOrders.splice(idx, 1);
                 changed = true;
-                triggerDynamicFeedback(`限價單已到期自動取消：${order.ticker} @ $${order.limitPrice.toFixed(2)}`, 'gray', null, null);
+                triggerDynamicFeedback(`限價單已到期自動取消：${order.ticker} @ ${order.limitPrice.toFixed(2)}`, 'gray', null, null);
                 continue;
             }
             const price = globalPriceCache[order.ticker] !== undefined ? globalPriceCache[order.ticker] : (order.ticker === currentTicker ? currentRealPrice : null);
@@ -239,7 +403,7 @@
             changed = true;
 
             if (result.success) {
-                triggerDynamicFeedback(`限價單自動成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ $${order.limitPrice.toFixed(2)} × ${order.shares} 股`, order.mode === 'BUY' ? 'buy' : 'sell', null, null);
+                triggerDynamicFeedback(`限價單自動成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ ${order.limitPrice.toFixed(2)} × ${order.shares} 股`, order.mode === 'BUY' ? 'buy' : 'sell', null, null);
             } else {
                 triggerDynamicFeedback(`限價單已取消：${order.ticker} 觸價時${result.reason === 'cash' ? '資金' : '持股'}不足`, 'gray', null, null);
             }
@@ -252,33 +416,75 @@
         }
     }
 
-    // 🎯 每輪報價刷新後檢查所有待成交的自動條件單（觸價停損 / 停利 SL/TP）：
-    // SL（停損）於現價 ≤ 觸發價時賣出；TP（停利）於現價 ≥ 觸發價時賣出。成交價採用觸發當下的市價（非委託時的觸發價），
-    // 更貼近真實停損/停利單「觸價後以市價出場」的行為，與限價單「以掛單價成交」不同。
+    // 🎯 每輪報價刷新後檢查所有待成交的自動條件單（含觸價限價單與停損／停利 SL/TP）：
+    // - 帶有 limitPrice 的觸價單（Stop-Limit）：先檢查是否觸及 triggerPrice (X)，觸發後進入限價等待階段，待現價符合 limitPrice (Y) 時以限價 Y 成交。
+    // - 舊版停損／停利（SL/TP）條件單：觸及觸發價後即以當下市價成交。
     function checkConditionalOrders() {
         if (!state.conditionalOrders || !state.conditionalOrders.length) return;
         let changed = false;
         for (const order of state.conditionalOrders.slice()) {
+            if (order.expiry && Date.now() > order.expiry) {
+                const idx = state.conditionalOrders.findIndex(o => o.id === order.id);
+                if (idx !== -1) state.conditionalOrders.splice(idx, 1);
+                changed = true;
+                triggerDynamicFeedback(`觸價單已到期自動取消：${order.ticker} @ ${order.triggerPrice.toFixed(2)}`, 'gray', null, null);
+                continue;
+            }
             const price = globalPriceCache[order.ticker] !== undefined ? globalPriceCache[order.ticker] : (order.ticker === currentTicker ? currentRealPrice : null);
             if (price === null || price === undefined) continue;
-            const triggered = order.mode === 'SL' ? price <= order.triggerPrice : price >= order.triggerPrice;
-            if (!triggered) continue;
+            const side = order.side || 'SELL';
+            const cond = order.condition || (order.mode === 'SL' ? 'LTE' : 'GTE');
+            const hasLimit = typeof order.limitPrice === 'number' && order.limitPrice > 0;
 
-            const availShares = (state.holdings[order.ticker] && state.holdings[order.ticker].shares) || 0;
-            const sellShares = Math.min(order.shares, availShares);
+            let justTriggered = false;
+            if (!order.triggered) {
+                const hitTrigger = cond === 'LTE' ? price <= order.triggerPrice : price >= order.triggerPrice;
+                if (!hitTrigger) continue;
+                if (hasLimit) {
+                    order.triggered = true;
+                    order.triggeredAt = Date.now();
+                    justTriggered = true;
+                    changed = true;
+                }
+            }
+
+            if (hasLimit) {
+                const hitLimit = side === 'BUY' ? price <= order.limitPrice : price >= order.limitPrice;
+                if (!hitLimit) {
+                    if (justTriggered) {
+                        triggerDynamicFeedback(`觸價單已觸發：${order.ticker} 觸及 ${order.triggerPrice.toFixed(2)}，已轉為限價 ${order.limitPrice.toFixed(2)} 等待成交`, 'gray', null, null);
+                    }
+                    continue;
+                }
+            }
+
             const idx = state.conditionalOrders.findIndex(o => o.id === order.id);
             if (idx !== -1) state.conditionalOrders.splice(idx, 1);
             changed = true;
+            const fillPrice = hasLimit ? order.limitPrice : price;
 
-            if (sellShares <= 0) {
-                triggerDynamicFeedback(`條件單已取消：${order.ticker} 觸價時已無持股`, 'gray', null, null);
-                continue;
-            }
-            const result = executeTradeCore(order.ticker, 'SELL', sellShares, price, { orderType: 'SLTP' });
-            if (result.success) {
-                triggerDynamicFeedback(`${order.mode === 'SL' ? '停損' : '停利'}單自動成交：賣出 ${order.ticker} @ $${price.toFixed(2)} × ${formatShares(sellShares)} 股`, 'sell', null, null);
+            if (side === 'BUY') {
+                const result = executeTradeCore(order.ticker, 'BUY', order.shares, fillPrice, { orderType: 'STOP' });
+                if (result.success) {
+                    triggerDynamicFeedback(`觸價買單自動成交：買進 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(order.shares)} 股`, 'buy', null, null);
+                } else {
+                    triggerDynamicFeedback(`觸價買單已取消：${order.ticker} 觸價時資金不足`, 'gray', null, null);
+                }
             } else {
-                triggerDynamicFeedback(`條件單觸價成交失敗：${order.ticker}`, 'gray', null, null);
+                const availShares = (state.holdings[order.ticker] && state.holdings[order.ticker].shares) || 0;
+                const sellShares = Math.min(order.shares, availShares);
+                if (sellShares <= 0) {
+                    triggerDynamicFeedback(`條件單已取消：${order.ticker} 觸價時已無持股`, 'gray', null, null);
+                    continue;
+                }
+                const orderTypeTag = order.fromTradePanel ? 'STOP' : 'SLTP';
+                const result = executeTradeCore(order.ticker, 'SELL', sellShares, fillPrice, { orderType: orderTypeTag });
+                if (result.success) {
+                    const label = order.fromTradePanel ? '觸價賣單' : (order.mode === 'SL' ? '停損單' : '停利單');
+                    triggerDynamicFeedback(`${label}自動成交：賣出 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(sellShares)} 股`, 'sell', null, null);
+                } else {
+                    triggerDynamicFeedback(`條件單觸價成交失敗：${order.ticker}`, 'gray', null, null);
+                }
             }
         }
         if (changed) {

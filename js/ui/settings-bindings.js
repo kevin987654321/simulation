@@ -36,6 +36,12 @@
     document.getElementById("cfg-node-show").addEventListener("change", (e) => { localStorage.setItem('SETTING_NODE_SHOW', e.target.checked); document.getElementById("node-settings-wrapper").classList.toggle("disabled", !e.target.checked); renderAllCharts(); });
     document.getElementById("cfg-crosshair-show").addEventListener("change", (e) => { localStorage.setItem('SETTING_CROSSHAIR_SHOW', e.target.checked); });
     document.getElementById("cfg-color-invert").addEventListener("change", (e) => { localStorage.setItem('SETTING_COLOR_INVERT', e.target.checked); applyColorInvert(e.target.checked); renderAllCharts(false); });
+    if (document.getElementById("cfg-trade-btn-color-invert")) {
+        document.getElementById("cfg-trade-btn-color-invert").addEventListener("change", (e) => {
+            localStorage.setItem('SETTING_TRADE_BTN_COLOR_INVERT', e.target.checked);
+            if (typeof applyTradeBtnColorInvert === 'function') applyTradeBtnColorInvert(undefined, e.target.checked);
+        });
+    }
     // ✨ 手指觸控流光特效開關：關閉時立即清除目前正在顯示中的觸控流光，避免殘留
     document.getElementById("cfg-glow-touch-enable").addEventListener("change", (e) => { localStorage.setItem('SETTING_GLOW_TOUCH_ENABLE', e.target.checked); if (!e.target.checked && typeof GlowFX !== 'undefined') GlowFX.clearTouchGlow(); });
     document.getElementById("cfg-chart-classic-style").addEventListener("change", (e) => { localStorage.setItem('SETTING_CHART_CLASSIC_STYLE', e.target.checked); applyChartClassicStyle(e.target.checked); });

@@ -196,7 +196,11 @@
         const out = document.getElementById("chat-output"), msgId = "ai-" + Date.now();
         out.innerHTML += `${out.innerHTML.trim() ? '<br>' : ''}<span style="color:#fff">> ${q}</span><br><div id="${msgId}"><span style="color:var(--color-acc)">[GEMINI]</span> <span style="color:#777">分析整體資產與指標中...</span></div>`; input.value = ""; out.scrollTop = out.scrollHeight;
 
-        const rsiVal = document.getElementById("rsi-val-display").innerText || "--", holding = state.holdings[currentTicker] || { shares: 0, avgPrice: 0 }, rate = getCurrencyMultiplier(currentTicker);
+        const rsiDomEl = document.getElementById("rsi-val-display");
+        const rsiVal = (typeof currentTickerRSI === 'number' && isFinite(currentTickerRSI))
+            ? currentTickerRSI.toFixed(1)
+            : ((rsiDomEl && rsiDomEl.innerText) || "--");
+        const holding = state.holdings[currentTicker] || { shares: 0, avgPrice: 0 }, rate = getCurrencyMultiplier(currentTicker);
         const holdingValueTWD = holding.shares * currentRealPrice * rate, totalCostTWD = holding.shares * holding.avgPrice * rate, pnlTWD = holdingValueTWD - totalCostTWD;
 
         // 📊 除了單一 RSI 數值之外，額外提供「實際走勢方向／短線動能」「RSI 近期變化方向」「帳戶淨值趨勢」與

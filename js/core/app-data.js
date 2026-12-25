@@ -64,10 +64,30 @@
 
     // 🔴🟢 紅綠反轉：預設漲=綠、跌=紅（國際慣例），開啟後改為漲=紅、跌=綠（台股慣例）
     // 僅改寫 --color-up / --color-down 這兩個「專用於漲跌顯示」的變數，
-    // 不動 --color-buy / --color-sell（下單按鈕、危險操作、警示訊息等通用色維持不變）。
+    // 不動 --color-buy / --color-sell（開關、危險操作、警示訊息等通用色維持不變）；
+    // 下單區買賣按鈕則由獨立設定「買賣按鈕適配紅綠反轉」決定是否跟著切換 --trade-buy-* / --trade-sell-*。
+    function applyTradeBtnColorInvert(colorInvertedOverride, btnAdaptOverride) {
+        const colorInverted = (typeof colorInvertedOverride === 'boolean')
+            ? colorInvertedOverride
+            : (localStorage.getItem('SETTING_COLOR_INVERT') === 'true');
+        const btnAdapt = (typeof btnAdaptOverride === 'boolean')
+            ? btnAdaptOverride
+            : (localStorage.getItem('SETTING_TRADE_BTN_COLOR_INVERT') === 'true');
+        const invertBtns = colorInverted && btnAdapt;
+        const root = document.documentElement.style;
+        root.setProperty('--trade-buy-color', invertBtns ? '#ff4560' : '#00ffaa');
+        root.setProperty('--trade-buy-rgb', invertBtns ? '255, 69, 96' : '0, 255, 170');
+        root.setProperty('--trade-buy-text', invertBtns ? '#ffffff' : '#000000');
+        root.setProperty('--trade-sell-color', invertBtns ? '#00ffaa' : '#ff4560');
+        root.setProperty('--trade-sell-rgb', invertBtns ? '0, 255, 170' : '255, 69, 96');
+        root.setProperty('--trade-sell-text', invertBtns ? '#000000' : '#ffffff');
+    }
+    window.applyTradeBtnColorInvert = applyTradeBtnColorInvert;
+
     function applyColorInvert(inverted) {
         document.documentElement.style.setProperty('--color-up', inverted ? '#ff4560' : '#00ffaa');
         document.documentElement.style.setProperty('--color-down', inverted ? '#00ffaa' : '#ff4560');
+        applyTradeBtnColorInvert(!!inverted);
     }
 
     // 🕹️ 還原主頁圖表卡片／按鈕為原本的玻璃底色＋框線樣式（預設關閉＝使用新版無底色樣式）
@@ -300,7 +320,12 @@
         
         const savedShow = localStorage.getItem('SETTING_NODE_SHOW'); if (savedShow !== null) document.getElementById("cfg-node-show").checked = savedShow === 'true'; else document.getElementById("cfg-node-show").checked = false;
         const savedCrosshair = localStorage.getItem('SETTING_CROSSHAIR_SHOW'); if (savedCrosshair !== null) document.getElementById("cfg-crosshair-show").checked = savedCrosshair === 'true'; else document.getElementById("cfg-crosshair-show").checked = false;
-        const savedColorInvert = localStorage.getItem('SETTING_COLOR_INVERT'); document.getElementById("cfg-color-invert").checked = savedColorInvert === 'true'; applyColorInvert(savedColorInvert === 'true');
+        const savedColorInvert = localStorage.getItem('SETTING_COLOR_INVERT');
+        const savedTradeBtnInvert = localStorage.getItem('SETTING_TRADE_BTN_COLOR_INVERT');
+        document.getElementById("cfg-color-invert").checked = savedColorInvert === 'true';
+        const tradeBtnInvertEl = document.getElementById("cfg-trade-btn-color-invert");
+        if (tradeBtnInvertEl) tradeBtnInvertEl.checked = savedTradeBtnInvert === 'true';
+        applyColorInvert(savedColorInvert === 'true');
         const savedGlowTouchEnable = localStorage.getItem('SETTING_GLOW_TOUCH_ENABLE'); document.getElementById("cfg-glow-touch-enable").checked = savedGlowTouchEnable !== 'false'; // 預設開啟
         const savedChartClassicStyle = localStorage.getItem('SETTING_CHART_CLASSIC_STYLE'); document.getElementById("cfg-chart-classic-style").checked = savedChartClassicStyle === 'true'; applyChartClassicStyle(savedChartClassicStyle === 'true');
         const savedBoarSceneShow = localStorage.getItem('SETTING_BOAR_SCENE_SHOW');

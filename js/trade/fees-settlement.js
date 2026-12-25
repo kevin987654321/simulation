@@ -15,17 +15,41 @@
         return getAvailableCurrencyBalance(curr) + (availCash / rate);
     }
 
-    function applyPercentShares(pct, animateConvert) {
-        if (isPriceLoading || currentRealPrice === null) return;
-        const rate = getCurrencyMultiplier(currentTicker);
-        if (tradeMode === 'BUY') { 
+    let isPctSliderDragging = false;
+    let pctSliderExplicitVal = null;
+
+    function updateTradePercentSliderUI(pctInt) {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(pctInt) || 0)));
+        const lbl = document.getElementById('pct-slider-label');
+        const fill = document.getElementById('pct-slider-fill');
+        const hit = document.getElementById('pct-slider-track-hit');
+        if (lbl) lbl.innerText = `${clamped}%`;
+        if (fill) fill.style.width = `${clamped}%`;
+        if (hit) hit.setAttribute('aria-valuenow', String(clamped));
+    }
+
+    function applyPercentShares(pct, animateConvert, explicitPctInt) {
+        const clampedPct = Math.max(0, Math.min(1, Number(pct) || 0));
+        const targetPctInt = (typeof explicitPctInt === 'number' && isFinite(explicitPctInt))
+            ? Math.max(0, Math.min(100, Math.round(explicitPctInt)))
+            : Math.round(clampedPct * 100);
+
+        if (isPriceLoading || currentRealPrice === null) {
+            updateTradePercentSliderUI(targetPctInt);
+            return;
+        }
+        const effPrice = getEffectivePrice() || currentRealPrice;
+        if (clampedPct <= 0) {
+            sharesInput.value = 0;
+        } else if (tradeMode === 'BUY') {
             const buyingPower = getAvailableBuyingPowerNative(currentTicker);
-            sharesInput.value = Math.max(1, Math.floor(maxAffordableShares(currentTicker, buyingPower, getEffectivePrice()) * pct)); 
-        } else { 
+            const maxBuy = maxAffordableShares(currentTicker, buyingPower, effPrice);
+            sharesInput.value = clampedPct >= 1 ? maxBuy : Math.floor(maxBuy * clampedPct);
+        } else {
             const holding = state.holdings[currentTicker]?.shares || 0;
             // 🔢 賣出 100% 時直接帶入完整持股數（含小數），避免分割/合股後的零股尾數因無條件捨去而永遠賣不掉；
             // 部分比例（如 50%）維持無條件捨去，避免湊出難以辨識的細碎小數股數
-            sharesInput.value = pct >= 1 ? holding : Math.max(pct > 0 ? 0 : 1, Math.floor(holding * pct));
+            sharesInput.value = clampedPct >= 1 ? holding : Math.floor(holding * clampedPct);
         }
         // ✨ 由使用者手動輸入自訂百分比（如「15%」）換算而來時，播放「X% → 股數」的轉換動畫
         if (animateConvert) {
@@ -37,7 +61,10 @@
                 sharesInput.removeEventListener('animationend', handler);
             });
         }
+        pctSliderExplicitVal = targetPctInt;
+        updateTradePercentSliderUI(targetPctInt);
         validateSharesInput();
+        pctSliderExplicitVal = null;
     }
     
     // ============================================================
@@ -397,46 +424,57 @@
     }
 
     function validateSharesInput() {
-        // 👁️ 支援直接輸入自訂百分比（例如「15%」），自動換算為對應股數，效果等同點擊快速百分比按鈕
+        // 👁️ 支援直接輸入自訂百分比（例如「15%」），自動換算為對應股數
         const rawVal = sharesInput.value.trim();
         if (rawVal.length > 1 && rawVal.endsWith('%')) {
             const pctNum = parseFloat(rawVal.slice(0, -1));
-            if (!isNaN(pctNum) && pctNum > 0 && !isPriceLoading && currentRealPrice !== null) {
-                applyPercentShares(pctNum / 100, true); // 第二參數：觸發「X% → 股數」轉換動畫；內部會重新呼叫 validateSharesInput()，換算完成後直接結束
+            if (!isNaN(pctNum) && pctNum >= 0 && !isPriceLoading && currentRealPrice !== null) {
+                applyPercentShares(pctNum / 100, true, Math.round(pctNum));
                 return;
             }
         }
 
         if (isPriceLoading || currentRealPrice === null) { document.getElementById("exec-trade-btn").disabled = true; return; }
-        let s = parseFloat(sharesInput.value) || 0; const rate = getCurrencyMultiplier(currentTicker);
+        let s = parseFloat(sharesInput.value) || 0;
+        const effPrice = getEffectivePrice();
         const buyingPower = getAvailableBuyingPowerNative(currentTicker);
-        const maxBuy = maxAffordableShares(currentTicker, buyingPower, getEffectivePrice()); const holding = state.holdings[currentTicker]?.shares || 0;
+        const maxBuy = maxAffordableShares(currentTicker, buyingPower, effPrice || currentRealPrice);
+        const holding = state.holdings[currentTicker]?.shares || 0;
         document.getElementById("holding-shares-display").innerText = holding.toLocaleString();
 
-        // 💰 現金／外幣錢包可用餘額：主要貨幣標的顯示主要現金餘額，其他幣別標的顯示對應外幣錢包餘額
-        const walletIndicator = document.getElementById("wallet-balance-indicator"), walletIndicatorVal = document.getElementById("wallet-balance-indicator-val"), walletIndicatorLabel = document.getElementById("wallet-balance-indicator-label");
-        if (walletIndicator) {
+        // 💰 錢包可用餘額：僅保留左側錢包圖示與靠左數值（不顯示「現金可用／外幣錢包可用」文字）
+        const walletIndicatorVal = document.getElementById("wallet-balance-indicator-val");
+        if (walletIndicatorVal) {
             const baseCur = getBaseCurrency();
             const curr = getCurrencyForTicker(currentTicker);
             if (curr === baseCur) {
-                walletIndicatorLabel.innerHTML = `<i class="fa-solid fa-wallet"></i> 現金可用`;
                 const pendBase = getPendingSettlement(baseCur), payBase = getPendingBuyPayable(baseCur);
                 walletIndicatorVal.innerText = `${baseCur} ${Math.floor(state.cash - pendBase).toLocaleString()}` + ((pendBase > 0.5 || payBase > 0.5) ? `（${payBase > 0.5 ? '待付款 ' + Math.floor(payBase).toLocaleString() : ''}${payBase > 0.5 && pendBase > 0.5 ? '、' : ''}${pendBase > 0.5 ? '待入帳 ' + Math.floor(pendBase).toLocaleString() : ''}）` : '');
             } else {
-                walletIndicatorLabel.innerHTML = `<i class="fa-solid fa-wallet"></i> 外幣錢包可用`;
                 const pendF = getPendingSettlement(curr), payF = getPendingBuyPayable(curr), _f = (n) => n.toLocaleString(undefined, {maximumFractionDigits:2});
                 walletIndicatorVal.innerText = `${curr} ${_f(getAvailableCurrencyBalance(curr))}` + ((pendF > 0.005 || payF > 0.005) ? `（${payF > 0.005 ? '待付款 ' + _f(payF) : ''}${payF > 0.005 && pendF > 0.005 ? '、' : ''}${pendF > 0.005 ? '待入帳 ' + _f(pendF) : ''}）` : '');
             }
         }
-        
-        const limitPriceValid = !isLimitOrderMode || (getEffectivePrice() !== null && getEffectivePrice() > 0);
+
+        const curOrderMode = (typeof orderMode !== 'undefined') ? orderMode : 'LIMIT';
+        const priceInputsValid = (typeof areOrderPricesValid === 'function')
+            ? areOrderPricesValid()
+            : ((curOrderMode === 'MARKET') || (effPrice !== null && effPrice > 0));
         if (tradeMode === 'BUY') {
             document.getElementById('limit-label').innerText = '上限'; document.getElementById('max-buy-display').innerText = maxBuy.toLocaleString();
-            document.getElementById("exec-trade-btn").disabled = (s <= 0 || s > maxBuy || !limitPriceValid);
+            document.getElementById("exec-trade-btn").disabled = (s <= 0 || s > maxBuy || !priceInputsValid);
         } else {
             document.getElementById('limit-label').innerText = '上限'; document.getElementById('max-buy-display').innerText = holding.toLocaleString();
-            document.getElementById("exec-trade-btn").disabled = (s <= 0 || s > holding || !limitPriceValid);
+            document.getElementById("exec-trade-btn").disabled = (s <= 0 || s > holding || !priceInputsValid);
         }
+
+        // 🎚️ 同步快速百分比拖曳條（拖曳或點擊設定當下保留精確目標百分比，手動輸入／加減股數時回推整數百分比）
+        if (!isPctSliderDragging && pctSliderExplicitVal === null) {
+            const maxRef = tradeMode === 'BUY' ? maxBuy : holding;
+            const syncedPct = (maxRef > 0 && s > 0) ? Math.min(100, Math.round((s / maxRef) * 100)) : 0;
+            updateTradePercentSliderUI(syncedPct);
+        }
+
         recalculateOrder();
     }
 
@@ -446,8 +484,87 @@
         const effPrice = getEffectivePrice() || currentRealPrice;
         const subtotal = s * effPrice * rate, _c = computeTradeCosts(currentTicker, s * effPrice, s, tradeMode);
         const fee = _c.fee * rate, tax = _c.tax * rate;
-        document.getElementById("calc-subtotal").innerText = `$ ${subtotal.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
-        document.getElementById("calc-fee").innerText = `$ ${fee.toFixed(2)}`; document.getElementById("calc-tax").innerText = `$ ${tax.toFixed(2)}`;
+        document.getElementById("calc-subtotal").innerText = subtotal.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+        document.getElementById("calc-fee").innerText = fee.toFixed(2); document.getElementById("calc-tax").innerText = tax.toFixed(2);
         const total = tradeMode === 'BUY' ? (subtotal + fee) : (subtotal - fee - tax); const totalEl = document.getElementById("calc-total");
-        document.getElementById("total-label").innerText = tradeMode === 'BUY' ? '預估總付出:' : '預估總收入:'; totalEl.innerText = `$ ${total.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+        document.getElementById("total-label").innerText = tradeMode === 'BUY' ? '預估總付出:' : '預估總收入:'; totalEl.innerText = total.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
     }
+
+    // 🎚️ 快速百分比拖曳細線互動：
+    // - 拖曳（位移 > 4px）：平滑連續調整 0%~100%（無小數點）
+    // - 直接點擊（位移 ≤ 4px）：依點擊位置快速對齊至 0%／25%／50%／75%／100% 之一
+    (function initTradePercentSlider() {
+        const hit = document.getElementById('pct-slider-track-hit');
+        const track = hit ? hit.querySelector('.pct-slider-track') : null;
+        if (!hit || !track || hit.dataset.sliderBound) return;
+        hit.dataset.sliderBound = '1';
+
+        let activePointerId = null;
+        let startX = 0;
+        let movedAsDrag = false;
+        let lastAppliedPct = -1;
+
+        function getRatioFromClientX(clientX) {
+            const rect = track.getBoundingClientRect();
+            if (!rect.width) return 0;
+            return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        }
+
+        hit.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            activePointerId = e.pointerId;
+            startX = e.clientX;
+            movedAsDrag = false;
+            lastAppliedPct = -1;
+            try { hit.setPointerCapture(e.pointerId); } catch (err) {}
+            e.preventDefault();
+        });
+
+        hit.addEventListener('pointermove', (e) => {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+            if (!movedAsDrag && Math.abs(e.clientX - startX) > 4) {
+                movedAsDrag = true;
+                isPctSliderDragging = true;
+                hit.classList.add('is-dragging');
+            }
+            if (!movedAsDrag) return;
+            const pctInt = Math.round(getRatioFromClientX(e.clientX) * 100);
+            if (pctInt !== lastAppliedPct) {
+                lastAppliedPct = pctInt;
+                applyPercentShares(pctInt / 100, false, pctInt);
+            }
+        });
+
+        function finishPointer(e, cancelled) {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+            const wasDrag = movedAsDrag;
+            activePointerId = null;
+            movedAsDrag = false;
+            isPctSliderDragging = false;
+            hit.classList.remove('is-dragging');
+            try { if (hit.hasPointerCapture(e.pointerId)) hit.releasePointerCapture(e.pointerId); } catch (err) {}
+
+            if (!cancelled && !wasDrag) {
+                const ratio = getRatioFromClientX(e.clientX);
+                const snappedPct = Math.round(ratio * 4) * 25; // 0, 25, 50, 75, 100
+                applyPercentShares(snappedPct / 100, false, snappedPct);
+            }
+        }
+
+        hit.addEventListener('pointerup', (e) => finishPointer(e, false));
+        hit.addEventListener('pointercancel', (e) => finishPointer(e, true));
+
+        hit.addEventListener('keydown', (e) => {
+            const cur = parseInt(hit.getAttribute('aria-valuenow') || '0', 10) || 0;
+            const step = e.shiftKey ? 25 : 5;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = Math.min(100, cur + step);
+                applyPercentShares(next / 100, false, next);
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                const next = Math.max(0, cur - step);
+                applyPercentShares(next / 100, false, next);
+            }
+        });
+    })();
