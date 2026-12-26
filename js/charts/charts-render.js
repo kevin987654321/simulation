@@ -100,16 +100,20 @@
         renderAllCharts(false);
     }
 
-    // 依目前區間兩端的索引，算出漲跌金額／百分比，更新對應圖表（桌機／手機各自獨立）的浮動標籤位置與內容
+    // 依目前區間兩端的索引，算出漲跌金額／百分比，更新對應圖表的浮動標籤位置與內容
+    // （navChart 與 mobileStockChart 已改由 minimalistChartChromePlugin 繪製新版極簡浮動方框，此處保留供歷史單日圖表使用）
     function updateChartIntervalLabel() {
         if (!chartIntervalSel.active) return;
         const isChDayChart = chartIntervalSel.canvasId === 'cardHistoryDayChart';
-        const isMobileChart = chartIntervalSel.canvasId === 'mobileStockChart';
-        const chart = isChDayChart ? window.cardHistoryDayChart : (isMobileChart ? mobileChart : navChart);
+        if (!isChDayChart) {
+            hideChartIntervalLabel();
+            return;
+        }
+        const chart = window.cardHistoryDayChart;
         const canvas = document.getElementById(chartIntervalSel.canvasId);
-        const labelEl = document.getElementById(isChDayChart ? 'ch-day-interval-label' : (isMobileChart ? 'chart-interval-label-mobile' : 'chart-interval-label'));
+        const labelEl = document.getElementById('ch-day-interval-label');
         if (!chart || !canvas || !labelEl) return;
-        const prices = isChDayChart ? ((window.chDayChartData && window.chDayChartData.prices) || []) : (stockHistData.prices || []);
+        const prices = (window.chDayChartData && window.chDayChartData.prices) || [];
         const i1 = chartIntervalSel.i1, i2 = chartIntervalSel.i2;
         if (i1 === null || i2 === null || !prices.length || i1 >= prices.length || i2 >= prices.length) { labelEl.style.display = 'none'; return; }
         const loIdx = Math.min(i1, i2), hiIdx = Math.max(i1, i2);
@@ -125,7 +129,7 @@
         const pct = startPrice !== 0 ? (delta / startPrice) * 100 : 0;
         labelEl.innerText = `${delta >= 0 ? '+' : ''}${delta.toFixed(2)}\n${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
         const rootStyle = getComputedStyle(document.documentElement);
-        labelEl.style.color = delta >= 0 ? (rootStyle.getPropertyValue('--color-up').trim() || '#00ffaa') : (rootStyle.getPropertyValue('--color-down').trim() || '#ff4560');
+        labelEl.style.color = delta >= 0 ? (rootStyle.getPropertyValue('--color-up').trim() || '#34D399') : (rootStyle.getPropertyValue('--color-down').trim() || '#F87171');
         try {
             const xPix1 = chart.scales.x.getPixelForValue(i1), xPix2 = chart.scales.x.getPixelForValue(i2);
             labelEl.style.left = `${(xPix1 + xPix2) / 2}px`;
@@ -741,7 +745,10 @@
             }
         }
         
-        navChart.update(); 
+        navChart.update();
+        if (window.BoarChartFX && typeof window.BoarChartFX.onNavChartUpdated === 'function') {
+            window.BoarChartFX.onNavChartUpdated();
+        }
 
         const mChartTitleEl = document.getElementById("m-main-chart-title");
         if (mChartTitleEl) mChartTitleEl.innerHTML = `<i class="fa-solid fa-chart-line" style="color:${getMarketStateColor()}" title="${getMarketStateLabel()}"></i>`;

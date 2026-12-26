@@ -114,6 +114,9 @@
 
         if(window.innerWidth <= 768 && sidebarEl.classList.contains('open')) toggleSidebar();
 
+        if(prevViewId === 'view-dashboard' && id !== 'view-dashboard' && window.BoarChartFX && typeof window.BoarChartFX.cancel === 'function') {
+            window.BoarChartFX.cancel();
+        }
         if(prevViewId === 'view-boar-splash' && id !== 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onLeaveView === 'function') {
             window.BoarSplash.onLeaveView();
         }

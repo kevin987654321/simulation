@@ -2,26 +2,32 @@
 // 自 index.html 拆出的傳統 <script>（非 ES module），與其他檔案共用全域作用域；載入順序見 index.html。
 
     document.getElementById("cfg-chart-type").addEventListener("change", (e) => { 
-        localStorage.setItem('SETTING_CHART_TYPE', e.target.value); 
+        const nextType = e.target.value;
+        if (typeof desktopChartMode !== 'undefined' && desktopChartMode === 'STOCK' && window.BoarChartFX && typeof window.BoarChartFX.startSwapTransition === 'function') {
+            window.BoarChartFX.startSwapTransition({ targetView: nextType });
+        }
+        localStorage.setItem('SETTING_CHART_TYPE', nextType); 
         updateChartSettingsUI();
         updateTimeframeButtons();
-        fetchStockHistoryData(currentTicker, true);
+        fetchStockHistoryData(currentTicker, false);
         if (selectedBenchmark) fetchBenchmarkHistoryData(); // 📊 圖表類型/區段變動時同步更新對標指數資料範圍
     });
 
     // 🖱️ 長按小眼睛（標記歷史買賣點）按鈕快速切換 K線圖／折線圖模式，
-    // 等同於直接改動設定頁的「個股圖表類型切換」下拉選單，兩者共用同一份設定與後續更新流程。
-    // isFromMobile 僅用來知道是從哪個圖表觸發（目前兩者行為一致，保留參數以利未來擴充）。
+    // 觸發新版小山豬繩索甩飛＋跳頂震落 K 線棒／虛線繩織出折線動畫。
     function quickToggleChartType(isFromMobile) {
         const select = document.getElementById("cfg-chart-type");
         if (!select) return;
         const nextType = select.value === 'KLINE' ? 'LINE' : 'KLINE';
+        if (!isFromMobile && window.BoarChartFX && typeof window.BoarChartFX.startSwapTransition === 'function') {
+            window.BoarChartFX.startSwapTransition({ targetView: nextType });
+        }
         select.value = nextType;
         localStorage.setItem('SETTING_CHART_TYPE', nextType);
         updateChartSettingsUI();
         updateTimeframeButtons();
         if (typeof renderAllCharts === 'function') renderAllCharts(false);
-        fetchStockHistoryData(currentTicker, true);
+        fetchStockHistoryData(currentTicker, false);
         if (selectedBenchmark) fetchBenchmarkHistoryData();
     }
     window.quickToggleChartType = quickToggleChartType;

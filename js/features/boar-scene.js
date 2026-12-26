@@ -1463,15 +1463,79 @@
         const sprintStretchEnv = isSprint ? clamp(Math.abs(pb.vx) / 275, 0, 1) : 0;
         const slopeTilt = panGroundSlopeDeg(pb.x) * 0.65;
 
+        let poseX = pb.x;
+        let poseY = pb.y + pb.hopY + gaitBounceY;
+        let poseScaleX = pb.stretchX * breathX * brakeScaleX * (1 + 0.08 * sprintStretchEnv);
+        let poseScaleY = pb.stretchY * breathY * brakeScaleY * (1 - 0.07 * sprintStretchEnv);
+        let poseRot = slopeTilt + gaitTilt + pb.spinAngle;
+
+        const chartOv = (window.BoarChartFX && typeof window.BoarChartFX.getBoarMotionOverride === 'function' && world.phase === 'scene' && !isBraking)
+            ? window.BoarChartFX.getBoarMotionOverride('scene')
+            : null;
+        if (chartOv) {
+            poseX += chartOv.dx || 0;
+            poseY += chartOv.dy || 0;
+            poseScaleX *= (chartOv.scaleX || 1);
+            poseScaleY *= (chartOv.scaleY || 1);
+            poseRot += chartOv.rot || 0;
+            rig.headPitch += chartOv.headPitch || 0;
+            rig.snoutWiggle += chartOv.snoutWiggle || 0;
+            rig.frontLegX += chartOv.frontLegX || 0;
+            rig.frontLegY += chartOv.frontLegY || 0;
+            rig.backLegX += chartOv.backLegX || 0;
+            rig.backLegY += chartOv.backLegY || 0;
+            rig.backArch += chartOv.backArch || 0;
+            rig.eyeLookY += chartOv.eyeLookY || 0;
+            if (chartOv.eyeMode) rig.eyeMode = chartOv.eyeMode;
+        }
+
         const pose = {
-            x: pb.x,
-            y: pb.y + pb.hopY + gaitBounceY,
+            x: poseX,
+            y: poseY,
             flipX: safeFlip,
-            scaleX: pb.stretchX * breathX * brakeScaleX * (1 + 0.08 * sprintStretchEnv),
-            scaleY: pb.stretchY * breathY * brakeScaleY * (1 - 0.07 * sprintStretchEnv),
-            rot: slopeTilt + gaitTilt + pb.spinAngle
+            scaleX: poseScaleX,
+            scaleY: poseScaleY,
+            rot: poseRot
         };
         return { pose, rig, isSprint: isSprint && Math.abs(pb.vx) > 195 };
+    }
+
+    function getFrontFootViewport() {
+        if (!isBoarVisibleInScene() || document.body.classList.contains('hide-boar-scene')) return null;
+        const rect = svg.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+        const { pose, rig } = computeBoarPoseAndRig();
+        const [lx, ly] = deformPt(38.5, 81.2, rig || {}, 0, 0, 0, 1.0, 1.0);
+        const sxLocal = (pose.scaleX ?? 1) * (pose.flipX ?? 1) * BOAR_RENDER_SCALE;
+        const syLocal = (pose.scaleY ?? 1) * BOAR_RENDER_SCALE;
+        const tx = (lx - 50) * sxLocal;
+        const ty = (ly - 82.8) * syLocal;
+        const rad = ((pose.rot ?? 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const footSvgX = pose.x + tx * cos - ty * sin;
+        const footSvgY = pose.y + tx * sin + ty * cos;
+
+        // preserveAspectRatio="xMidYMid meet" 精準映射至螢幕像素座標
+        const scale = Math.min(rect.width / PAN_W, rect.height / PAN_H);
+        const offsetX = rect.left + (rect.width - PAN_W * scale) * 0.5;
+        const offsetY = rect.top + (rect.height - PAN_H * scale) * 0.5;
+        return {
+            zone: 'scene',
+            boarX: offsetX + pose.x * scale,
+            boarY: offsetY + pose.y * scale,
+            facing: pose.flipX >= 0 ? 1 : -1,
+            sx: offsetX + footSvgX * scale,
+            sy: offsetY + footSvgY * scale,
+            scale
+        };
+    }
+
+    function wakeForChartAction() {
+        if (world.phase === 'scene') {
+            wakeBoar(true);
+            world.boar.idleDecisionTimer = Math.max(world.boar.idleDecisionTimer, 2.4);
+        }
     }
 
     function renderScene() {
@@ -1866,6 +1930,8 @@
         setRunning,
         isInScene: () => isBoarVisibleInScene(),
         isAwayInHeader: () => world.phase === 'away-in-header',
+        getFrontFootViewport,
+        wakeForChartAction,
         dashOutForNotification,
         dashOutForHeaderRecall,
         returnFromNotification,

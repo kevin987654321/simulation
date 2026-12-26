@@ -66,7 +66,7 @@
             events: ['mousedown', 'mouseup', 'mousemove', 'mouseout', 'touchstart', 'touchmove', 'touchend', 'touchcancel'], 
             interaction: { mode: 'index', intersect: false }, 
             layout: { padding: { top: 8, bottom: 8, left: 2, right: 4 } },
-            plugins: { legend: { display: false }, tooltip: chartTooltipConfig }, 
+            plugins: { legend: { display: false }, tooltip: { enabled: false } }, 
             scales: {
                 x: {
                     grid: { display: false },
@@ -92,7 +92,7 @@
             events: ['mousedown', 'mouseup', 'mousemove', 'mouseout', 'touchstart', 'touchmove', 'touchend', 'touchcancel'], 
             interaction: { mode: 'index', intersect: false }, 
             layout: { padding: { top: 10, bottom: 10, left: 5, right: 5 } },
-            plugins: { legend: { display: false }, tooltip: chartTooltipConfig }, 
+            plugins: { legend: { display: false }, tooltip: { enabled: false } }, 
             scales: { 
                 x: { display: false, offset: true }, 
                 y: { 
@@ -497,9 +497,8 @@
         }).join("") : `<div style="color:#555; font-size:12px;">尚未持有任何證券</div>`;
     }
 
-    let isChartFlipping = false; // 🩹 防止翻轉動畫進行中被連續點擊打斷，造成圖表卡在翻轉一半的角度
-    // 📊 圖表切換：按鈕按下後，「將被替換的舊圖表」先翻轉 180 度的前半段（往下貼合、隱沒到現有圖表下方），
-    // 資料就緒後「新圖表」再從相同的下方位置翻轉回正面，與切換按鈕的圖示旋轉同步完成整個替換過程
+    let isChartFlipping = false; // 🩹 防止切換動畫進行中被連續點擊重疊
+    // 📊 新版圖表切換：交由小山豬射出虛線繩甩飛舊圖表卡，再以絲滑虛線繩織出新折線或跳頂震落 K 線棒
     async function toggleDesktopChartMode() {
         if (isChartFlipping) return;
         // 🎮 演練期間鎖定在「個股」模式：NAV（帳戶淨值）歷史是跟著真實牆上時鐘記錄的，
@@ -507,39 +506,27 @@
         if (drillActive) return;
         isChartFlipping = true;
 
-        const wrapper = document.querySelector('#chart-container .chart-wrapper');
         const icon = document.getElementById('mode-icon');
-        const FLIP_HALF_MS = 220; // 翻轉動畫單段（轉出／轉入）時間，前後兩段合計 180 度
+        const nextMode = (desktopChartMode === 'NAV') ? 'STOCK' : 'NAV';
+        const chartType = document.getElementById('cfg-chart-type') ? document.getElementById('cfg-chart-type').value : 'KLINE';
+        const targetView = (nextMode === 'NAV' || selectedBenchmark) ? 'LINE' : chartType;
 
-        desktopChartMode = (desktopChartMode === 'NAV') ? 'STOCK' : 'NAV';
-        // 切換按鈕圖示與圖表翻轉動畫同步進行（總時長 = 翻轉前後兩段之和）
-        icon.style.transition = `transform ${FLIP_HALF_MS * 2}ms cubic-bezier(0.34, 1.56, 0.64, 1)`;
-        icon.style.transform = (desktopChartMode === 'STOCK') ? 'rotate(180deg)' : 'rotate(0deg)';
+        if (window.BoarChartFX && typeof window.BoarChartFX.startSwapTransition === 'function') {
+            window.BoarChartFX.startSwapTransition({ targetView });
+        }
 
-        if (wrapper) {
-            // 第一段：舊圖表以底邊為軸心，向下翻轉 90 度，貼合、隱沒到現有圖表下方
-            wrapper.style.transition = `transform ${FLIP_HALF_MS}ms cubic-bezier(0.55, 0.06, 0.68, 0.19)`;
-            wrapper.style.transform = 'rotateX(-90deg)';
-            await new Promise(resolve => setTimeout(resolve, FLIP_HALF_MS));
+        desktopChartMode = nextMode;
+        if (icon) {
+            icon.style.transition = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+            icon.style.transform = (desktopChartMode === 'STOCK') ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
         updateTimeframeButtons();
+        // 先即時以快取／現有資料重繪一次讓小山豬織線或 K 線震落立即對準新幾何，再於背景更新最新資料
+        renderAllCharts(false);
         const fetches = [fetchStockHistoryData(currentTicker, false)];
-        // 📊 若使用者已選擇對標基準，切換模式後時間區段設定可能改變，重新抓取一次以確保與主圖表範圍一致
         if (selectedBenchmark) fetches.push(fetchBenchmarkHistoryData());
         await Promise.all(fetches);
-
-        if (wrapper) {
-            // 第二段：新圖表資料就緒後，從舊圖表隱沒的下方位置翻轉回正面，完成整個 180 度替換
-            wrapper.style.transition = 'none';
-            wrapper.style.transform = 'rotateX(90deg)';
-            void wrapper.offsetHeight; // 強制 reflow，讓上面的瞬間定位先生效，才能接著套用下方的真正過場動畫
-            wrapper.style.transition = `transform ${FLIP_HALF_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)`;
-            wrapper.style.transform = 'rotateX(0deg)';
-            await new Promise(resolve => setTimeout(resolve, FLIP_HALF_MS));
-            wrapper.style.transition = '';
-            wrapper.style.transform = '';
-        }
 
         isChartFlipping = false;
     }

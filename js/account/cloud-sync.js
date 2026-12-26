@@ -335,7 +335,11 @@
             }
             if (st.blinkDur > 0) st.blinkDur -= dt;
 
-            const showHappy = st.happyTimer > 0 || st.isSaving;
+            const chartOv = (window.BoarChartFX && typeof window.BoarChartFX.getBoarMotionOverride === 'function' && st.mode === 'idle' && !btn.classList.contains('boar-away') && !btn.classList.contains('notif-takeover'))
+                ? window.BoarChartFX.getBoarMotionOverride('header')
+                : null;
+
+            const showHappy = st.happyTimer > 0 || st.isSaving || (chartOv && chartOv.eyeMode === 'happy');
             if (eyeEl && eyeHappyEl) {
                 if (showHappy) {
                     eyeEl.style.display = 'none';
@@ -343,12 +347,28 @@
                 } else {
                     eyeHappyEl.style.display = 'none';
                     eyeEl.style.display = 'block';
-                    const bY = st.blinkDur > 0 ? 0.15 : 1;
+                    const bY = st.blinkDur > 0 ? 0.15 : (chartOv && chartOv.eyeMode === 'focused' ? 0.45 : 1);
                     eyeEl.setAttribute('transform', `translate(36.5, 43) scale(1, ${bY}) translate(-36.5, -43)`);
                 }
             }
 
-            applyTransform(tSec, bounceY, tilt);
+            if (chartOv) {
+                const prevDx = st.x;
+                const prevHop = st.hopY;
+                const prevSx = st.stretchX;
+                const prevSy = st.stretchY;
+                st.x += (chartOv.dx || 0) * 1.9;
+                st.hopY += (chartOv.dy || 0) * 1.9;
+                st.stretchX *= (chartOv.scaleX || 1);
+                st.stretchY *= (chartOv.scaleY || 1);
+                applyTransform(tSec, bounceY, tilt + (chartOv.rot || 0));
+                st.x = prevDx;
+                st.hopY = prevHop;
+                st.stretchX = prevSx;
+                st.stretchY = prevSy;
+            } else {
+                applyTransform(tSec, bounceY, tilt);
+            }
 
             for (let i = fxList.length - 1; i >= 0; i--) {
                 const f = fxList[i];
@@ -512,6 +532,26 @@
             if (!active) syncPerchCue();
         }
 
+        function getFrontFootViewport() {
+            if (!btn || btn.classList.contains('boar-away') || btn.classList.contains('notif-takeover')) return null;
+            const svgEl = document.getElementById('mobile-header-boar-svg');
+            if (!svgEl) return null;
+            const rect = svgEl.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+            const face = st.visualFacing >= 0 ? 1 : -1;
+            const sx = rect.left + rect.width * (face >= 0 ? 0.385 : 0.615);
+            const sy = rect.top + rect.height * 0.815;
+            return {
+                zone: 'header',
+                boarX: rect.left + rect.width * 0.5,
+                boarY: rect.top + rect.height * 0.83,
+                facing: face,
+                sx,
+                sy,
+                scale: rect.width / 44
+            };
+        }
+
         function getDebugState() {
             return {
                 mode: st.mode,
@@ -537,6 +577,7 @@
             setNotifTakingOver,
             syncPerchCue,
             syncWithDashboardState,
+            getFrontFootViewport,
             getDebugState
         };
     })();

@@ -151,11 +151,20 @@
         
         tfBtns.forEach((btn, index) => {
             btn.addEventListener('click', () => {
+                const prevRange = currentRange;
+                const nextRange = btn.dataset.label;
                 tfBtns.forEach((b, i) => b.classList.toggle('active', i === index));
                 repositionTfActiveBg(true);
-                currentRange = btn.dataset.label;
+                if (prevRange !== nextRange && window.BoarChartFX && typeof window.BoarChartFX.startTimeframeTransition === 'function') {
+                    window.BoarChartFX.startTimeframeTransition(prevRange, nextRange);
+                }
+                currentRange = nextRange;
                 
-                fetchStockHistoryData(currentTicker, true);
+                if (desktopChartMode === 'NAV') {
+                    renderAllCharts(false);
+                } else {
+                    fetchStockHistoryData(currentTicker, false);
+                }
                 // 📊 時間區段變動時，若已選擇對標基準，同步重新抓取對應區間的指數資料（NAV／個股走勢模式皆適用）
                 if (selectedBenchmark) fetchBenchmarkHistoryData();
             });

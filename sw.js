@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v22：完整移植新版 375×114 關節骨骼小山豬互動場景、主頁右上角 [ ↑ ] 空位召回與跨區單隻接力、四大固定情境＋五選一一般通知、以及均線與極簡圖表網格樣式。
-const CACHE_VERSION = 'v22';
+// v23：補齊新版小山豬圖表互動（切換圖表／圖表類型甩飛與 K 線跳頂震落或折線虛線繩織線、切換時間區間推縮續畫／擦除拉展）與按住圖表之新版垂直虛線／雙圈節點／極簡浮動方框。
+const CACHE_VERSION = 'v23';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -79,6 +79,7 @@ const NETWORK_FIRST = [
     './js/charts/charts-render.js',
     './js/features/card-history.js',
     './js/features/boar-scene.js',
+    './js/features/boar-chart-fx.js',
     './js/features/boar-notifications.js',
     './js/features/boar-splash.js',
     './js/ui/settings-bindings.js',
