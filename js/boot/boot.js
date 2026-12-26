@@ -115,7 +115,7 @@
             persistAccountState(active.storageKey, state);
             if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
             updateAllViews(true);
-            triggerDynamicFeedback('已自動同步雲端最新進度', 'buy', null, null);
+            triggerDynamicFeedback('已自動同步雲端最新進度', 'buy', null, null, { variant: 'cloud-pull' });
         } catch (e) {
             console.error('Boot Pull 失敗', e);
         }

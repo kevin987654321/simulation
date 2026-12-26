@@ -41,7 +41,7 @@
         }
 
         if (!silent) {
-            if (result.success) triggerDynamicFeedback(`「${acc.name}」已同步至雲端`, 'buy', null, null);
+            if (result.success) triggerDynamicFeedback(`「${acc.name}」已同步至雲端`, 'buy', null, null, { variant: 'hold-to-cloud' });
             else triggerDynamicFeedback(result.msg || '雲端同步失敗', 'sell', null, null);
         }
         return result;
@@ -120,7 +120,7 @@
                 new Promise(resolve => setTimeout(resolve, 2000))
             ]);
             if (!canCloudSync && typeof triggerDynamicFeedback === 'function') {
-                triggerDynamicFeedback(`「${acc ? acc.name : '目前帳號'}」已儲存本機進度`, 'buy', null, null);
+                triggerDynamicFeedback(`「${acc ? acc.name : '目前帳號'}」已儲存本機進度`, 'buy', null, null, { variant: 'hold-to-cloud' });
             }
             return result;
         } finally {
@@ -147,6 +147,7 @@
     const MobileHeaderBoar = (() => {
         const SVG_NS = 'http://www.w3.org/2000/svg';
         const btn = document.getElementById('mobile-header-logo-btn');
+        const perchBtn = document.getElementById('mobile-header-perch-btn');
         const mover = document.getElementById('mh-boar-mover');
         const headPath = document.getElementById('mh-boar-head');
         const bodyPath = document.getElementById('mh-boar-body');
@@ -173,6 +174,18 @@
         const fxList = [];
         let rafId = null;
         let lastTs = performance.now();
+
+        function syncPerchCue() {
+            if (!perchBtn) return;
+            const dashEl = document.getElementById('view-dashboard');
+            const onDash = !!(dashEl && dashEl.classList.contains('active'));
+            const sceneHidden = document.body.classList.contains('hide-boar-scene');
+            const headerBoarAway = !btn || btn.classList.contains('boar-away') || st.mode === 'offscreen';
+            const notifActive = !!(btn && btn.classList.contains('notif-takeover'));
+            const inScene = !window.BoarScene || (typeof window.BoarScene.isInScene === 'function' ? window.BoarScene.isInScene() : true);
+            const showPerch = onDash && !sceneHidden && headerBoarAway && !notifActive && inScene;
+            perchBtn.classList.toggle('perch-hidden', !showPerch);
+        }
 
         function spawnHeaderFx(kind) {
             if (!fxGroup) return;
@@ -285,6 +298,7 @@
                     st.mode = 'idle';
                     st.stretchX = 1.12;
                     st.stretchY = 0.89;
+                    syncPerchCue();
                 }
             } else if (st.mode === 'walk-out') {
                 st.facing = -1;
@@ -300,6 +314,7 @@
                     const cb = st.onExited;
                     st.onExited = null;
                     applyTransform(tSec, 0, 0);
+                    syncPerchCue();
                     if (typeof cb === 'function') cb();
                     if (fxList.length === 0 && !st.isSaving) {
                         rafId = null;
@@ -371,7 +386,23 @@
             st.vy = 0;
             st.happyTimer = 0;
             applyTransform(performance.now() * 0.001, 0, 0);
+            syncPerchCue();
             ensureRaf();
+        }
+
+        function showPerchedIdle() {
+            if (!btn || !mover) return;
+            st.onExited = null;
+            btn.classList.remove('boar-away');
+            st.mode = 'idle';
+            st.x = 0;
+            st.facing = 1;
+            st.visualFacing = 1;
+            st.hopY = 0;
+            st.vy = 0;
+            applyTransform(performance.now() * 0.001, 0, 0);
+            syncPerchCue();
+            if (window.innerWidth <= 768) ensureRaf();
         }
 
         function hideOffscreen() {
@@ -384,6 +415,7 @@
             st.happyTimer = 0;
             btn.classList.add('boar-away');
             applyTransform(performance.now() * 0.001, 0, 0);
+            syncPerchCue();
             if (!st.isSaving && fxList.length === 0) stopRaf();
         }
 
@@ -397,6 +429,7 @@
             st.mode = 'walk-out';
             st.facing = -1;
             st.gaitPhase = 0;
+            syncPerchCue();
             ensureRaf();
         }
 
@@ -414,6 +447,7 @@
             st.stretchY = 0.78;
             st.vy = -215;
             spawnHeaderFx('sparks');
+            syncPerchCue();
             ensureRaf();
         }
 
@@ -453,7 +487,8 @@
             const dashEl = document.getElementById('view-dashboard');
             const onDash = !!(dashEl && dashEl.classList.contains('active'));
             const sceneHidden = document.body.classList.contains('hide-boar-scene');
-            if (onDash && !sceneHidden) {
+            const awayInHeader = !!(window.BoarScene && typeof window.BoarScene.isAwayInHeader === 'function' && window.BoarScene.isAwayInHeader());
+            if (onDash && !sceneHidden && !awayInHeader) {
                 st.mode = 'offscreen';
                 st.x = 225;
                 btn.classList.add('boar-away');
@@ -468,6 +503,13 @@
                 applyTransform(performance.now() * 0.001, 0, 0);
                 if (window.innerWidth <= 768) ensureRaf();
             }
+            syncPerchCue();
+        }
+
+        function setNotifTakingOver(active) {
+            if (btn) btn.classList.toggle('notif-takeover', !!active);
+            if (perchBtn) perchBtn.classList.toggle('notif-takeover', !!active);
+            if (!active) syncPerchCue();
         }
 
         function getDebugState() {
@@ -476,7 +518,9 @@
                 x: st.x,
                 facing: st.facing,
                 isSaving: st.isSaving,
-                boarAway: btn ? btn.classList.contains('boar-away') : null
+                boarAway: btn ? btn.classList.contains('boar-away') : null,
+                notifTakeover: btn ? btn.classList.contains('notif-takeover') : null,
+                perchVisible: perchBtn ? (!perchBtn.classList.contains('perch-hidden') && !perchBtn.classList.contains('notif-takeover')) : null
             };
         }
 
@@ -485,10 +529,13 @@
 
         return {
             walkInFromOffscreen,
+            showPerchedIdle,
             hideOffscreen,
             walkOutToOffscreen,
             playReturnHomeAndExit,
             setSaving,
+            setNotifTakingOver,
+            syncPerchCue,
             syncWithDashboardState,
             getDebugState
         };
@@ -500,7 +547,61 @@
     let mobileHeaderSyncing = false; // 避免同步進行中被重複長按觸發
     let mobileHeaderReturning = false;
 
-    // 點擊右上角小山豬：播放跳躍開心回饋並返回首頁，接著朝右走出螢幕，再自互動區右側走入初始位置並落下一顆果實
+    // 🐗 點擊主頁右上角「空位召回圖示 [ ↑ ]」：將互動場景中的小山豬召回至頂端列右側待機
+    function handleMobileHeaderPerchClick() {
+        if (mobileHeaderSyncing || mobileHeaderReturning) return;
+        if (typeof drillActive !== 'undefined' && drillActive) return;
+        const dashEl = document.getElementById('view-dashboard');
+        if (!dashEl || !dashEl.classList.contains('active')) return;
+        if (document.body.classList.contains('hide-boar-scene')) return;
+
+        if (navigator.vibrate) navigator.vibrate(10);
+        const perchBtn = document.getElementById('mobile-header-perch-btn');
+        if (perchBtn) perchBtn.classList.add('perch-hidden');
+
+        if (window.BoarScene && typeof window.BoarScene.dashOutForHeaderRecall === 'function') {
+            window.BoarScene.dashOutForHeaderRecall(() => {
+                setTimeout(() => {
+                    if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.walkInFromOffscreen === 'function') {
+                        window.MobileHeaderBoar.walkInFromOffscreen();
+                    }
+                }, 75);
+            });
+        } else if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.walkInFromOffscreen === 'function') {
+            window.MobileHeaderBoar.walkInFromOffscreen();
+        }
+    }
+    window.handleMobileHeaderPerchClick = handleMobileHeaderPerchClick;
+
+    // 🐗 從頂端列將小山豬派回主頁互動場景（點擊場景任意處或點擊停駐在主頁頂端的小山豬時呼叫）
+    function summonBoarFromHeaderToScene(targetX = 186, intent = null) {
+        if (mobileHeaderReturning) return;
+        mobileHeaderReturning = true;
+        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.walkOutToOffscreen === 'function') {
+            window.MobileHeaderBoar.walkOutToOffscreen(() => {
+                mobileHeaderReturning = false;
+                setTimeout(() => {
+                    const dashEl = document.getElementById('view-dashboard');
+                    if (dashEl && dashEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene')) {
+                        if (window.BoarScene && typeof window.BoarScene.enterFromHeader === 'function') {
+                            window.BoarScene.enterFromHeader(targetX, intent);
+                        }
+                    }
+                }, 75);
+            });
+            setTimeout(() => { mobileHeaderReturning = false; }, 1200);
+        } else {
+            mobileHeaderReturning = false;
+            if (window.BoarScene && typeof window.BoarScene.enterFromHeader === 'function') {
+                window.BoarScene.enterFromHeader(targetX, intent);
+            }
+        }
+    }
+    window.summonBoarFromHeaderToScene = summonBoarFromHeaderToScene;
+
+    // 點擊右上角小山豬：
+    // - 若已在主頁（被召回停駐於頂端列）：跳躍開心回饋 → 朝右衝出螢幕 → 從互動場景右側衝入並前蹄煞停就位（同時恢復右上角 [ ↑ ] 圖示）
+    // - 若在其他頁面：跳躍開心回饋 → 返回首頁 → 朝右走出螢幕 → 互動區小山豬自右側衝入初始位置並落下一顆果實
     function handleMobileHeaderLogoClick() {
         if (mobileHeaderLongPressTriggered) { mobileHeaderLongPressTriggered = false; return; }
         if (mobileHeaderSyncing || mobileHeaderReturning) return;
@@ -512,7 +613,30 @@
         mobileHeaderReturning = true;
         if (navigator.vibrate) navigator.vibrate(10);
 
+        const dashEl = document.getElementById('view-dashboard');
+        const alreadyOnDash = !!(dashEl && dashEl.classList.contains('active'));
         const sceneEnabled = !document.body.classList.contains('hide-boar-scene');
+
+        if (alreadyOnDash && sceneEnabled) {
+            if (window.MobileHeaderBoar) {
+                window.MobileHeaderBoar.playReturnHomeAndExit(() => {
+                    mobileHeaderReturning = false;
+                    setTimeout(() => {
+                        const dEl = document.getElementById('view-dashboard');
+                        if (dEl && dEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene')) {
+                            if (window.BoarScene && typeof window.BoarScene.enterFromHeader === 'function') {
+                                window.BoarScene.enterFromHeader(186, null);
+                            }
+                        }
+                    }, 75);
+                });
+                setTimeout(() => { mobileHeaderReturning = false; }, 1200);
+            } else {
+                mobileHeaderReturning = false;
+            }
+            return;
+        }
+
         if (sceneEnabled && window.BoarScene && typeof window.BoarScene.prepareReturnEntrance === 'function') {
             window.BoarScene.prepareReturnEntrance();
         }
@@ -529,8 +653,8 @@
             window.MobileHeaderBoar.playReturnHomeAndExit(() => {
                 mobileHeaderReturning = false;
                 if (sceneEnabled && window.BoarScene && typeof window.BoarScene.startReturnEntrance === 'function') {
-                    const dashEl = document.getElementById('view-dashboard');
-                    if (dashEl && dashEl.classList.contains('active')) {
+                    const dEl = document.getElementById('view-dashboard');
+                    if (dEl && dEl.classList.contains('active')) {
                         window.BoarScene.startReturnEntrance();
                     }
                 }
@@ -838,7 +962,7 @@
             triggerDynamicFeedback(`正在為「${acc.name}」啟用雲端同步...`, 'gray', null, null);
             const result = await cloudSyncAccount(accountId, { silent: true });
             if (result && result.success) {
-                triggerDynamicFeedback(`「${acc.name}」已啟用遠端登入`, 'buy', null, null);
+                triggerDynamicFeedback(`「${acc.name}」已啟用遠端登入`, 'buy', null, null, { variant: 'hold-to-cloud' });
             } else {
                 acc.syncEnabled = false; saveAccountsMeta();
                 triggerDynamicFeedback((result && result.msg) || '連線雲端失敗，已取消啟用', 'sell', null, null);
@@ -894,7 +1018,7 @@
         });
         saveAccountsMeta();
         renderAccountManagerList();
-        triggerDynamicFeedback(`已從雲端登入帳號「${finalName}」`, 'buy', null, null);
+        triggerDynamicFeedback(`已從雲端登入帳號「${finalName}」`, 'buy', null, null, { variant: 'cloud-pull' });
     }
 
     // 修改雲端登入碼（accountId）：僅已啟用雲端同步的帳號可修改；需先向雲端查詢確認新代碼全域唯一，通過後才將雲端資料遷移至新代碼並刪除舊代碼

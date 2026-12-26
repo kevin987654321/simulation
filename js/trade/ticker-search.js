@@ -95,16 +95,18 @@
     function positionAiTickerDropdown() {
         const dropdown = document.getElementById("ai-ticker-dropdown");
         const wrapper = document.getElementById("ai-ticker-wrapper");
-        // 🩹 修復：手機版 #ai-commander 設有 overflow:hidden，下拉選單若留在容器內會被裁切，
-        // 造成選單看起來「無法下滑」。開啟時改將選單搬到 <body> 下並以 fixed 定位，
-        // 依輸入框當下位置計算座標，脫離容器的裁切範圍。
+        if (!dropdown || !wrapper) return;
+        // 🩹 修復：避免下拉選單受父容器裁切，開啟時搬到 <body> 下並以 fixed 定位，依左側代號膠囊靠左對齊。
         if (dropdown.parentElement !== document.body) document.body.appendChild(dropdown);
         const rect = wrapper.getBoundingClientRect();
-        const gap = 5, spaceBelow = window.innerHeight - rect.bottom - gap, spaceAbove = rect.top - gap;
+        const ddWidth = Math.max(152, Math.round(rect.width));
+        const gap = 6, spaceBelow = window.innerHeight - rect.bottom - gap, spaceAbove = rect.top - gap;
         const openUpward = spaceBelow < 150 && spaceAbove > spaceBelow;
+        const leftPx = Math.max(8, Math.min(rect.left, window.innerWidth - ddWidth - 8));
         dropdown.style.position = 'fixed';
-        dropdown.style.left = 'auto';
-        dropdown.style.right = (window.innerWidth - rect.right) + 'px';
+        dropdown.style.width = ddWidth + 'px';
+        dropdown.style.left = leftPx + 'px';
+        dropdown.style.right = 'auto';
         if (openUpward) {
             dropdown.style.top = 'auto';
             dropdown.style.bottom = (window.innerHeight - rect.top + gap) + 'px';

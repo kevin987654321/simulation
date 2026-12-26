@@ -127,7 +127,7 @@
                 plan.lastRunAt = now; plan.runCount = (plan.runCount || 0) + 1;
                 plan.totalInvestedTWD = (plan.totalInvestedTWD || 0) + convertAmount(result.twdTotalSpend, curBase, planCur);
                 plan.totalShares = (plan.totalShares || 0) + shares;
-                triggerDynamicFeedback(`定期定額（${freqLabel[plan.frequency]}）自動買進：${plan.ticker} ${shares} 股（約 ${curBase} $${Math.round(result.twdTotalSpend).toLocaleString()}）`, 'buy', null, null);
+                triggerDynamicFeedback(`定期定額（${freqLabel[plan.frequency]}）自動買進：${plan.ticker} ${shares} 股（約 ${curBase} $${Math.round(result.twdTotalSpend).toLocaleString()}）`, 'buy', null, null, { variant: 'buy-order' });
             } else {
                 triggerDynamicFeedback(`定期定額本期略過：${plan.ticker} 資金不足`, 'gray', null, null);
             }

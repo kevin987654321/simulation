@@ -31,38 +31,14 @@
             opacity: calc(min(1, var(--glow-user-strength)) * var(--glow-platform-scale));
         }
 
-        /* =========================================
-           🕹️ 設定選項：還原主頁圖表卡片／按鈕為原本的玻璃底色＋框線樣式
-           開啟後（body.chart-classic-style），蓋回原本的底色與框線，
-           並關閉新版的按鈕流光細框線效果，讓畫面回到修改前的樣子。
-           ========================================= */
-        body.chart-classic-style #chart-container {
-            background: rgba(18, 18, 18, 0.45);
-            border-color: rgba(255, 255, 255, 0.06);
-            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7);
-        }
-        body.chart-classic-style #ai-commander {
-            background: transparent;
-            border-color: transparent;
-        }
-        body.chart-classic-style .chat-input-area { background: transparent; }
-        body.chart-classic-style .timeframe-selector {
-            background: rgba(0,0,0,0.6);
-            border-color: rgba(255,255,255,0.04);
-        }
-        body.chart-classic-style .standalone-mode-btn {
-            background: rgba(0,0,0,0.6);
-            border-color: rgba(255,255,255,0.12);
-        }
-        body.chart-classic-style .chart-glow-btn::after { display: none; }
-
         .trade-panel { display: flex; flex-direction: column; padding: 14px; gap: 10px; height: 100%; overflow-y: auto; }
         #shared-trade-panel.trade-panel {
-            background: transparent;
+            background: var(--surface-card, #0A0A0C);
             backdrop-filter: none;
             -webkit-backdrop-filter: none;
             box-shadow: none;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
         }
         .panel-header { font-size: 13px; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px; padding-right: 28px; display: flex; justify-content: space-between; align-items: center; position: relative; }
 

@@ -81,17 +81,19 @@
             .fx-big, .fx-big-cap { text-align: left; }
         }
         :root {
-            --bg-color: #030303;
-            --bg-gradient: radial-gradient(circle at 50% 0%, #121212 0%, #030303 85%);
+            --bg-color: #040406;
+            --surface-card: #0A0A0C;
+            --surface-elevated: #0B0B0D;
             --border-color: rgba(255, 255, 255, 0.08);
-            --text-main: #e6e6e6;
-            --text-sub: #666;
+            --border-hairline: rgba(255, 255, 255, 0.12);
+            --text-main: #f2f2f4;
+            --text-sub: rgba(255, 255, 255, 0.48);
             --color-buy: #00ffaa;
             --color-sell: #ff4560;
-            /* 📈📉 專用於「顯示漲跌／損益」色彩的變數，與 --color-buy/--color-sell（下單按鈕、警示、危險動作等通用色）分開，
+            /* 📈📉 專用於「顯示漲跌／損益」色彩的變數，與 --color-buy/--color-sell（開關、警示、危險動作等通用色）分開，
                這樣「紅綠反轉」設定只會影響漲跌顏色本身，不會波及其他無關的紅／綠色 UI */
-            --color-up: #00ffaa;
-            --color-down: #ff4560;
+            --color-up: #34D399;
+            --color-down: #F87171;
             /* 🛒 下單區買賣按鈕專屬配色：獨立於 --color-buy/--color-sell，搭配「買賣按鈕適配紅綠反轉」時可同步切換背景、光暈與文字對比色，不影響開關／警示／刪除按鈕 */
             --trade-buy-color: #00ffaa;
             --trade-buy-rgb: 0, 255, 170;
@@ -141,28 +143,15 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 10px; }
 
+        /* 🌑 新版純淨深色底色（廢除舊版漸層底色，手機與電腦皆統一為極簡深黑 #040406） */
         html, body {
-            /* 1. 新增這行：給 iOS 狀態列和鍵盤彈出時抓取的「純色底色」 */
-            background-color: #0A0A0A !important; 
-            
-            /* 2. 把原本的 background 改成 background-image，讓漸層疊在純色之上（手機版維持這個漸層背景） */
-            background-image: var(--bg-gradient); 
-            
+            background-color: #040406 !important;
+            background-image: none !important;
             color: var(--text-main);
-            font-family: "Inter", "Microsoft JhengHei", sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
             margin: 0; padding: 0; height: 100dvh; width: 100vw;
             overflow: hidden; overscroll-behavior: none; display: flex;
-            
-            /* 3. 建議補上這行：避免透明狀態列的時間/電量與你的網頁內容重疊 */
             padding-top: env(safe-area-inset-top);
-        }
-
-        /* 🖥️ 電腦版背景：改為純色 #0B0B0B（不使用漸層），手機版（≤768px）維持上方的漸層背景不變 */
-        @media (min-width: 769px) {
-            html, body {
-                background-color: #0B0B0B !important;
-                background-image: none;
-            }
         }
 
         .glass-title-text {

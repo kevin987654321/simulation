@@ -3,6 +3,16 @@
 
     const chartTooltipConfig = {
         enabled: true, mode: 'index', intersect: false,
+        backgroundColor: '#0B0B0D',
+        borderColor: 'rgba(255, 255, 255, 0.14)',
+        borderWidth: 1,
+        cornerRadius: 9,
+        padding: 9,
+        displayColors: false,
+        titleColor: 'rgba(255, 255, 255, 0.52)',
+        titleFont: { size: 10.5, family: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', weight: '600' },
+        bodyColor: 'rgba(255, 255, 255, 0.94)',
+        bodyFont: { size: 12, family: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', weight: '600' },
         callbacks: {
             title: function(context) { return context && context[0] ? context[0].label : ''; },
             label: function(context) {
@@ -22,7 +32,7 @@
                     if (py === null || py === undefined || isNaN(py)) return null;
                     return '淨: $' + Math.floor(py).toLocaleString();
                 }
-                if (context.dataset.label === 'Wick') return null; 
+                if (context.dataset.label === 'Wick' || context.dataset.label === 'MA') return null; 
 
                 // 👁️ 歷史買賣點標記：顯示該筆/該時間點所有買進或賣出的明細
                 if (context.dataset.label === 'BuyMarker' || context.dataset.label === 'SellMarker') {
@@ -55,9 +65,23 @@
             responsive: true, maintainAspectRatio: false, 
             events: ['mousedown', 'mouseup', 'mousemove', 'mouseout', 'touchstart', 'touchmove', 'touchend', 'touchcancel'], 
             interaction: { mode: 'index', intersect: false }, 
-            layout: { padding: { top: 15, bottom: 15, left: 10, right: 10 } },
+            layout: { padding: { top: 8, bottom: 8, left: 2, right: 4 } },
             plugins: { legend: { display: false }, tooltip: chartTooltipConfig }, 
-            scales: { x: { grid: { display: false }, offset: true }, y: { beginAtZero: false, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { count: 5 }, grace: '10%' } } 
+            scales: {
+                x: {
+                    grid: { display: false },
+                    border: { display: false },
+                    ticks: { color: 'rgba(255, 255, 255, 0.34)', font: { size: 10, family: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
+                    offset: true
+                },
+                y: {
+                    beginAtZero: false,
+                    border: { display: false },
+                    grid: { display: false },
+                    ticks: { count: 4, color: 'rgba(255, 255, 255, 0.34)', padding: 6, font: { size: 10, family: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
+                    grace: '10%'
+                }
+            } 
         } 
     });
     

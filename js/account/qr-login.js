@@ -183,7 +183,7 @@
             saveAccountsMeta();
             activeAccountId = null;
             await switchAccount(id);
-            triggerDynamicFeedback(`已透過掃碼登入帳號「${finalName}」`, 'buy', null, null);
+            triggerDynamicFeedback(`已透過掃碼登入帳號「${finalName}」`, 'buy', null, null, { variant: 'cloud-pull' });
             return;
         }
 
@@ -200,7 +200,7 @@
         renderAccountManagerList();
         activeAccountId = null;
         await switchAccount(id);
-        triggerDynamicFeedback(`已透過掃碼登入帳號「${finalName}」`, 'buy', null, null);
+        triggerDynamicFeedback(`已透過掃碼登入帳號「${finalName}」`, 'buy', null, null, { variant: 'cloud-pull' });
     }
 
     let ACCOUNTS = [];

@@ -113,18 +113,26 @@
         }, 600);
     }
 
-    function triggerDynamicFeedback(msg, type, targetBtn, valueText) {
-        const container = document.getElementById('toast-container'), toast = document.createElement('div');
-        
-        let iconClass = 'fa-circle-check';
-        if (type === 'buy') iconClass = 'fa-circle-arrow-up';
-        else if (type === 'sell') iconClass = 'fa-circle-arrow-down';
-        else if (type === 'gray') iconClass = 'fa-clock-rotate-left'; 
+    function triggerDynamicFeedback(msg, type, targetBtn, valueText, opts) {
+        // 🐗 手機版優先使用新版極簡小山豬彈出通知（電腦版仍維持既有 Toast 樣式）
+        let handledByBoarNotif = false;
+        if (window.innerWidth <= 768 && window.BoarNotif && typeof window.BoarNotif.notify === 'function' && window.BoarNotif.isEnabled()) {
+            handledByBoarNotif = !!window.BoarNotif.notify(msg, type, valueText, opts);
+        }
 
-        toast.className = `toast ${type}`; 
-        toast.innerHTML = `<i class="fa-solid ${iconClass}" style="font-size:18px;"></i> <span>${msg}</span> <div class="toast-progress"></div>`;
-        container.appendChild(toast); 
-        setTimeout(() => { toast.classList.add('leaving'); setTimeout(() => toast.remove(), 350); }, 3000);
+        if (!handledByBoarNotif) {
+            const container = document.getElementById('toast-container'), toast = document.createElement('div');
+            
+            let iconClass = 'fa-circle-check';
+            if (type === 'buy') iconClass = 'fa-circle-arrow-up';
+            else if (type === 'sell') iconClass = 'fa-circle-arrow-down';
+            else if (type === 'gray') iconClass = 'fa-clock-rotate-left'; 
+
+            toast.className = `toast ${type}`; 
+            toast.innerHTML = `<i class="fa-solid ${iconClass}" style="font-size:18px;"></i> <span>${msg}</span> <div class="toast-progress"></div>`;
+            container.appendChild(toast); 
+            setTimeout(() => { toast.classList.add('leaving'); setTimeout(() => toast.remove(), 350); }, 3000);
+        }
 
         if (targetBtn && valueText) {
             const rect = targetBtn.getBoundingClientRect(), floatEl = document.createElement('div'); floatEl.className = 'float-popup';
@@ -136,7 +144,10 @@
             floatEl.style.left = `${rect.left + rect.width / 2 - 40}px`; floatEl.style.top = `${rect.top - 10}px`;
             floatEl.innerText = valueText; document.body.appendChild(floatEl); setTimeout(() => floatEl.remove(), 1200);
         }
-        const navEl = document.getElementById('nav-total'); navEl.classList.remove('value-pulse'); void navEl.offsetWidth; navEl.classList.add('value-pulse');
+        const navEl = document.getElementById('nav-total');
+        if (navEl) {
+            navEl.classList.remove('value-pulse'); void navEl.offsetWidth; navEl.classList.add('value-pulse');
+        }
     }
 
     function adaptTradeLayout() { const panel = document.getElementById("shared-trade-panel"); if (window.innerWidth <= 768) document.getElementById("mobile-trade-col").appendChild(panel); else document.getElementById("desktop-trade-col").appendChild(panel); }

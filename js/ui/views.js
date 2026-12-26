@@ -63,30 +63,30 @@
         state.totalAssets = nav;
         state.assetMultiple = Number(assetMultiple.toFixed(4));
         state.totalAssetsTWD = assetMultiple * 1000000;
-        document.getElementById("nav-total").innerText = `$ ${Math.floor(nav).toLocaleString()}`;
+        const navTotalEl = document.getElementById("nav-total");
+        if (navTotalEl) navTotalEl.innerHTML = `<span class="dash-cur-prefix">$</span>${Math.floor(nav).toLocaleString()}`;
         const settledCashBase = getSettledBalance(baseCur);
-        { const _pb = getPendingBuyPayable(baseCur), _ps = getPendingSettlement(baseCur), _navCashEl = document.getElementById("nav-cash");
-            _navCashEl.innerText = `$ ${Math.floor(settledCashBase).toLocaleString()}`;
-            _navCashEl.title = (_pb > 0.5 || _ps > 0.5) ? `帳戶餘額（${baseCur}，依交割日計）。待付款 ${Math.floor(_pb).toLocaleString()}、待入帳 ${Math.floor(_ps).toLocaleString()}；目前可用 ${Math.floor(state.cash - _ps).toLocaleString()}` : `${baseCur} 現金餘額`; }
-        document.getElementById("nav-holdings").innerText = `$ ${Math.floor(holdingsVal).toLocaleString()}`;
-        document.getElementById("nav-pnl").innerText = `${pnl >= 0 ? '+' : ''}$ ${Math.floor(pnl).toLocaleString()} (${totalCost > 0 ? ((pnl/totalCost)*100).toFixed(1) : 0}%)`;
-        document.getElementById("nav-pnl").style.color = pnl >= 0 ? "var(--color-up)" : "var(--color-down)";
-
-        // 極簡數值條：白色線條「可用現金餘額（含各貨幣現金等值） + 證券庫存總值 = 100%」
-        const cashForBar = Math.max(0, settledCashBase) + Math.max(0, walletValBase);
-        const holdingsForBar = Math.max(0, holdingsVal);
-        const barSum = cashForBar + holdingsForBar;
-        const cashBarPct = barSum > 0 ? (cashForBar / barSum) * 100 : 0;
-        const holdingsBarPct = barSum > 0 ? (100 - cashBarPct) : 0;
-        const cashBarEl = document.getElementById('nav-cash-bar-fill');
-        const holdingsBarEl = document.getElementById('nav-holdings-bar-fill');
-        if (cashBarEl) {
-            cashBarEl.style.width = `${cashBarPct.toFixed(2)}%`;
-            cashBarEl.style.minWidth = (cashBarPct > 0 && cashBarPct < 2.5) ? '4px' : '0px';
+        {
+            const _pb = getPendingBuyPayable(baseCur), _ps = getPendingSettlement(baseCur), _navCashEl = document.getElementById("nav-cash");
+            if (_navCashEl) {
+                _navCashEl.innerText = Math.floor(settledCashBase).toLocaleString();
+                _navCashEl.title = (_pb > 0.5 || _ps > 0.5) ? `帳戶餘額（${baseCur}，依交割日計）。待付款 ${Math.floor(_pb).toLocaleString()}、待入帳 ${Math.floor(_ps).toLocaleString()}；目前可用 ${Math.floor(state.cash - _ps).toLocaleString()}` : `${baseCur} 現金餘額`;
+            }
         }
-        if (holdingsBarEl) {
-            holdingsBarEl.style.width = `${holdingsBarPct.toFixed(2)}%`;
-            holdingsBarEl.style.minWidth = (holdingsBarPct > 0 && holdingsBarPct < 2.5) ? '4px' : '0px';
+        const navHoldingsEl = document.getElementById("nav-holdings");
+        if (navHoldingsEl) navHoldingsEl.innerText = Math.floor(holdingsVal).toLocaleString();
+        const pnlPct = totalCost > 0 ? ((pnl / totalCost) * 100) : 0;
+        const navPnlEl = document.getElementById("nav-pnl");
+        const navPnlAmtEl = document.getElementById("nav-pnl-amt");
+        const navPnlPctEl = document.getElementById("nav-pnl-pct");
+        const pnlColor = pnl >= 0 ? "var(--color-up)" : "var(--color-down)";
+        if (navPnlAmtEl && navPnlPctEl) {
+            navPnlAmtEl.innerText = `${pnl >= 0 ? '+' : ''}${Math.floor(pnl).toLocaleString()}`;
+            navPnlPctEl.innerText = `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`;
+            if (navPnlEl) navPnlEl.style.color = pnlColor;
+        } else if (navPnlEl) {
+            navPnlEl.innerText = `${pnl >= 0 ? '+' : ''}$ ${Math.floor(pnl).toLocaleString()} (${pnlPct.toFixed(2)}%)`;
+            navPnlEl.style.color = pnlColor;
         }
         if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
 

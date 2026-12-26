@@ -230,10 +230,10 @@
 
         if (tradeMode === 'BUY') {
             const walletNote = (result.curr !== result.baseCur && result.walletSpendNative > 0) ? `（含使用貨幣庫存 ${result.curr} ${result.walletSpendNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
-            triggerDynamicFeedback(`成功買進 ${s} 股 ${currentTicker}${walletNote}`, 'buy', document.getElementById('exec-trade-btn'), `+${s} Shares`);
+            triggerDynamicFeedback(`成功買進 ${s} 股 ${currentTicker}${walletNote}`, 'buy', document.getElementById('exec-trade-btn'), `+${s} Shares`, { variant: 'buy-order' });
         } else {
             const walletNote = result.curr !== result.baseCur ? `（已存入貨幣庫存 ${result.curr} ${result.netNative.toLocaleString(undefined,{maximumFractionDigits:2})}）` : '';
-            triggerDynamicFeedback(`成功賣出 ${s} 股 ${currentTicker}${walletNote}`, 'sell', document.getElementById('exec-trade-btn'), `+${Math.floor(result.twdTotalGet).toLocaleString()}`);
+            triggerDynamicFeedback(`成功賣出 ${s} 股 ${currentTicker}${walletNote}`, 'sell', document.getElementById('exec-trade-btn'), `+${Math.floor(result.twdTotalGet).toLocaleString()}`, { variant: 'sell-order' });
         }
 
         rebuildNavHistoryFromLedger(); 
@@ -271,7 +271,7 @@
         saveData();
         renderPendingLimitOrders();
         const expiryNote = choice.expiry ? `，有效至 ${new Date(choice.expiry).toLocaleDateString('zh-TW')}` : '（無限期）';
-        triggerDynamicFeedback(`已送出限價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} @ ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null);
+        triggerDynamicFeedback(`已送出限價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} @ ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null, { variant: tradeMode === 'BUY' ? 'buy-order' : 'sell-order' });
         validateSharesInput();
     }
 
@@ -315,7 +315,7 @@
         renderPendingLimitOrders();
         const dirSym = condition === 'GTE' ? '≥' : '≤';
         const expiryNote = choice.expiry ? `，有效至 ${new Date(choice.expiry).toLocaleDateString('zh-TW')}` : '（無限期）';
-        triggerDynamicFeedback(`已送出觸價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} 觸及 ${dirSym} ${tp.toFixed(2)} 後限價 ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null);
+        triggerDynamicFeedback(`已送出觸價${tradeMode === 'BUY' ? '買' : '賣'}單：${currentTicker} 觸及 ${dirSym} ${tp.toFixed(2)} 後限價 ${lp.toFixed(2)} × ${s} 股${expiryNote}`, tradeMode === 'BUY' ? 'buy' : 'sell', document.getElementById('exec-trade-btn'), null, { variant: tradeMode === 'BUY' ? 'buy-order' : 'sell-order' });
         validateSharesInput();
     }
 
@@ -403,7 +403,7 @@
             changed = true;
 
             if (result.success) {
-                triggerDynamicFeedback(`限價單自動成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ ${order.limitPrice.toFixed(2)} × ${order.shares} 股`, order.mode === 'BUY' ? 'buy' : 'sell', null, null);
+                triggerDynamicFeedback(`限價單自動成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ ${order.limitPrice.toFixed(2)} × ${order.shares} 股`, order.mode === 'BUY' ? 'buy' : 'sell', null, null, { variant: order.mode === 'BUY' ? 'buy-order' : 'sell-order' });
             } else {
                 triggerDynamicFeedback(`限價單已取消：${order.ticker} 觸價時${result.reason === 'cash' ? '資金' : '持股'}不足`, 'gray', null, null);
             }
@@ -466,7 +466,7 @@
             if (side === 'BUY') {
                 const result = executeTradeCore(order.ticker, 'BUY', order.shares, fillPrice, { orderType: 'STOP' });
                 if (result.success) {
-                    triggerDynamicFeedback(`觸價買單自動成交：買進 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(order.shares)} 股`, 'buy', null, null);
+                    triggerDynamicFeedback(`觸價買單自動成交：買進 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(order.shares)} 股`, 'buy', null, null, { variant: 'buy-order' });
                 } else {
                     triggerDynamicFeedback(`觸價買單已取消：${order.ticker} 觸價時資金不足`, 'gray', null, null);
                 }
@@ -481,7 +481,7 @@
                 const result = executeTradeCore(order.ticker, 'SELL', sellShares, fillPrice, { orderType: orderTypeTag });
                 if (result.success) {
                     const label = order.fromTradePanel ? '觸價賣單' : (order.mode === 'SL' ? '停損單' : '停利單');
-                    triggerDynamicFeedback(`${label}自動成交：賣出 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(sellShares)} 股`, 'sell', null, null);
+                    triggerDynamicFeedback(`${label}自動成交：賣出 ${order.ticker} @ ${fillPrice.toFixed(2)} × ${formatShares(sellShares)} 股`, 'sell', null, null, { variant: 'sell-order' });
                 } else {
                     triggerDynamicFeedback(`條件單觸價成交失敗：${order.ticker}`, 'gray', null, null);
                 }
@@ -573,7 +573,7 @@
 
             const hitTimeText = new Date(hitBar.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
             if (result.success) {
-                triggerDynamicFeedback(`離線期間限價單已觸價成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ $${order.limitPrice.toFixed(2)} × ${order.shares} 股（約於 ${hitTimeText} 觸及限價）`, order.mode === 'BUY' ? 'buy' : 'sell', null, null);
+                triggerDynamicFeedback(`離線期間限價單已觸價成交：${order.mode === 'BUY' ? '買進' : '賣出'} ${order.ticker} @ $${order.limitPrice.toFixed(2)} × ${order.shares} 股（約於 ${hitTimeText} 觸及限價）`, order.mode === 'BUY' ? 'buy' : 'sell', null, null, { variant: order.mode === 'BUY' ? 'buy-order' : 'sell-order' });
             } else {
                 triggerDynamicFeedback(`離線期間限價單曾觸價，但補算時${result.reason === 'cash' ? '資金' : '持股'}不足，已自動取消：${order.ticker}`, 'gray', null, null);
             }

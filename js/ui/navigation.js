@@ -62,8 +62,17 @@
 
         // 🐗 手機版右上角小山豬進退場連動：確保離開或經選單返回首頁時，畫面上永遠不會同時出現兩隻小山豬
         if (isMobile && window.MobileHeaderBoar) {
+            const alreadyInHeader = !!(window.BoarScene && typeof window.BoarScene.isAwayInHeader === 'function' && window.BoarScene.isAwayInHeader());
             if (prevViewId === 'view-dashboard' && id !== 'view-dashboard') {
-                if (!skipMobileSlideAnim && sceneEnabled) {
+                if (alreadyInHeader) {
+                    if (typeof window.MobileHeaderBoar.syncPerchCue === 'function') window.MobileHeaderBoar.syncPerchCue();
+                    boarCancelEntranceTimer = setTimeout(() => {
+                        boarCancelEntranceTimer = null;
+                        if (currentMobileViewId !== 'view-dashboard' && window.BoarScene && typeof window.BoarScene.cancelReturnEntrance === 'function') {
+                            window.BoarScene.cancelReturnEntrance();
+                        }
+                    }, 330);
+                } else if (!skipMobileSlideAnim && sceneEnabled) {
                     if (typeof window.MobileHeaderBoar.hideOffscreen === 'function') {
                         window.MobileHeaderBoar.hideOffscreen();
                     }
@@ -98,6 +107,8 @@
                 } else {
                     window.MobileHeaderBoar.syncWithDashboardState();
                 }
+            } else if (typeof window.MobileHeaderBoar.syncPerchCue === 'function') {
+                window.MobileHeaderBoar.syncPerchCue();
             }
         }
 
@@ -106,10 +117,17 @@
         if(prevViewId === 'view-boar-splash' && id !== 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onLeaveView === 'function') {
             window.BoarSplash.onLeaveView();
         }
+        if(prevViewId === 'view-boar-notif' && id !== 'view-boar-notif' && window.BoarNotif && typeof window.BoarNotif.onLeaveView === 'function') {
+            window.BoarNotif.onLeaveView();
+        }
         
         if(id === 'view-cards') { renderCards(); if (typeof window.onEnterCardsView === 'function') window.onEnterCardsView(); }
         if(id === 'view-dashboard' || id === 'view-mobile-trade') {
             fetchStockHistoryData(currentTicker, true);
+            if (id === 'view-dashboard' && typeof window.repositionTfActiveBg === 'function') {
+                requestAnimationFrame(() => window.repositionTfActiveBg(false));
+                setTimeout(() => window.repositionTfActiveBg(false), 340);
+            }
             if (id === 'view-mobile-trade' && typeof mobileChart !== 'undefined' && mobileChart) {
                 requestAnimationFrame(() => { try { mobileChart.resize(); } catch (e) {} });
                 setTimeout(() => { try { mobileChart.resize(); } catch (e) {} }, 340);
@@ -118,6 +136,7 @@
         if(id === 'view-achievements') { renderAchievementsPage(); }
         if(id === 'view-fees') { refreshFeeSettingsUI(); }
         if(id === 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onEnterView === 'function') { window.BoarSplash.onEnterView(); }
+        if(id === 'view-boar-notif' && window.BoarNotif && typeof window.BoarNotif.onEnterView === 'function') { window.BoarNotif.onEnterView(); }
     }
 
     // 📱 手機版換頁滑動動畫本體：現在的頁面（prevSection）往左滑出，準備切換的頁面（targetSection）從右側滑入，
@@ -179,7 +198,8 @@
         if (e.key === 'Escape' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
             const splashSec = document.getElementById('view-boar-splash');
-            if (splashSec && splashSec.classList.contains('active')) {
+            const notifSec = document.getElementById('view-boar-notif');
+            if ((splashSec && splashSec.classList.contains('active')) || (notifSec && notifSec.classList.contains('active'))) {
                 switchView('view-settings', document.getElementById('menu-item-settings'));
                 return;
             }

@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v19：下單區細修（限價／觸價限價改手動填入、觸價單支援觸及X後以Y限價委託、試算區收納改用左側選單同款箭頭、移除下單區價格左側 $ 符號、新增買賣按鈕適配紅綠反轉獨立設定）。
-const CACHE_VERSION = 'v19';
+// v22：完整移植新版 375×114 關節骨骼小山豬互動場景、主頁右上角 [ ↑ ] 空位召回與跨區單隻接力、四大固定情境＋五選一一般通知、以及均線與極簡圖表網格樣式。
+const CACHE_VERSION = 'v22';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -79,6 +79,7 @@ const NETWORK_FIRST = [
     './js/charts/charts-render.js',
     './js/features/card-history.js',
     './js/features/boar-scene.js',
+    './js/features/boar-notifications.js',
     './js/features/boar-splash.js',
     './js/ui/settings-bindings.js',
     './js/ai/gemini-advisor.js',

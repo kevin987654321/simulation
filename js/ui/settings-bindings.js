@@ -44,7 +44,6 @@
     }
     // ✨ 手指觸控流光特效開關：關閉時立即清除目前正在顯示中的觸控流光，避免殘留
     document.getElementById("cfg-glow-touch-enable").addEventListener("change", (e) => { localStorage.setItem('SETTING_GLOW_TOUCH_ENABLE', e.target.checked); if (!e.target.checked && typeof GlowFX !== 'undefined') GlowFX.clearTouchGlow(); });
-    document.getElementById("cfg-chart-classic-style").addEventListener("change", (e) => { localStorage.setItem('SETTING_CHART_CLASSIC_STYLE', e.target.checked); applyChartClassicStyle(e.target.checked); });
     if (document.getElementById("cfg-boar-scene-show")) {
         document.getElementById("cfg-boar-scene-show").addEventListener("change", (e) => {
             localStorage.setItem('SETTING_BOAR_SCENE_SHOW', e.target.checked);

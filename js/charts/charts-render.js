@@ -139,35 +139,58 @@
         if (c) c.style.display = 'none';
     }
 
+    // 📈 計算柔順移動均線（虛線參考均線，對應「新版畫面設計.html」之 refLinePath，保留盤中 null 槽位）
+    function computeMovingAverageSeries(values) {
+        if (!Array.isArray(values) || values.length < 3) return null;
+        let validCount = 0;
+        for (let i = 0; i < values.length; i++) {
+            if (values[i] !== null && values[i] !== undefined && isFinite(values[i])) validCount++;
+        }
+        if (validCount < 3) return null;
+        const win = Math.max(3, Math.min(9, Math.round(validCount * 0.16)));
+        const half = Math.floor(win / 2);
+        return values.map((v, idx) => {
+            if (v === null || v === undefined || !isFinite(v)) return null;
+            let sum = 0, cnt = 0;
+            const lo = Math.max(0, idx - half);
+            const hi = Math.min(values.length - 1, idx + half);
+            for (let k = lo; k <= hi; k++) {
+                const vk = values[k];
+                if (vk !== null && vk !== undefined && isFinite(vk)) { sum += vk; cnt++; }
+            }
+            return cnt > 0 ? sum / cnt : v;
+        });
+    }
+
     function getStockDatasets(data, showNodes, densityVal, canvasId) {
         const chartType = document.getElementById("cfg-chart-type") ? document.getElementById("cfg-chart-type").value : 'KLINE';
         // 顏色改讀取即時的 --color-up / --color-down（僅代表漲跌方向的專用變數），
         // 讓「紅綠反轉」設定能連動走勢圖配色，但不影響其他用途的紅／綠色
         const rootStyle = getComputedStyle(document.documentElement);
-        const upHex = rootStyle.getPropertyValue('--color-up').trim() || '#00ffaa';
-        const downHex = rootStyle.getPropertyValue('--color-down').trim() || '#ff4560';
+        const upHex = rootStyle.getPropertyValue('--color-up').trim() || '#34D399';
+        const downHex = rootStyle.getPropertyValue('--color-down').trim() || '#F87171';
 
         // 🔍 是否有作用中的區間比較，且正是這張圖表
         const sel = (chartIntervalSel.active && canvasId && chartIntervalSel.canvasId === canvasId && chartIntervalSel.i1 !== null && chartIntervalSel.i2 !== null) ? chartIntervalSel : null;
         const selMin = sel ? Math.min(sel.i1, sel.i2) : null;
         const selMax = sel ? Math.max(sel.i1, sel.i2) : null;
-        const DIM_ALPHA = 0.18; // 區間外壓暗透明度
+        const MUTED_OUT_RANGE = 'rgba(255, 255, 255, 0.25)';
 
         if (chartType === 'KLINE') {
-            const upSolid = hexToRgba(upHex, 0.9);
-            const downSolid = hexToRgba(downHex, 0.9);
+            const upSolid = hexToRgba(upHex, 0.92);
+            const downSolid = hexToRgba(downHex, 0.92);
 
-            // K 線圖：區間內維持每根K棒原本自己的紅綠（不套用區間自己的漲跌判色），區間外整體壓暗；預留但未開盤的 null 槽位不繪製
+            // K 線圖：區間內維持每根K棒原本自己的紅綠（不套用區間自己的漲跌判色），區間外壓暗為 mutedPlot；預留但未開盤的 null 槽位不繪製
             const colors = data.ohlc.map((d, i) => {
                 if (!d) return 'transparent';
                 const inRange = !sel || (i >= selMin && i <= selMax);
-                return inRange ? (d.c >= d.o ? upSolid : downSolid) : hexToRgba(d.c >= d.o ? upHex : downHex, DIM_ALPHA);
+                return inRange ? (d.c >= d.o ? upSolid : downSolid) : 'rgba(255, 255, 255, 0.16)';
             });
             const borderColors = data.ohlc.map((d, i) => {
                 if (!d) return 'transparent';
                 const inRange = !sel || (i >= selMin && i <= selMax);
                 const hex = d.c >= d.o ? upHex : downHex;
-                return inRange ? hex : hexToRgba(hex, DIM_ALPHA + 0.15);
+                return inRange ? hex : MUTED_OUT_RANGE;
             });
             const dataBody = data.ohlc.map(d => {
                 if (!d) return [null, null];
@@ -178,20 +201,20 @@
             const dataWick = data.ohlc.map(d => d ? [d.l, d.h] : [null, null]);
 
             return [
-                { label: 'Body', type: 'bar', data: dataBody, backgroundColor: colors, borderColor: borderColors, borderWidth: 1, barPercentage: 0.8, categoryPercentage: 0.8, grouped: false, order: 2 },
-                { label: 'Wick', type: 'bar', data: dataWick, backgroundColor: borderColors, barThickness: data.ohlc.length > 180 ? 1 : 2, grouped: false, order: 1 } 
+                { label: 'Body', type: 'bar', data: dataBody, backgroundColor: colors, borderColor: borderColors, borderWidth: 0.7, borderRadius: 2, borderSkipped: false, barPercentage: 0.74, categoryPercentage: 0.82, grouped: false, order: 2 },
+                { label: 'Wick', type: 'bar', data: dataWick, backgroundColor: borderColors, barThickness: data.ohlc.length > 180 ? 1 : 1.5, grouped: false, order: 1 } 
             ];
         } else {
             // 折線圖：整條線先依「這次選定時間範圍」頭尾有效價格的漲跌決定主色（盤中尾部 null 預留槽位不影響判色），
-            // 若有作用中的區間比較，區間內的線段改成依「區間自己」的漲跌獨立判色，區間外壓暗。
+            // 若有作用中的區間比較，區間內的線段改成依「區間自己」的漲跌獨立判色，區間外壓暗為 mutedPlot。
             const firstIdx = findFirstValidPriceIndex(data.prices);
             const lastIdx = findLastValidPriceIndex(data.prices);
             const overallUp = (firstIdx >= 0 && lastIdx > firstIdx) ? (data.prices[lastIdx] >= data.prices[firstIdx]) : true;
             const mainColor = overallUp ? upHex : downHex;
-            const mainFill = hexToRgba(mainColor, 0.05);
+            const mainFill = makeVerticalAreaGradient(mainColor, 0.22);
 
             let segmentStyle, hoverColor = mainColor;
-            let pointBorderColorVal = mainColor, pointBgColorVal = mainFill;
+            let pointBorderColorVal = mainColor, pointBgColorVal = hexToRgba(mainColor, 0.14);
             if (sel) {
                 let intervalColor;
                 if (selMax > selMin) {
@@ -204,53 +227,82 @@
                 } else {
                     intervalColor = sel._lastIntervalColor || mainColor;
                 }
-                const dimColor = hexToRgba(mainColor, DIM_ALPHA + 0.25);
-                const dimFill = hexToRgba(mainColor, 0.02);
+                const dimColor = MUTED_OUT_RANGE;
+                const dimFill = 'rgba(255, 255, 255, 0.02)';
                 segmentStyle = {
                     borderColor: (ctx) => (ctx.p0DataIndex >= selMin && ctx.p1DataIndex <= selMax) ? intervalColor : dimColor,
-                    backgroundColor: (ctx) => (ctx.p0DataIndex >= selMin && ctx.p1DataIndex <= selMax) ? hexToRgba(intervalColor, 0.12) : dimFill,
+                    backgroundColor: (ctx) => (ctx.p0DataIndex >= selMin && ctx.p1DataIndex <= selMax) ? hexToRgba(intervalColor, 0.14) : dimFill,
                 };
                 hoverColor = intervalColor;
                 pointBorderColorVal = (ctx) => (ctx.dataIndex >= selMin && ctx.dataIndex <= selMax) ? intervalColor : dimColor;
-                pointBgColorVal = (ctx) => (ctx.dataIndex >= selMin && ctx.dataIndex <= selMax) ? hexToRgba(intervalColor, 0.05) : dimFill;
+                pointBgColorVal = (ctx) => (ctx.dataIndex >= selMin && ctx.dataIndex <= selMax) ? hexToRgba(intervalColor, 0.1) : dimFill;
             }
 
-            return [{
+            const datasets = [{
                 label: 'Stock', type: 'line', data: data.prices,
                 spanGaps: true,
                 borderColor: mainColor, backgroundColor: mainFill,
-                borderWidth: 1.5, tension: 0.2, fill: true,
+                borderWidth: 2, tension: 0.32, fill: true,
                 pointRadius: computePointRadiusArray(data.prices, showNodes, densityVal),
                 pointBackgroundColor: pointBgColorVal,
                 pointBorderColor: pointBorderColorVal,
-                pointHoverBackgroundColor: hexToRgba(hoverColor, 0.05),
+                pointHoverBackgroundColor: hexToRgba(hoverColor, 0.12),
                 pointHoverBorderColor: hoverColor,
                 pointHoverBorderWidth: 1.5,
                 segment: segmentStyle,
+                order: 2
             }];
+            const maSeries = computeMovingAverageSeries(data.prices);
+            if (maSeries) {
+                datasets.push({
+                    label: 'MA', type: 'line', data: maSeries,
+                    spanGaps: true,
+                    borderColor: sel ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.22)',
+                    borderWidth: 1.15, borderDash: [3, 4], tension: 0.34, fill: false,
+                    pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0,
+                    order: 4
+                });
+            }
+            return datasets;
         }
+    }
+
+    // 🎨 新版極簡圖表垂直漸層填充（上 22% → 下 0% 透明）
+    function makeVerticalAreaGradient(hex, topAlpha = 0.22) {
+        return function (context) {
+            const chart = context && context.chart;
+            if (!chart || !chart.chartArea) return hexToRgba(hex, topAlpha * 0.4);
+            const { top, bottom } = chart.chartArea;
+            if (!isFinite(top) || !isFinite(bottom) || bottom <= top) return hexToRgba(hex, topAlpha * 0.4);
+            const grad = chart.ctx.createLinearGradient(0, top, 0, bottom);
+            grad.addColorStop(0, hexToRgba(hex, topAlpha));
+            grad.addColorStop(1, hexToRgba(hex, 0));
+            return grad;
+        };
     }
 
     // 👁️ 個股走勢圖：歷史買賣點標記
     // chartTradeMarkerInfo[dataIndex] = { buys: [...ledger紀錄], sells: [...ledger紀錄] }，供 tooltip 顯示明細用
     let chartTradeMarkerInfo = {};
 
-    // 👁️✨ 小眼睛開關的顯示/隱藏：不要直接切換 display 造成憑空出現/消失，改成觸發 eyeJellySlideIn/Out
-    // 這兩組 CSS 動畫（滑入＋碰撞回彈／被撞縮再滑出），詳見 CSS 裡對應的 @keyframes 說明
+    // 👁️✨ 新版右側膠囊動態收合：個人模式（NAV）平順收合小眼睛讓其餘兩鍵靠右對齊，個股模式展開小眼睛
     function animateEyeToggleVisibility(btn, show) {
         if (!btn) return;
-        // 🩹 若快速連續切換（退場動畫還沒播完就又要求顯示），先取消上一次的「延遲隱藏」計時器，
-        // 否則等它稍後觸發時會把「這次剛顯示出來」的按鈕又蓋回 display:none
+        const capsule = document.getElementById('dash-chart-capsule');
+        if (btn.id === 'chart-trade-marker-toggle' && capsule) {
+            capsule.classList.toggle('eye-visible', !!show);
+            return;
+        }
         if (btn._eyeHideTimer) { clearTimeout(btn._eyeHideTimer); btn._eyeHideTimer = null; }
         const currentlyVisible = btn.style.display !== 'none';
         if (show) {
-            if (currentlyVisible && !btn.classList.contains('eye-anim-out')) return; // 已經穩定顯示中，不重複播放
+            if (currentlyVisible && !btn.classList.contains('eye-anim-out')) return;
             btn.style.display = 'flex';
             btn.classList.remove('eye-anim-out');
-            void btn.offsetWidth; // 強制 reflow，確保剛移除的 class 不會讓瀏覽器誤判動畫沒有變化而跳過重播
+            void btn.offsetWidth;
             btn.classList.add('eye-anim-in');
         } else {
-            if (!currentlyVisible) return; // 已經是隱藏狀態，不重複播放退場動畫
+            if (!currentlyVisible) return;
             btn.classList.remove('eye-anim-in');
             void btn.offsetWidth;
             btn.classList.add('eye-anim-out');
@@ -269,7 +321,7 @@
         const iconM = document.getElementById('chart-trade-marker-icon-mobile');
         const iconClass = showTradeMarkersOnChart ? 'fa-solid fa-eye' : 'fa-regular fa-eye';
         if (btn) btn.classList.toggle('active', showTradeMarkersOnChart);
-        if (icon) icon.className = iconClass;
+        if (icon && icon.tagName && icon.tagName.toLowerCase() !== 'svg') icon.className = iconClass;
         if (btnM) btnM.classList.toggle('active', showTradeMarkersOnChart);
         if (iconM) iconM.className = iconClass;
     }
@@ -281,7 +333,7 @@
         renderAllCharts(false);
     }
 
-    // 👁️ 小眼睛按鈕：短按切換「標記歷史買賣點」，長按（500ms）快速切換「K線圖／折線圖」
+    // 👁️ 小眼睛按鈕：短按切換「標記歷史買賣點」，長按（500ms）快速切換「K線圖／折線圖」（帶圓形蓄力環）
     function handleTradeMarkerEyeClick(e) {
         const btn = e && e.currentTarget ? e.currentTarget : null;
         if (btn && btn._eyeLongPressTriggered) {
@@ -309,6 +361,7 @@
             const isMobileBtn = btnId === 'chart-trade-marker-toggle-mobile';
 
             function clearTimer() {
+                btn.classList.remove('eye-holding');
                 if (pressTimer !== null) {
                     clearTimeout(pressTimer);
                     pressTimer = null;
@@ -317,12 +370,13 @@
 
             function fireLongPress() {
                 pressTimer = null;
+                btn.classList.remove('eye-holding');
                 btn._eyeLongPressTriggered = true;
                 if (navigator.vibrate) navigator.vibrate(14);
-                const iconEl = btn.querySelector('i');
+                const iconEl = btn.querySelector('#chart-trade-marker-icon, i');
                 if (iconEl && typeof iconEl.animate === 'function') {
                     iconEl.animate(
-                        [{ transform: 'scale(1)' }, { transform: 'scale(1.38)' }, { transform: 'scale(1)' }],
+                        [{ transform: 'scale(1)' }, { transform: 'scale(1.32)' }, { transform: 'scale(1)' }],
                         { duration: 240, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
                     );
                 }
@@ -342,6 +396,7 @@
                 startY = t ? t.clientY : 0;
                 btn._eyeLongPressTriggered = false;
                 clearTimer();
+                btn.classList.add('eye-holding');
                 pressTimer = setTimeout(fireLongPress, LONG_PRESS_MS);
             }, { passive: true });
 
@@ -373,6 +428,7 @@
                 startY = e.clientY;
                 btn._eyeLongPressTriggered = false;
                 clearTimer();
+                btn.classList.add('eye-holding');
                 pressTimer = setTimeout(fireLongPress, LONG_PRESS_MS);
             });
 
@@ -434,8 +490,8 @@
         });
 
         const rootStyle = getComputedStyle(document.documentElement);
-        const buyColor = rootStyle.getPropertyValue('--color-buy').trim() || '#00ffaa';
-        const sellColor = rootStyle.getPropertyValue('--color-sell').trim() || '#ff4560';
+        const buyColor = rootStyle.getPropertyValue('--color-up').trim() || '#34D399';
+        const sellColor = rootStyle.getPropertyValue('--color-down').trim() || '#F87171';
 
         // 🩹 修復 K 線模式下三角形買賣點標記被 K 線棒蓋住的問題：
         // 根據 Chart.js 官方文件（mixed.html）："the higher the number, the sooner that dataset is drawn on
@@ -447,15 +503,15 @@
         if (hasBuy) {
             markerDatasets.push({
                 label: 'BuyMarker', type: 'line', data: buyData, showLine: false, spanGaps: false,
-                pointStyle: 'triangle', rotation: 0, pointRadius: 7, pointHoverRadius: 9,
-                pointBackgroundColor: buyColor, pointBorderColor: '#fff', pointBorderWidth: 1.5, order: -1
+                pointStyle: 'triangle', rotation: 0, pointRadius: 5.5, pointHoverRadius: 7.5,
+                pointBackgroundColor: buyColor, pointBorderColor: buyColor, pointBorderWidth: 0.8, order: -1
             });
         }
         if (hasSell) {
             markerDatasets.push({
                 label: 'SellMarker', type: 'line', data: sellData, showLine: false, spanGaps: false,
-                pointStyle: 'triangle', rotation: 180, pointRadius: 7, pointHoverRadius: 9,
-                pointBackgroundColor: sellColor, pointBorderColor: '#fff', pointBorderWidth: 1.5, order: -1
+                pointStyle: 'triangle', rotation: 180, pointRadius: 5.5, pointHoverRadius: 7.5,
+                pointBackgroundColor: sellColor, pointBorderColor: sellColor, pointBorderWidth: 0.8, order: -1
             });
         }
         return markerDatasets;
@@ -498,8 +554,10 @@
         const showNav = desktopChartMode === 'NAV';
         const isMobile = window.innerWidth <= 768;
 
-        // 動態根據狀態調整 Padding、位移與坐標軸外觀 (還原 NAV 參考版樣貌與手機版需求)
-        navChart.options.layout.padding = showNav ? 0 : { top: 15, bottom: 15, left: 10, right: 10 };
+        // 動態根據狀態調整 Padding、位移與坐標軸外觀（對齊新版畫面設計極簡圖表卡，保留底部 5 刻度空間）
+        navChart.options.layout.padding = showNav
+            ? { top: 8, bottom: 8, left: 2, right: 4 }
+            : { top: 10, bottom: 8, left: 4, right: 6 };
         navChart.options.scales.x.offset = !showNav;
         const timeAxisShowEl = document.getElementById("cfg-timeaxis-show");
         const timeAxisShow = timeAxisShowEl ? timeAxisShowEl.checked : true;
@@ -514,12 +572,20 @@
         }
         
         if (!navChart.options.scales.y.ticks) navChart.options.scales.y.ticks = {};
-        navChart.options.scales.y.ticks.font = { size: isMobile ? 9 : 12 };
+        navChart.options.scales.y.position = isMobile ? 'right' : 'left';
+        navChart.options.scales.y.ticks.color = 'rgba(255, 255, 255, 0.34)';
+        navChart.options.scales.y.ticks.font = {
+            size: isMobile ? 9.5 : 10.5,
+            family: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+        };
         navChart.options.scales.y.ticks.callback = isMobile ? function(value) {
-            if (Math.abs(value) >= 1000) return Math.round(value / 1000) + 'k';
-            return Math.round(value);
+            const span = Math.abs((this && typeof this.max === 'number' && typeof this.min === 'number') ? (this.max - this.min) : 0);
+            if (Math.abs(value) >= 1000000 && span >= 100000) return (value / 1000000).toFixed(2) + 'M';
+            if (Math.abs(value) >= 10000 && span >= 4000) return (value / 1000).toFixed(1) + 'k';
+            if (span > 0 && span < 5) return Number(value).toFixed(2);
+            return Math.round(value).toLocaleString();
         } : function(value) { return value.toLocaleString(); };
-        // 📏 圖表數值軸開關（僅隱藏文字標籤，灰色水平格線 grid 依然顯示）與顯示數量上限
+        // 📏 圖表數值軸開關（僅隱藏文字標籤，極簡虛線水平參考線依然顯示）與顯示數量上限
         const valueAxisShowEl = document.getElementById("cfg-valueaxis-show");
         navChart.options.scales.y.ticks.display = valueAxisShowEl ? valueAxisShowEl.checked : true;
         const valueAxisValEl = document.getElementById("cfg-valueaxis-val");
@@ -527,7 +593,7 @@
         if (valueAxisRaw === 'All') {
             delete navChart.options.scales.y.ticks.maxTicksLimit;
         } else {
-            navChart.options.scales.y.ticks.maxTicksLimit = parseInt(valueAxisRaw) || 7;
+            navChart.options.scales.y.ticks.maxTicksLimit = Math.min(isMobile ? 4 : 20, parseInt(valueAxisRaw) || 7);
         }
 
         // 👁️ 歷史買賣點標記開關：僅個股走勢模式下顯示（組合總淨值走勢無個股買賣點可標），位置在對標按鈕下方
@@ -546,7 +612,7 @@
         let stockOverlay = null; // 個股走勢對標疊圖資料（在 STOCK 分支計算，於下方手機版走勢圖共用）
 
         if (showNav) {
-            document.getElementById("main-chart-title").innerHTML = '';
+            const titleEl = document.getElementById("main-chart-title");
             let cutoff = 0; const now = Date.now();
             if (currentRange === '1D') cutoff = now - 86400000; 
             else if (currentRange === '1W') cutoff = now - 86400000 * 7; 
@@ -581,18 +647,24 @@
 
             navChart.data.labels = fLabels; 
 
-            // 📊 基準指數對標：若使用者已選擇對標標的且已有資料，將投組與指數皆換算為「相對起點的報酬率(%)」疊圖比較，
-            // 讓使用者一眼看出投資組合是否擊敗大盤；未選擇對標標的時維持原本以美金淨值顯示的行為。
+            const rootStyleNav = getComputedStyle(document.documentElement);
+            const upHexNav = rootStyleNav.getPropertyValue('--color-up').trim() || '#34D399';
+            const downHexNav = rootStyleNav.getPropertyValue('--color-down').trim() || '#F87171';
+            const navUp = fData.length > 1 ? (fData[fData.length - 1] >= fData[0]) : true;
+            const navLineHex = navUp ? upHexNav : downHexNav;
+
+            // 📊 基準指數對標：若使用者已選擇對標標的且已有資料，將投組與指數皆換算為「相對起點的報酬率(%)」疊圖比較
             const navOverlay = (!!selectedBenchmark && fData.length > 1) ? computeBenchmarkOverlay(fData, fTimestamps) : null;
             const benchmarkActive = !!navOverlay;
 
             if (benchmarkActive) {
+                if (titleEl) titleEl.innerHTML = `<span class="chart-card-title-main">投資組合對標</span><span class="chart-card-title-sub">vs ${benchmarkMeta ? benchmarkMeta.name : selectedBenchmark} · ${currentRange}</span>`;
                 const navPctData = navOverlay.navPctData, benchPctData = navOverlay.benchPctData;
 
                 navChart.options.scales.y.ticks.callback = function(value) { return (value >= 0 ? '+' : '') + value.toFixed(1) + '%'; };
                 applyChartDatasets(navChart, [
-                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal) },
-                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: navLineHex, backgroundColor: makeVerticalAreaGradient(navLineHex, 0.18), borderWidth: 2, tension: 0.32, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal), order: 2 },
+                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 1.8, borderDash: [4, 3], tension: 0.32, fill: false, pointRadius: 0, order: 3 }
                 ]);
 
                 if (benchmarkBar) {
@@ -605,14 +677,27 @@
                         <span style="font-weight:bold; color:${isAhead ? 'var(--color-up)' : 'var(--color-down)'};">${isAhead ? '領先大盤 ' : '落後大盤 '}${isAhead ? '+' : ''}${diffPct.toFixed(2)}%</span>`;
                 }
             } else {
-                applyChartDatasets(navChart, [{ label: 'NAV', type: 'line', data: fData, borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.05)', borderWidth: 2, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(fData, showNodes, densityVal) }]);
+                if (titleEl) titleEl.innerHTML = `<span class="chart-card-title-main">個人資產曲線</span><span class="chart-card-title-sub">NAV · ${currentRange}</span>`;
+                const navDatasets = [
+                    { label: 'NAV', type: 'line', data: fData, borderColor: navLineHex, backgroundColor: makeVerticalAreaGradient(navLineHex, 0.22), borderWidth: 2, tension: 0.32, fill: true, pointRadius: computePointRadiusArray(fData, showNodes, densityVal), order: 2 }
+                ];
+                const navMa = computeMovingAverageSeries(fData);
+                if (navMa) {
+                    navDatasets.push({
+                        label: 'MA', type: 'line', data: navMa, spanGaps: true,
+                        borderColor: 'rgba(255, 255, 255, 0.22)', borderWidth: 1.15, borderDash: [3, 4],
+                        tension: 0.34, fill: false, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, order: 4
+                    });
+                }
+                applyChartDatasets(navChart, navDatasets);
             }
         } else {
-            let titlePrefix = '個股走勢';
+            const titleEl = document.getElementById("main-chart-title");
+            let titlePrefix = '折線走勢';
             if (chartType === 'KLINE') {
                 const intv = document.getElementById("cfg-kline-interval").value;
                 const intvName = document.querySelector(`#cfg-kline-interval option[value="${intv}"]`).innerText;
-                titlePrefix = `${intvName} 走勢`;
+                titlePrefix = `${intvName} K線`;
             }
 
             // 📊 個股走勢模式下的基準指數對標：與組合總淨值模式共用同一套邏輯，
@@ -621,17 +706,22 @@
             stockOverlay = stockBenchmarkActive ? computeBenchmarkOverlay(stockHistData.prices, stockHistData.timestamps) : null;
 
             if (stockOverlay) {
-                document.getElementById("main-chart-title").innerHTML = `<span class="hide-on-mobile">${currentTicker}</span> <span class="hide-on-mobile">對標比較中</span>`;
+                if (titleEl) titleEl.innerHTML = `<span class="chart-card-title-main">${currentTicker}</span><span class="chart-card-title-sub">vs ${benchmarkMeta ? benchmarkMeta.name : selectedBenchmark} · ${currentRange}</span>`;
                 navChart.data.labels = stockHistData.labels;
 
                 const navPctData = stockOverlay.navPctData, benchPctData = stockOverlay.benchPctData;
+                const rootStyleStk = getComputedStyle(document.documentElement);
+                const upHexStk = rootStyleStk.getPropertyValue('--color-up').trim() || '#34D399';
+                const downHexStk = rootStyleStk.getPropertyValue('--color-down').trim() || '#F87171';
+                const fIdxStk = stockOverlay.lastValidIdx;
+                const stkLineHex = (navPctData[fIdxStk] || 0) >= 0 ? upHexStk : downHexStk;
                 // 🩹 修復：對標模式下把買賣點標記換算成同一套報酬率(%)座標疊上去，讓 👁️ 開關恢復作用
                 const tradeMarkerDatasets = pctifyMarkerDatasets(buildTradeMarkerDatasets(stockHistData), stockOverlay.navBase);
 
                 navChart.options.scales.y.ticks.callback = function(value) { return (value >= 0 ? '+' : '') + value.toFixed(1) + '%'; };
                 applyChartDatasets(navChart, [
-                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: '#00ffaa', backgroundColor: 'rgba(0, 255, 170, 0.05)', borderWidth: 1.5, tension: 0.2, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal) },
-                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 2, borderDash: [4, 3], tension: 0.2, fill: false, pointRadius: 0 }
+                    { label: 'NAV_PCT', type: 'line', data: navPctData, spanGaps: true, borderColor: stkLineHex, backgroundColor: makeVerticalAreaGradient(stkLineHex, 0.18), borderWidth: 2, tension: 0.22, fill: true, pointRadius: computePointRadiusArray(navPctData, showNodes, densityVal) },
+                    { label: 'BENCH_PCT', type: 'line', data: benchPctData, spanGaps: true, borderColor: '#feb019', backgroundColor: 'transparent', borderWidth: 1.8, borderDash: [4, 3], tension: 0.22, fill: false, pointRadius: 0 }
                 ].concat(tradeMarkerDatasets));
 
                 if (benchmarkBar) {
@@ -644,7 +734,7 @@
                         <span style="font-weight:bold; color:${isAhead ? 'var(--color-up)' : 'var(--color-down)'};">${isAhead ? '領先大盤 ' : '落後大盤 '}${isAhead ? '+' : ''}${diffPct.toFixed(2)}%</span>`;
                 }
             } else {
-                document.getElementById("main-chart-title").innerHTML = `<span class="hide-on-mobile">${currentTicker}</span> <span class="hide-on-mobile">${titlePrefix}</span>`;
+                if (titleEl) titleEl.innerHTML = `<span class="chart-card-title-main">${currentTicker}</span><span class="chart-card-title-sub">${titlePrefix} · ${currentRange}</span>`;
                 navChart.data.labels = stockHistData.labels;
                 const tradeMarkerDatasets = buildTradeMarkerDatasets(stockHistData);
                 applyChartDatasets(navChart, getStockDatasets(stockHistData, showNodes, densityVal, 'navChart').concat(tradeMarkerDatasets));

@@ -64,8 +64,9 @@
         .dropdown-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 
         /* 📊 基準指數對標選單高度：主頁圖表(桌面)5個選項高度，超過可捲動；手機下單櫃檯圖表3個選項高度（每項約36px） */
-        #benchmark-dropdown { max-height: 180px; }
+        #benchmark-dropdown { max-height: 180px; background: #0B0B0D; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); backdrop-filter: none; -webkit-backdrop-filter: none; }
         #benchmark-dropdown-mobile { max-height: 108px; }
+        #ai-ticker-dropdown { background: #0B0B0D; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
         .price-rsi-container { background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
         .rsi-badge { font-size: 11px; font-family: monospace; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
@@ -152,12 +153,12 @@
         #ai-commander { height: auto; flex-shrink: 0; display: flex; flex-direction: column; border: none; overflow: visible; position: relative; }
         .dash-gemini-reply-card {
             display: none; flex-direction: column;
-            position: absolute; left: 16px; right: 16px; bottom: 100%; margin-bottom: 4px; z-index: 35;
-            max-height: 230px;
-            background: rgba(18, 18, 22, 0.56);
-            backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
-            border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 10px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 8px; z-index: 35;
+            max-height: 240px;
+            background: rgba(11, 11, 13, 0.96);
+            backdrop-filter: blur(22px) saturate(130%); -webkit-backdrop-filter: blur(22px) saturate(130%);
+            border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
             overflow: hidden;
             animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
         }
@@ -165,22 +166,42 @@
         .dash-gemini-reply-card.picker-open { min-height: 215px; }
         .dash-gemini-reply-head {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,0.07);
+            padding: 8px 14px; border-bottom: 1px solid rgba(255,255,255,0.08);
             font-size: 11.5px; font-weight: bold; color: #eee; flex-shrink: 0;
         }
         .chat-output-wrapper { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-        .chat-display { flex: 1; max-height: 185px; padding: 10px 14px; font-size: 12.5px; color: #aaa; overflow-y: auto; line-height: 1.6; font-family: monospace; }
-        /* ✨ Gemini 輸入框與發送鍵：無區塊化極簡設計，僅保留同一個輸入框整體 */
-        .chat-input-area { padding: 4px 16px 10px 16px; border-top: none; display: flex; background: transparent; position: relative; }
-        .chat-input-group { flex: 1; display: flex; align-items: stretch; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; overflow: hidden; background: rgba(0,0,0,0.2); }
-        .chat-input-area input { flex: 1; background: transparent; border: none; border-radius: 0; padding: 8px 12px; color: #fff; font-size: 12px; outline: none; transition: opacity 0.2s; }
+        .chat-display { flex: 1; max-height: 190px; padding: 10px 14px; font-size: 12.5px; color: #b6b6bc; overflow-y: auto; line-height: 1.6; font-family: monospace; }
+        /* ✨ 新版底部極簡 Gemini 輸入列（與新版畫面設計 16px 圓角底欄＋10px 圓角右側箭頭鈕一致） */
+        .chat-input-area { padding: 0; border-top: none; display: flex; background: transparent; position: relative; }
+        .chat-input-group {
+            flex: 1; display: flex; align-items: center; gap: 8px;
+            height: 46px; padding: 0 7px 0 15px;
+            border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px;
+            background: var(--surface-elevated, #0B0B0D);
+            transition: border-color 0.2s ease;
+        }
+        .chat-input-group:focus-within { border-color: rgba(255, 255, 255, 0.26); }
+        .chat-input-area input { flex: 1; min-width: 0; background: transparent; border: none; border-radius: 0; padding: 8px 0; color: #fff; font-size: 13px; outline: none; transition: opacity 0.2s; }
+        .chat-input-area input::placeholder { color: rgba(255, 255, 255, 0.30); }
         .chat-input-area input:disabled { opacity: 0.4; cursor: not-allowed; }
-        .send-btn { background: transparent; border: none; border-radius: 0; color: #fff; padding: 0 16px; cursor: pointer; font-size: 11px; font-weight: bold; flex-shrink: 0; }
-        .send-btn.pending-confirm { background: rgba(0,212,255,0.18); color: var(--color-acc); animation: pendingPulse 1.6s ease-in-out infinite; }
+        .send-btn {
+            width: 32px; height: 32px; padding: 0;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--surface-card, #0A0A0C);
+            border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 10px;
+            color: rgba(255, 255, 255, 0.92); cursor: pointer; flex-shrink: 0;
+            transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .send-btn:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.22); }
+        }
+        .send-btn:active { transform: scale(0.94); }
+        .send-btn svg { display: block; width: 15px; height: 15px; }
+        .send-btn.pending-confirm { background: rgba(0,212,255,0.18); border-color: rgba(0,212,255,0.45); color: var(--color-acc); animation: pendingPulse 1.6s ease-in-out infinite; }
         @keyframes pendingPulse { 0%, 100% { box-shadow: 0 0 0px rgba(0,212,255,0); } 50% { box-shadow: 0 0 12px rgba(0,212,255,0.5); } }
 
         /* 📒 歷史帳本時間範圍選擇器 */
-        .ledger-range-picker { position: absolute; inset: 0; z-index: 20; background: rgba(18,18,18,0.55); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto; animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+        .ledger-range-picker { position: absolute; inset: 0; z-index: 20; background: rgba(11,11,13,0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto; animation: lrFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
         @keyframes lrFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
         .lr-header { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
         .lr-title { font-size: 12px; font-weight: bold; color: #fff; display: flex; align-items: center; gap: 6px; }
@@ -239,9 +260,9 @@
         /* 📰 Gemini 提問框上方的「已附上新聞」提示標籤：用提示取代直接把整段 prompt 塞進輸入框 */
         /* 📰 Gemini 提問框上方的「已附上新聞」提示標籤：用提示取代直接把整段 prompt 塞進輸入框。
            改為 position:absolute 懸浮在輸入框正上方，不佔用版面空間，才不會把輸入框往下擠壓變窄。 */
-        .news-context-chip { position:absolute; left:16px; right:16px; bottom:100%; margin-bottom:8px; display:flex; align-items:center; gap:6px; background: rgba(17,17,17,0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border:1px solid rgba(0,212,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #9be8ff; box-shadow: 0 4px 16px rgba(0,0,0,0.4); animation: modalPopIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .news-context-chip { position:absolute; left:0; right:0; bottom:100%; margin-bottom:8px; display:flex; align-items:center; gap:6px; background: #0B0B0D; border:1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 7px 12px; font-size: 11px; color: rgba(255,255,255,0.82); box-shadow: 0 8px 24px rgba(0,0,0,0.55); animation: modalPopIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
         .news-context-chip span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .news-context-chip button { background:none; border:none; color:#9be8ff; font-size:15px; cursor:pointer; line-height:1; padding:0 2px; }
+        .news-context-chip button { background:none; border:none; color:rgba(255,255,255,0.65); font-size:15px; cursor:pointer; line-height:1; padding:0 2px; }
         .draggable-card.clickable-card { cursor: pointer; }
         /* 🩹 修復手機版藍色邊框殘留：:hover 在觸控裝置上是由「點一下」模擬觸發，
            且往往要等使用者點別的地方才會解除，導致手指點過的卡片邊框卡住不消失。
@@ -450,12 +471,13 @@
         .price-rsi-container.price-flash-up { animation: priceBlockFlashUp 0.5s ease-out; }
         .price-rsi-container.price-flash-down { animation: priceBlockFlashDown 0.5s ease-out; }
 
-        /* 圖表右上角小型代號選擇器外觀 */
-        .ai-mini-ticker { width: 76px; flex-shrink: 0; }
-        .ai-mini-ticker .select-input-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; min-height: 26px; height: 26px; padding: 0 5px; background: rgba(0,0,0,0.42); box-sizing: border-box; }
-        .ai-mini-ticker .select-input-box:focus-within { border-color: var(--color-acc); }
-        .ai-mini-ticker input { flex: 1; min-width: 0; background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-weight: bold; font-size: 11px; padding: 0; text-align: center; width: 100%; text-transform: uppercase; }
-        .ai-mini-ticker .select-dropdown-btn { padding: 0 0 0 3px; font-size: 9.5px; background: transparent; border: none; color: #888; cursor: pointer; }
+        /* 圖表上方左側極簡代號選擇器膠囊（與新版畫面設計一致，高 30px、#0B0B0D、圓角 9px） */
+        .ai-mini-ticker { width: 96px; flex-shrink: 0; }
+        .ai-mini-ticker .select-input-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; min-height: 30px; height: 30px; padding: 0 8px 0 10px; background: var(--surface-elevated, #0B0B0D); box-sizing: border-box; gap: 4px; }
+        .ai-mini-ticker .select-input-box:focus-within { border-color: rgba(255,255,255,0.34); }
+        .ai-mini-ticker input { flex: 1; min-width: 0; background: transparent; border: none; color: rgba(255,255,255,0.92); outline: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; font-size: 12px; letter-spacing: 0.35px; padding: 0; text-align: left; width: 100%; text-transform: uppercase; }
+        .ai-mini-ticker .select-dropdown-btn { padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: rgba(255,255,255,0.68); cursor: pointer; flex-shrink: 0; }
+        .ai-mini-ticker .select-dropdown-btn svg { display: block; width: 12px; height: 12px; }
 
         /* 📱 手機端極簡玻璃數字小鍵盤專屬樣式 */
         .glass-numpad {
@@ -828,8 +850,7 @@
         .detail-range-end-val { font-size: 12.5px; font-weight: 700; font-family: monospace; color: #eee; }
 
         /* 🔍 當日歷史大頁面（圖表與下單區一致） */
-        #ch-day-chart-container { flex: 1; min-height: 280px; display: flex; flex-direction: column; padding: 14px 18px; position: relative; background: transparent; border-color: transparent; box-shadow: none; }
-        body.chart-classic-style #ch-day-chart-container { background: rgba(18, 18, 18, 0.45); border-color: rgba(255, 255, 255, 0.06); box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7); }
+        #ch-day-chart-container { flex: 1; min-height: 280px; display: flex; flex-direction: column; padding: 14px 18px; position: relative; background: var(--surface-card, #0A0A0C); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; box-shadow: none; }
         .ch-day-nav-btn { background: transparent; border: 1px solid rgba(255,255,255,0.18); color: #ccc; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 12px; transition: all 0.2s; }
         .ch-day-nav-btn:hover:not(:disabled) { border-color: var(--color-acc); color: var(--color-acc); }
         .ch-day-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }

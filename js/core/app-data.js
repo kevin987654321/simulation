@@ -85,14 +85,9 @@
     window.applyTradeBtnColorInvert = applyTradeBtnColorInvert;
 
     function applyColorInvert(inverted) {
-        document.documentElement.style.setProperty('--color-up', inverted ? '#ff4560' : '#00ffaa');
-        document.documentElement.style.setProperty('--color-down', inverted ? '#00ffaa' : '#ff4560');
+        document.documentElement.style.setProperty('--color-up', inverted ? '#F87171' : '#34D399');
+        document.documentElement.style.setProperty('--color-down', inverted ? '#34D399' : '#F87171');
         applyTradeBtnColorInvert(!!inverted);
-    }
-
-    // 🕹️ 還原主頁圖表卡片／按鈕為原本的玻璃底色＋框線樣式（預設關閉＝使用新版無底色樣式）
-    function applyChartClassicStyle(classic) {
-        document.body.classList.toggle('chart-classic-style', !!classic);
     }
 
     // 🐗 主頁小山豬互動場景開關（預設開啟；關閉時隱藏容器並暫停動畫迴圈，同步重算圖表高度）
@@ -110,42 +105,54 @@
         }
     }
 
+    let tfGroupResizeObserver = null;
+    function repositionTfActiveBg(animate = false) {
+        const tfGroup = document.getElementById('tf-group');
+        const tfBg = document.getElementById('tf-active-bg');
+        if (!tfGroup || !tfBg) return;
+        const activeBtn = tfGroup.querySelector('.tf-btn.active');
+        if (!activeBtn || activeBtn.offsetWidth <= 0) return;
+        tfBg.style.transition = animate
+            ? 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'none';
+        tfBg.style.width = `${activeBtn.offsetWidth}px`;
+        tfBg.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+    }
+    window.repositionTfActiveBg = repositionTfActiveBg;
+
     function updateTimeframeButtons() {
         const type = document.getElementById("cfg-chart-type").value;
         const interval = document.getElementById("cfg-kline-interval").value;
         const isNav = desktopChartMode === 'NAV';
         // 📊 個股走勢圖即使設定為K線圖，只要對標比較功能已啟用（會強制暫時改用一般折線圖疊圖比較），
-        // 右上角時間範圍選項也要跟著改成一般折線圖的 1D~All，而非K線週期限定的選項
+        // 時間範圍選項也要跟著改成一般折線圖的 1D~All，而非K線週期限定的選項
         const stockBenchmarkActive = !!selectedBenchmark && benchmarkHistData.prices.length > 1 && stockHistData.prices && stockHistData.prices.length > 1;
 
-        // 1. Desktop Dashboard buttons (tf-group)
+        // 1. Desktop / Main Dashboard buttons (tf-group)
         let deskBtns = (isNav || type === 'LINE' || stockBenchmarkActive) ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][interval];
         if (!deskBtns.find(b => b.label === currentRange)) currentRange = deskBtns[0].label;
         
         document.getElementById('tf-group').innerHTML = `<div class="tf-active-bg" id="tf-active-bg"></div>` + 
-            deskBtns.map(b => `<button class="tf-btn ${b.label === currentRange ? 'active' : ''}" data-label="${b.label}">${b.label}</button>`).join('');
+            deskBtns.map(b => `<button type="button" class="tf-btn ${b.label === currentRange ? 'active' : ''}" data-label="${b.label}">${b.label}</button>`).join('');
 
         // 2. Mobile Trade Panel buttons (m-tf-group) 
         // Always depends on user KLINE setting, regardless of Dashboard's NAV mode
         let mobBtns = (type === 'LINE' || stockBenchmarkActive) ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][interval];
         if (!mobBtns.find(b => b.label === mCurrentRange)) mCurrentRange = mobBtns[0].label;
         
-        document.getElementById('m-tf-group').innerHTML = mobBtns.map(b => `<button class="tf-btn ${b.label === mCurrentRange ? 'active' : ''}" data-label="${b.label}" style="padding:3px 6px;">${b.label}</button>`).join('');
+        document.getElementById('m-tf-group').innerHTML = mobBtns.map(b => `<button type="button" class="tf-btn ${b.label === mCurrentRange ? 'active' : ''}" data-label="${b.label}" style="padding:3px 6px;">${b.label}</button>`).join('');
 
         attachTfListeners();
     }
 
     function attachTfListeners() {
+        const tfGroup = document.getElementById('tf-group');
         const tfBtns = Array.from(document.querySelectorAll('#tf-group .tf-btn'));
-        const tfBg = document.getElementById('tf-active-bg');
         
         tfBtns.forEach((btn, index) => {
             btn.addEventListener('click', () => {
-                if(tfBg) {
-                    tfBg.style.transition = 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
-                    tfBg.style.width = `${btn.offsetWidth}px`; tfBg.style.transform = `translateX(${btn.offsetLeft}px)`;
-                }
                 tfBtns.forEach((b, i) => b.classList.toggle('active', i === index));
+                repositionTfActiveBg(true);
                 currentRange = btn.dataset.label;
                 
                 fetchStockHistoryData(currentTicker, true);
@@ -154,13 +161,13 @@
             });
         });
         
-        setTimeout(() => {
-            if(!tfBg) return;
-            const activeIdx = tfBtns.findIndex(b => b.classList.contains('active'));
-            if(activeIdx >= 0) {
-                tfBg.style.transition = 'none'; tfBg.style.width = `${tfBtns[activeIdx].offsetWidth}px`; tfBg.style.transform = `translateX(${tfBtns[activeIdx].offsetLeft}px)`;
-            }
-        }, 50);
+        requestAnimationFrame(() => repositionTfActiveBg(false));
+        setTimeout(() => repositionTfActiveBg(false), 60);
+
+        if (tfGroup && typeof ResizeObserver !== 'undefined' && !tfGroupResizeObserver) {
+            tfGroupResizeObserver = new ResizeObserver(() => repositionTfActiveBg(false));
+            tfGroupResizeObserver.observe(tfGroup);
+        }
 
         const mTfBtns = Array.from(document.querySelectorAll('#m-tf-group .tf-btn'));
         mTfBtns.forEach(btn => {
@@ -327,7 +334,6 @@
         if (tradeBtnInvertEl) tradeBtnInvertEl.checked = savedTradeBtnInvert === 'true';
         applyColorInvert(savedColorInvert === 'true');
         const savedGlowTouchEnable = localStorage.getItem('SETTING_GLOW_TOUCH_ENABLE'); document.getElementById("cfg-glow-touch-enable").checked = savedGlowTouchEnable !== 'false'; // 預設開啟
-        const savedChartClassicStyle = localStorage.getItem('SETTING_CHART_CLASSIC_STYLE'); document.getElementById("cfg-chart-classic-style").checked = savedChartClassicStyle === 'true'; applyChartClassicStyle(savedChartClassicStyle === 'true');
         const savedBoarSceneShow = localStorage.getItem('SETTING_BOAR_SCENE_SHOW');
         const boarSceneEnabled = savedBoarSceneShow !== 'false'; // 預設開啟
         if (document.getElementById("cfg-boar-scene-show")) document.getElementById("cfg-boar-scene-show").checked = boarSceneEnabled;

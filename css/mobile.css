@@ -2,17 +2,126 @@
         /* 卡片拖曳時的佔位符樣式 */
         .is-dragging-placeholder { opacity: 0; pointer-events: none; }
 
+        /* 🐗 手機版專屬小山豬彈出通知覆蓋層（電腦版永遠隱藏） */
+        #mobile-boar-notif-overlay { display: none; }
+
         /* 🚀 控制手機版圖表標題與細節配置 */
         @media (max-width: 768px) {
+            :root { --mobile-header-h: clamp(48px, calc(100vw * 52 / 375), 60px); }
             .hide-on-mobile { display: none !important; }
             .mobile-only { display: flex !important; }
-            #mobile-header { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 0 20px; background: rgba(10, 10, 10, 0.95); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 50; position: absolute; top: 0; left: 0; width: 100%; overflow: hidden; }
-            .mobile-menu-btn { background: transparent; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 10px; margin-left: -10px; z-index: 2; }
+            #mobile-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                height: var(--mobile-header-h);
+                padding: 0 20px;
+                background: #040406;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+                z-index: 50;
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                overflow: hidden;
+            }
+            .mobile-menu-btn {
+                background: transparent;
+                border: none;
+                color: rgba(255, 255, 255, 0.92);
+                cursor: pointer;
+                padding: 8px;
+                margin-left: -8px;
+                z-index: 2;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                -webkit-tap-highlight-color: transparent;
+            }
+            .mobile-menu-btn svg { display: block; width: 22px; height: 22px; }
             .mobile-pull-reload-zone { position: absolute; left: 68px; right: 68px; top: 0; height: 100%; z-index: 1; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-            .mobile-header-logo-btn { background: transparent; border: none; padding: 8px; margin-right: -8px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: opacity 0.12s ease; }
+            .mobile-header-perch-btn {
+                position: absolute;
+                right: 16px;
+                top: 0;
+                height: 100%;
+                width: calc(100vw * 42 / 375);
+                max-width: 50px;
+                background: transparent;
+                border: none;
+                padding: 0;
+                color: #FFFFFF;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                z-index: 2;
+                opacity: 0.28;
+                transition: opacity 0.18s ease, transform 0.14s ease;
+                -webkit-tap-highlight-color: transparent;
+                -webkit-user-select: none;
+                user-select: none;
+            }
+            .mobile-header-perch-btn:active { opacity: 0.62; transform: scale(0.92); }
+            .mobile-header-perch-btn svg {
+                display: block;
+                width: calc(100vw * 38 / 375);
+                height: calc(100vw * 32 / 375);
+                max-width: 44px;
+                max-height: 36px;
+                margin-top: 6px;
+                pointer-events: none;
+            }
+            .mobile-header-perch-btn.perch-hidden,
+            .mobile-header-perch-btn.notif-takeover {
+                opacity: 0 !important;
+                pointer-events: none !important;
+            }
+            .mobile-header-logo-btn {
+                background: transparent;
+                border: none;
+                padding: 0 0 0 8px;
+                margin-right: -2px;
+                height: 100%;
+                display: flex;
+                align-items: flex-end;
+                justify-content: center;
+                cursor: pointer;
+                z-index: 2;
+                -webkit-tap-highlight-color: transparent;
+                -webkit-touch-callout: none;
+                -webkit-user-select: none;
+                user-select: none;
+                transition: opacity 0.12s ease;
+            }
             .mobile-header-logo-btn:focus { outline: none; }
             .mobile-header-logo-btn.boar-away { opacity: 0; pointer-events: none; }
-            .mobile-header-boar-svg { display: block; width: calc((100vw - 24px) * 86 / 1200); height: calc((100vw - 24px) * 86 / 1200); max-width: 44px; max-height: 44px; overflow: visible; pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+            .mobile-header-logo-btn.notif-takeover { opacity: 0 !important; pointer-events: none !important; transition: none !important; }
+            .mobile-header-boar-svg {
+                display: block;
+                width: calc(100vw * 44 / 375);
+                height: calc(100vw * 44 / 375);
+                max-width: 52px;
+                max-height: 52px;
+                margin-bottom: calc(100vw * -7.2 / 375);
+                overflow: visible;
+                pointer-events: none;
+                -webkit-touch-callout: none;
+                -webkit-user-select: none;
+                user-select: none;
+            }
+            /* 🐗 手機版頂端小山豬彈出通知覆蓋層（與 #mobile-header 底線精準對齊，僅在通知動畫期間啟用） */
+            #mobile-boar-notif-overlay {
+                display: none;
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100vw;
+                z-index: 25000;
+                pointer-events: none;
+                overflow: visible;
+            }
+            #mobile-boar-notif-overlay.active { display: block; }
             /* 個股詳情頁的價格顯示區塊：手機版改為靠左對齊；換行由 .detail-header-break 負責，
                這裡不再對價格區塊本身設 flex-basis:100%，讓「前往下單」按鈕能繼續跟價格同一行、排在右邊 */
             .detail-price-block { margin-left: 0; text-align: left; }
@@ -75,10 +184,10 @@
                 animation: pullReloadSpin 0.6s linear infinite;
             }
             
-            #sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 900; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+            #sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 900; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
             #sidebar-overlay.active { opacity: 1; pointer-events: auto; }
             #sidebar-overlay.dragging { transition: none; }
-            #sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 5px 0 20px rgba(0,0,0,0.5); background: rgba(10, 10, 10, 0.95); backdrop-filter: blur(20px); }
+            #sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 5px 0 24px rgba(0,0,0,0.65); background: #060608; border-right: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: none; -webkit-backdrop-filter: none; }
             #sidebar.open { transform: translateX(0); }
             #sidebar.dragging { transition: none; }
             
@@ -89,38 +198,109 @@
             .menu-item .nav-line { opacity: 0; }
             .menu-item.active .nav-line { opacity: 1; }
 
-            .view-section { top: 60px; height: calc(100dvh - 60px); padding: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+            .view-section { top: var(--mobile-header-h); height: calc(100dvh - var(--mobile-header-h)); padding: 12px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
             /* 🎮 手機版是用 top+height 決定範圍（不是 inset:0），所以演練期間要縮的是 height，
                單獨改 bottom 在這裡不會有作用——高度要扣掉的量跟桌機共用同一個 --drill-bar-h 變數 */
-            body.drilling .view-section.active { height: calc(100dvh - 60px - var(--drill-bar-h) - env(safe-area-inset-bottom)); }
+            body.drilling .view-section.active { height: calc(100dvh - var(--mobile-header-h) - var(--drill-bar-h) - env(safe-area-inset-bottom)); }
 
-            /* 📱 手機版換頁滑動動畫：實際位移改用 JS 的 Web Animations API（element.animate）直接播放，
-               不透過這裡的 CSS transition 觸發（transition 搭配「先瞬間定位、強制 reflow、再改值」的寫法在部分手機瀏覽器上
-               容易把起始畫面吃掉，導致新頁面像是「快到終點才突然出現」，改用 WAAPI 明確指定起訖 keyframe 可以避免這個問題）。
-               這裡只需確保切換動畫進行中兩個 .view-section 能同時以 opacity:1 疊圖顯示，opacity 淡入淡出動畫仍照舊維持。 */
-            .stat-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "area-cash area-nav" "hl hl" "area-holdings area-pnl"; column-gap: 12px; row-gap: 0; height: auto; margin-bottom: 5px; }
-            .stat-grid .glow-line-v { display: none; }
-            .stat-grid .stat-grid-hline { display: block; }
-            .stat-card { padding: 12px; }
-            .stat-value { font-size: 16px; }
-            .stat-bar-slot { height: 20px; }
-            .stat-mini-bar { width: 136px; height: 4.5px; }
-            
-            .dashboard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
-            .dashboard-left-col { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
+            /* 🏦 手機版新版主頁：100% 照搬「新版畫面設計.html」結構與比例 */
+            #view-dashboard {
+                padding: 14px 20px max(14px, env(safe-area-inset-bottom));
+                gap: 10px;
+                background: #040406;
+            }
+            .dash-asset-card {
+                width: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                padding: 15px 18px 14px;
+                border-radius: 18px;
+                background: #0A0A0C;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                gap: 0;
+            }
+            .dash-asset-tier1 {
+                display: flex;
+                width: 100%;
+                align-self: stretch;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+            }
+            .dash-asset-metric {
+                padding: 0;
+                border-left: none;
+                gap: 3px;
+            }
+            .dash-asset-metric.hero-pnl {
+                text-align: right;
+                align-items: flex-end;
+                flex-shrink: 0;
+            }
+            .dash-asset-label {
+                font-size: 10px;
+                color: rgba(255, 255, 255, 0.44);
+                letter-spacing: 0.45px;
+            }
+            .dash-asset-card .nav-cur-badge {
+                font-size: 9px;
+                padding: 1px 4px;
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                color: rgba(255, 255, 255, 0.48);
+            }
+            .dash-asset-hero-val { font-size: 24.5px; letter-spacing: -0.55px; }
+            .dash-asset-pnl-amt { font-size: 14.5px; }
+            .dash-asset-pnl-pct { font-size: 9.8px; }
+            .dash-asset-divider-h {
+                display: block;
+                width: 100%;
+                height: 1px;
+                background: rgba(255, 255, 255, 0.08);
+                margin: 13px 0 11px;
+            }
+            .dash-asset-tier2 {
+                display: grid;
+                width: 100%;
+                align-self: stretch;
+                grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+                align-items: center;
+                gap: 0;
+            }
+            .dash-asset-divider-v {
+                display: block;
+                width: 1px;
+                height: 30px;
+                background: rgba(255, 255, 255, 0.08);
+            }
+            .dash-asset-tier2 .dash-asset-metric:first-child { padding-right: 14px; }
+            .dash-asset-tier2 .dash-asset-metric:last-child { padding-left: 17px; }
+            .dash-asset-sub-val { font-size: 14px; font-weight: 500; }
+
+            .dashboard-body { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 10px; }
+            .dashboard-left-col { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
+            /* 🐗 全幅小山豬互動場景（對齊新版畫面設計 y=256..370 滿版 375×114 比例，與頂端小山豬同尺寸） */
+            .boar-scene-container {
+                margin-left: -20px;
+                margin-right: -20px;
+                width: calc(100% + 40px);
+                aspect-ratio: 375 / 114;
+                max-height: 132px;
+                margin-top: -2px;
+                margin-bottom: -2px;
+            }
             #desktop-trade-col { display: none; }
-            
-            /* 手機版圖表右上角：緊湊時間區段 ＋ 小型代號選擇器，下方懸浮三顆控制鈕 */
-            .header-controls { gap: 5px; }
-            #tf-group { gap: 2px; padding: 2px; }
-            #tf-group .tf-btn { padding: 4px 7px; font-size: 10.5px; }
-            .ai-mini-ticker { width: 68px; }
-            .standalone-mode-btn { display: flex; width: 22px; height: 22px; font-size: 12px; }
-            .chart-floating-tools { top: calc(100% + 5px); right: 0; gap: 3px; }
-            .chart-marker-eye-btn { top: calc(100% + 4px); }
-            /* 📊 手機版首頁圖表的基準指數對標選單改為4個選項高度 */
-            #benchmark-dropdown { max-height: 144px; top: calc(100% + 32px) !important; }
-            
+
+            /* 手機版主頁圖表工具列（28px 精簡高度）、18px 圓角圖表卡、30px 時間列與 50px Gemini 底欄 */
+            .ai-mini-ticker { width: 90px; }
+            .ai-mini-ticker .select-input-box { height: 28px; min-height: 28px; border-radius: 9px; }
+            .dash-chart-capsule { height: 28px; border-radius: 9px; }
+            .dash-cap-btn { width: 32px; height: 26px; }
+            #benchmark-dropdown { max-height: 152px; top: calc(100% + 6px) !important; }
+            #tf-group.dash-tf-bar { height: 30px; border-radius: 10px; }
+            #tf-group.dash-tf-bar .tf-btn { font-size: 10.5px; }
+
             #view-mobile-trade { overflow: hidden; }
             #mobile-trade-col { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
             #shared-trade-panel {
@@ -133,8 +313,18 @@
             #shared-trade-panel .fee-breakdown { margin-top: 0; }
 
             .mobile-stock-chart-box { display: flex; flex: 1 1 0; min-height: 112px; overflow: hidden; }
-            #chart-container { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-            #ai-commander { height: auto; flex-shrink: 0; }
+            #chart-container {
+                flex: 1;
+                min-height: 186px;
+                display: flex;
+                flex-direction: column;
+                padding: 12px 14px 10px;
+                border-radius: 18px;
+                background: #0A0A0C;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            #ai-commander { height: auto; flex-shrink: 0; margin-top: 2px; }
+            #ai-commander .chat-input-group { height: 50px; border-radius: 16px; padding: 0 9px 0 18px; }
 
             /* 歷史帳本選擇器：手機空間較小，縮減間距避免溢出 */
             .ledger-range-picker { padding: 10px 12px; gap: 6px; }
@@ -1295,5 +1485,243 @@
                 -webkit-tap-highlight-color: transparent;
             }
             .bs-mini-btn:active { background: rgba(255, 255, 255, 0.14); }
+
+            /* ============================================================
+               🔔 手機版專屬：小山豬彈出通知客製設定頁 (#view-boar-notif)
+               ============================================================ */
+            #view-boar-notif {
+                flex-direction: column;
+                gap: 12px;
+                padding: 12px 16px calc(22px + env(safe-area-inset-bottom));
+            }
+            .bn-studio-wrap {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                width: 100%;
+                max-width: 520px;
+                margin: 0 auto;
+                padding-bottom: 16px;
+            }
+            .bn-header-pill {
+                margin-left: auto;
+                padding: 4px 10px;
+                border-radius: 999px;
+                background: #0B0B0D;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                font-size: 10.5px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                color: rgba(255, 255, 255, 0.85);
+                white-space: nowrap;
+            }
+            .bn-preview-card {
+                background: #0A0A0C;
+                border: 1px solid rgba(255, 255, 255, 0.09);
+                border-radius: 16px;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+            }
+            .bn-preview-stage {
+                background: #040406;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                padding: 4px 0 0;
+            }
+            #bn-preview-svg {
+                display: block;
+                width: 100%;
+                height: auto;
+                aspect-ratio: 375 / 210;
+            }
+            .bn-preview-foot {
+                padding: 11px 13px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+            .bn-style-desc {
+                font-size: 11.5px;
+                color: rgba(255, 255, 255, 0.62);
+                line-height: 1.45;
+            }
+            .bn-preview-actions {
+                display: grid;
+                grid-template-columns: 1fr 1fr 1fr;
+                gap: 7px;
+            }
+            .bn-action-btn {
+                height: 32px;
+                border-radius: 9px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                background: #0B0B0D;
+                color: rgba(255, 255, 255, 0.9);
+                font-size: 11.5px;
+                font-weight: 600;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                padding: 0 8px;
+                white-space: nowrap;
+                -webkit-tap-highlight-color: transparent;
+                transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+            }
+            .bn-action-btn:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.1); }
+            .bn-action-btn.primary {
+                background: rgba(255, 255, 255, 0.92);
+                color: #040406;
+                border-color: rgba(255, 255, 255, 0.92);
+            }
+            .bn-action-btn.primary:active { background: #ffffff; }
+            .bn-card {
+                background: #0A0A0C;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 16px;
+                padding: 14px 15px;
+                display: flex;
+                flex-direction: column;
+                gap: 11px;
+            }
+            .bn-sec-title {
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.7px;
+                color: rgba(255, 255, 255, 0.46);
+                text-transform: uppercase;
+            }
+            .bn-toggle-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+                padding: 2px 0;
+            }
+            .bn-toggle-row + .bn-toggle-row {
+                padding-top: 10px;
+                border-top: 1px solid rgba(255, 255, 255, 0.06);
+            }
+            .bn-toggle-meta { flex: 1 1 auto; min-width: 0; }
+            .bn-toggle-title { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+            .bn-toggle-sub { font-size: 11px; color: rgba(255, 255, 255, 0.45); margin-top: 2px; line-height: 1.4; }
+            .bn-style-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+            .bn-style-chip {
+                background: #0B0B0D;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-radius: 11px;
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 3px;
+                cursor: pointer;
+                text-align: left;
+                -webkit-tap-highlight-color: transparent;
+                transition: border-color 0.16s ease, background 0.16s ease;
+            }
+            .bn-style-chip:active { transform: scale(0.98); }
+            .bn-style-chip.active {
+                border-color: rgba(255, 255, 255, 0.85);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            .bn-style-chip.scenario-chip.previewing {
+                border-color: rgba(255, 255, 255, 0.45);
+                background: rgba(255, 255, 255, 0.05);
+            }
+            .bn-chip-num {
+                font-size: 10px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                color: rgba(255, 255, 255, 0.48);
+                letter-spacing: 0.4px;
+            }
+            .bn-style-chip.active .bn-chip-num { color: rgba(255, 255, 255, 0.85); }
+            .bn-chip-name {
+                font-size: 12.5px;
+                font-weight: 600;
+                color: rgba(255, 255, 255, 0.9);
+            }
+            .bn-policy-grid {
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .bn-policy-card {
+                width: 100%;
+                background: #0B0B0D;
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-radius: 11px;
+                padding: 10px 12px;
+                text-align: left;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                -webkit-tap-highlight-color: transparent;
+                transition: border-color 0.16s ease, background 0.16s ease;
+            }
+            .bn-policy-card.active {
+                border-color: rgba(255, 255, 255, 0.85);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            .bn-policy-title { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+            .bn-policy-desc { font-size: 11px; color: rgba(255, 255, 255, 0.48); line-height: 1.4; }
+            .bn-speed-row {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .bn-speed-btn {
+                height: 30px;
+                border-radius: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                background: #0B0B0D;
+                color: rgba(255, 255, 255, 0.65);
+                font-size: 11.5px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                font-weight: 600;
+                cursor: pointer;
+                -webkit-tap-highlight-color: transparent;
+            }
+            .bn-speed-btn.active {
+                background: rgba(255, 255, 255, 0.92);
+                color: #040406;
+                border-color: rgba(255, 255, 255, 0.92);
+            }
+            .bn-ink-presets {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                flex-wrap: wrap;
+            }
+            .bn-ink-swatch {
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                border: 1.5px solid rgba(255, 255, 255, 0.25);
+                cursor: pointer;
+                padding: 0;
+                transition: transform 0.14s ease, border-color 0.14s ease;
+                -webkit-tap-highlight-color: transparent;
+            }
+            .bn-ink-swatch.active {
+                border-color: #ffffff;
+                transform: scale(1.15);
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+            }
+            .bn-color-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+            }
+            .bn-footer-actions {
+                display: flex;
+                justify-content: flex-end;
+                padding-top: 2px;
+            }
         }
 

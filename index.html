@@ -10,7 +10,7 @@
     <!-- 📱 PWA：離線快取相關設定。manifest.json 讓瀏覽器可以「加到主畫面」並以獨立 App 樣式啟動；
          下方 meta 標籤補強 iOS Safari 對 PWA 的支援（iOS 對 manifest.json 的支援較不完整，仍需額外標籤）。 -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#030303">
+    <meta name="theme-color" content="#040406">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="AcornTrade">
@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=19').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=22').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=19">
-    <link rel="stylesheet" href="css/glow-fx.css?v=19">
-    <link rel="stylesheet" href="css/layout.css?v=19">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=19">
-    <link rel="stylesheet" href="css/components.css?v=19">
-    <link rel="stylesheet" href="css/mobile.css?v=19">
+    <link rel="stylesheet" href="css/base.css?v=22">
+    <link rel="stylesheet" href="css/glow-fx.css?v=22">
+    <link rel="stylesheet" href="css/layout.css?v=22">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=22">
+    <link rel="stylesheet" href="css/components.css?v=22">
+    <link rel="stylesheet" href="css/mobile.css?v=22">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -54,7 +54,7 @@
 <div id="mobile-boot-splash" aria-hidden="true">
     <div id="mobile-boot-splash-logo" class="mobile-boot-splash-logo"></div>
 </div>
-<script src="js/features/boar-splash.js?v=19"></script>
+<script src="js/features/boar-splash.js?v=22"></script>
 
 <!-- 手機端極簡玻璃數字鍵盤 -->
 <div id="glass-numpad" class="glass-numpad"></div>
@@ -85,9 +85,24 @@
 
 <div id="content-area">
     <div id="mobile-header">
-        <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fa-solid fa-bars"></i></button>
+        <button type="button" class="mobile-menu-btn" onclick="toggleSidebar()" aria-label="開啟選單">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="16" y2="18" />
+            </svg>
+        </button>
         <div class="mobile-pull-reload-zone" id="mobile-pull-reload-zone"></div>
-        <button type="button" class="mobile-header-logo-btn boar-away" id="mobile-header-logo-btn" onclick="handleMobileHeaderLogoClick()" oncontextmenu="return false;" title="點按返回首頁／長按同步儲存">
+        <button type="button" class="mobile-header-perch-btn" id="mobile-header-perch-btn" onclick="handleMobileHeaderPerchClick()" aria-label="召回小山豬至頂端列" title="召回小山豬至頂端列">
+            <svg viewBox="316 62 40 34" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M 322 72 L 322 68 L 326 68" />
+                <path d="M 346 68 L 350 68 L 350 72" />
+                <path d="M 322 86 L 322 90 L 326 90" />
+                <path d="M 346 90 L 350 90 L 350 86" />
+                <path d="M 336 83 L 336 75 M 333 78 L 336 75 L 339 78" stroke-width="1.15" />
+            </svg>
+        </button>
+        <button type="button" class="mobile-header-logo-btn boar-away" id="mobile-header-logo-btn" onclick="handleMobileHeaderLogoClick()" oncontextmenu="return false;" title="點按返回首頁或派往互動區／長按同步儲存">
             <svg id="mobile-header-boar-svg" class="mobile-header-boar-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="小山豬返回首頁">
                 <g id="mh-boar-mover">
                     <g id="mh-boar-strokes" fill="none" stroke="#FFFFFF" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
@@ -106,40 +121,37 @@
             <i class="fa-solid fa-rotate-right" id="mobile-pull-reload-icon"></i>
         </div>
     </div>
+    <!-- 🐗 手機版專屬小山豬彈出通知覆蓋層（與頂端列底線精準對齊，僅手機版顯示） -->
+    <svg id="mobile-boar-notif-overlay" viewBox="0 44 375 240" preserveAspectRatio="xMidYMin meet" aria-hidden="true"></svg>
 
     <!-- 主儀表板 -->
     <main id="view-dashboard" class="view-section active">
-        <div class="stat-grid">
-            <div class="stat-card stat-bar-card" id="stat-card-cash" style="grid-area: area-cash;">
-                <div class="stat-title"><img src="現金餘額.png" width="12" height="12"> 可用現金餘額</div>
-                <div class="stat-bar-slot">
-                    <div class="stat-mini-bar" aria-hidden="true">
-                        <div class="stat-mini-bar-fill" id="nav-cash-bar-fill" style="width: 100%;"></div>
+        <div class="dash-asset-card">
+            <div class="dash-asset-tier1">
+                <div class="dash-asset-metric hero-nav">
+                    <div class="dash-asset-label">總資產 <span id="nav-base-currency-badge" class="nav-cur-badge"></span></div>
+                    <div class="dash-asset-hero-val" id="nav-total"><span class="dash-cur-prefix">$</span>1,000,000</div>
+                </div>
+                <div class="dash-asset-metric hero-pnl">
+                    <div class="dash-asset-label">未實現損益</div>
+                    <div class="dash-asset-pnl-wrap" id="nav-pnl" style="color: var(--color-up);">
+                        <span class="dash-asset-pnl-amt" id="nav-pnl-amt">+0</span>
+                        <span class="dash-asset-pnl-pct" id="nav-pnl-pct">+0.00%</span>
                     </div>
-                    <div class="stat-value stat-hold-value" id="nav-cash">$ 1,000,000</div>
                 </div>
             </div>
-            <div class="glow-line glow-line-v" style="grid-area: l1;"></div>
-            <div class="stat-card stat-bar-card" id="stat-card-holdings" style="grid-area: area-holdings;">
-                <div class="stat-title"><img src="證劵庫存.png" width="12" height="12"> 證券庫存總值</div>
-                <div class="stat-bar-slot">
-                    <div class="stat-mini-bar" aria-hidden="true">
-                        <div class="stat-mini-bar-fill" id="nav-holdings-bar-fill" style="width: 0%;"></div>
-                    </div>
-                    <div class="stat-value stat-hold-value" id="nav-holdings">$ 0</div>
+            <div class="dash-asset-divider-h" aria-hidden="true"></div>
+            <div class="dash-asset-tier2">
+                <div class="dash-asset-metric">
+                    <div class="dash-asset-label">可用現金</div>
+                    <div class="dash-asset-sub-val" id="nav-cash">1,000,000</div>
+                </div>
+                <div class="dash-asset-divider-v" aria-hidden="true"></div>
+                <div class="dash-asset-metric">
+                    <div class="dash-asset-label">庫存總值</div>
+                    <div class="dash-asset-sub-val" id="nav-holdings">0</div>
                 </div>
             </div>
-            <div class="glow-line glow-line-v" style="grid-area: l2;"></div>
-            <div class="stat-card" style="grid-area: area-nav;">
-                <div class="stat-title"><img src="總資產.png" width="12" height="12"> 總資產估值 <span id="nav-base-currency-badge" class="nav-cur-badge"></span></div>
-                <div class="stat-value" id="nav-total">$ 1,000,000</div>
-            </div>
-            <div class="glow-line glow-line-v" style="grid-area: l3;"></div>
-            <div class="stat-card" style="grid-area: area-pnl;">
-                <div class="stat-title"><img src="損益.png" width="12" height="12"> 未實現總損益</div>
-                <div class="stat-value" id="nav-pnl" style="color: var(--color-up)">+$ 0 (+0.0%)</div>
-            </div>
-            <div class="glow-line glow-line-h stat-grid-hline" style="grid-area: hl;"></div>
         </div>
 
         <div class="dashboard-body">
@@ -149,161 +161,78 @@
                         id="boar-scene-svg"
                         class="boar-scene-svg"
                         xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 1200 300"
+                        viewBox="0 0 375 114"
+                        preserveAspectRatio="xMidYMid meet"
                         role="img"
                         aria-label="小山豬極簡互動場景"
-                    >
-                        <defs>
-                            <!-- 遮罩：讓小山豬經過造景前方時保持乾淨的極簡留白，透明背景依然有效 -->
-                            <mask id="boar-occlusion-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="300">
-                                <rect x="0" y="0" width="1200" height="300" fill="#FFFFFF" />
-                                <g id="boar-mask-group">
-                                    <path
-                                        d="M 12.0 41.4
-                                           C 15.2 25.5, 25.8 18.2, 39.5 18.2
-                                           C 50.0 18.2, 54.5 21.5, 57.0 24.2
-                                           C 75.5 24.2, 90.0 36.0, 90.0 56.5
-                                           C 90.0 71.0, 83.2 82.8, 78.0 82.8
-                                           C 73.0 82.8, 71.5 69.8, 62.5 69.8
-                                           C 51.5 69.8, 45.8 82.5, 38.5 82.8
-                                           C 40.2 73.0, 50.5 65.0, 51.2 58.8
-                                           C 48.0 63.8, 42.5 67.6, 33.0 67.6
-                                           C 20.8 67.6, 10.6 61.5, 10.6 50.8
-                                           C 10.6 46.4, 11.2 43.8, 12.0 41.4 Z"
-                                        fill="#000000"
-                                        stroke="#000000"
-                                        stroke-width="9"
-                                        stroke-linejoin="round"
-                                    />
-                                </g>
-                            </mask>
-                        </defs>
-
-                        <!-- 1. 遠景與夜空層 -->
-                        <g id="sky-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
-                            <g mask="url(#boar-occlusion-mask)">
-                                <path id="distant-ridge-left" d="M 352 198 C 430 148, 512 146, 598 196" stroke-width="1.5" opacity="0.15" />
-                                <path id="distant-ridge-right" d="M 748 194 C 838 140, 928 142, 1024 195" stroke-width="1.5" opacity="0.13" />
-                            </g>
-                            <g id="stars-group" stroke="none" fill="#FFFFFF"></g>
-                            <g id="meteors-group"></g>
-                            <g id="celestial-prop" class="interactive-prop" transform="translate(965, 62)">
-                                <circle cx="0" cy="0" r="26" fill="transparent" stroke="none" />
-                                <g id="celestial-visual"></g>
-                            </g>
-                        </g>
-
-                        <!-- 2. 中景造景與地面層（套用小山豬留白遮罩） -->
-                        <g id="landscape-layer" mask="url(#boar-occlusion-mask)" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
-                            <path id="ground-line" stroke-width="2.5" opacity="0.88" />
-                            <g id="ground-details" stroke-width="1.7" opacity="0.24"></g>
-
-                            <g id="tree-prop" class="interactive-prop">
-                                <rect x="-44" y="-116" width="92" height="120" fill="transparent" stroke="none" />
-                                <g id="tree-sway-group" stroke-width="2.5" opacity="0.92">
-                                    <path d="M -6 0 C -3 -14, -2 -28, -3 -42 C -18 -43, -31 -54, -30 -70 C -29 -86, -15 -96, -2 -93 C 4 -105, 21 -107, 31 -95 C 41 -83, 37 -63, 23 -55 C 16 -51, 10 -49, 5 -49" />
-                                    <path d="M 6 0 C 3 -14, 2 -28, 3 -44 C 4 -56, 11 -65, 18 -71" />
-                                </g>
-                            </g>
-
-                            <g id="stones-prop" class="interactive-prop">
-                                <rect x="-48" y="-34" width="102" height="38" fill="transparent" stroke="none" />
-                                <path id="stone-sprout" d="M -27 0 C -27 -10, -31 -18, -38 -22 C -43 -24, -44 -18, -39 -16 C -35 -15, -31 -16, -29 -13" stroke-width="2.0" opacity="0.78" />
-                                <path id="stone-main" d="M -22 0 C -24 -15, -11 -25, 4 -24 C 18 -23, 25 -12, 23 0" stroke-width="2.4" opacity="0.9" />
-                                <g id="stone-pebble">
-                                    <path d="M 27 0 C 26 -9, 32 -14, 40 -13 C 47 -12, 49 -6, 47 0" stroke-width="2.3" opacity="0.9" />
-                                </g>
-                            </g>
-
-                            <g id="mushroom-prop" class="interactive-prop">
-                                <rect x="-26" y="-48" width="68" height="52" fill="transparent" stroke="none" />
-                                <g id="mushroom-bounce-group" stroke-width="2.3" opacity="0.92">
-                                    <path d="M -18 -19 C -19 -31, -11 -39, -2 -39 C 8 -39, 15 -31, 14 -19 C 9 -17, -13 -17, -18 -19 Z" />
-                                    <path d="M -5 -17.5 C -5 -11, -6 -5, -7 0" />
-                                    <path d="M 2 -17.5 C 2 -11, 3 -5, 4 0" />
-                                    <path d="M 13 -12 C 13 -20, 18 -25, 24 -25 C 30 -25, 35 -19, 34 -11 C 30 -10, 16 -10, 13 -12 Z" />
-                                    <path d="M 21 -10.2 C 21 -6, 20 -3, 20 0" />
-                                    <path d="M 26 -10.2 C 26 -6, 27 -3, 28 0" />
-                                </g>
-                            </g>
-
-                            <g id="grass-layer"></g>
-                        </g>
-
-                        <!-- 3. 地面漣漪與掉落物（橡實、落葉） -->
-                        <g id="ground-fx-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
-                        <g id="acorns-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
-
-                        <!-- 4. 主角：小山豬 -->
-                        <g id="boar-actor" class="interactive-prop">
-                            <path id="boar-hit-area" d="M -4 4 L 104 4 L 104 94 L -4 94 Z" fill="transparent" stroke="none" />
-                            <g id="single-line-strokes" fill="none" stroke="#FFFFFF" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round">
-                                <path id="head-arch" d="M 12.0 41.4 C 15.2 25.5, 25.8 18.2, 39.5 18.2 C 51.5 18.2, 60.2 25.5, 62.2 36.2" />
-                                <path
-                                    id="body-contour"
-                                    d="M 26.6 54.8
-                                       C 27.8 49.0, 23.8 43.5, 18.2 43.5
-                                       C 13.6 43.5, 10.6 46.4, 10.6 50.8
-                                       C 10.6 61.5, 20.8 67.6, 33.0 67.6
-                                       C 42.5 67.6, 48.0 63.8, 51.2 58.8
-                                       C 53.12 55.8, 54.6 53.5, 56.6 53.5
-                                       C 58.6 53.5, 59.8 55.0, 59.4 56.8
-                                       C 57.7 64.4, 40.5 72.0, 38.5 82.8
-                                       C 45.8 82.5, 51.5 69.8, 62.5 69.8
-                                       C 71.5 69.8, 73.0 82.8, 78.0 82.8
-                                       C 83.2 82.8, 90.0 71.0, 90.0 56.5
-                                       C 90.0 36.0, 75.5 24.2, 57.0 24.2
-                                       C 52.0 24.2, 47.5 24.8, 44.0 25.6"
-                                />
-                            </g>
-                            <g id="eye-feature">
-                                <circle id="boar-eye" cx="36.5" cy="43.0" r="3.2" fill="#FFFFFF" stroke="none" />
-                                <path id="boar-eye-happy" d="M 32.4 44.0 Q 36.5 39.2 40.6 44.0" fill="none" stroke="#FFFFFF" stroke-width="3.3" stroke-linecap="round" style="display: none;" />
-                            </g>
-                        </g>
-
-                        <!-- 5. 前景微粒子層 -->
-                        <g id="foreground-fx-layer" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"></g>
-                    </svg>
+                    ></svg>
                 </div>
 
-                <div class="glass-panel" id="chart-container">
-                    <div class="chart-header">
-                        <span style="font-weight: bold; font-size: 13px;" id="main-chart-title"></span>
-                        <div class="header-controls" style="position:relative;">
-                            <!-- 🚀 動態時間區段 -->
-                            <div class="timeframe-selector chart-glow-btn" id="tf-group"></div>
-                            <!-- 🔎 小型代號選擇器（移至圖表右上角） -->
-                            <div class="custom-select-wrapper ai-mini-ticker" id="ai-ticker-wrapper">
-                                <div class="select-input-box">
-                                    <input type="text" id="ai-mini-ticker-input" value="NVDA" autocomplete="off" placeholder="代號">
-                                    <button type="button" class="select-dropdown-btn" onclick="toggleAiTickerDropdown()"><i class="fa-solid fa-chevron-down"></i></button>
-                                </div>
-                                <div class="opaque-dropdown-list" id="ai-ticker-dropdown" style="width: 140px; top: calc(100% + 5px); right: 0; left: auto; z-index: 10000;">
-                                    <div id="ai-live-search-list"></div>
-                                </div>
-                            </div>
-                            <!-- 🔄📊👁️ 原本在右上角的三個按鈕稍微下移懸浮於圖表上 -->
-                            <div class="chart-floating-tools">
-                                <button type="button" class="standalone-mode-btn chart-glow-btn" id="standalone-mode-btn" onclick="toggleDesktopChartMode()" title="切換顯示：組合總淨值 / 個股走勢">
-                                    <i class="fa-solid fa-repeat" id="mode-icon"></i>
-                                </button>
-                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="benchmark-toggle-btn" onclick="toggleBenchmarkDropdown()" title="對標基準指數" style="display:none;">
-                                    <i class="fa-solid fa-chart-line" id="benchmark-toggle-icon"></i>
-                                </button>
-                                <button type="button" class="chart-marker-eye-btn chart-glow-btn" id="chart-trade-marker-toggle" onclick="handleTradeMarkerEyeClick(event)" oncontextmenu="return false;" title="點擊：標記歷史買賣點／長按：切換 K線圖・折線圖" style="display:none;">
-                                    <i class="fa-regular fa-eye" id="chart-trade-marker-icon"></i>
-                                </button>
-                            </div>
-                            <!-- 下拉選單高度限制為5個選項，超過則可滾動 -->
-                            <div class="opaque-dropdown-list" id="benchmark-dropdown" style="top: calc(100% + 34px); right:0; left:auto; width:150px;"></div>
+                <!-- 🎛️ 新版主頁圖表上方控制列：左代號膠囊 ＋ 右動態三鍵膠囊 -->
+                <div class="dash-chart-controls-row">
+                    <div class="custom-select-wrapper ai-mini-ticker" id="ai-ticker-wrapper">
+                        <div class="select-input-box">
+                            <input type="text" id="ai-mini-ticker-input" value="NVDA" autocomplete="off" placeholder="代號">
+                            <button type="button" class="select-dropdown-btn" onclick="toggleAiTickerDropdown()" aria-label="展開代號清單">
+                                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M 2.5 4.3 L 6 7.8 L 9.5 4.3" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="opaque-dropdown-list" id="ai-ticker-dropdown" style="width: 152px; top: calc(100% + 6px); left: 0; right: auto; z-index: 10000;">
+                            <div id="ai-live-search-list"></div>
                         </div>
                     </div>
+
+                    <div class="dash-chart-capsule-wrap">
+                        <div class="dash-chart-capsule" id="dash-chart-capsule">
+                            <button type="button" class="dash-cap-btn" id="standalone-mode-btn" onclick="toggleDesktopChartMode()" title="切換顯示：組合總淨值 / 個股走勢" aria-label="切換組合總淨值或個股走勢">
+                                <svg id="mode-icon" class="dash-swap-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M 3.2 5.6 C 5 3.2, 9.8 3.2, 12 5.4" />
+                                    <path d="M 10.3 3.2 L 12.4 5.6 L 9.7 6.4" />
+                                    <path d="M 12.8 10.4 C 11 12.8, 6.2 12.8, 4 10.6" />
+                                    <path d="M 5.7 12.8 L 3.6 10.4 L 6.3 9.6" />
+                                </svg>
+                            </button>
+                            <span class="dash-cap-div" aria-hidden="true"></span>
+                            <button type="button" class="dash-cap-btn" id="benchmark-toggle-btn" onclick="toggleBenchmarkDropdown()" title="對標基準指數" aria-label="對標基準指數">
+                                <svg id="benchmark-toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M 2.8 3.2 L 2.8 12.5 L 13.4 12.5" />
+                                    <path d="M 5.2 10.2 L 7.8 7.0 L 10.0 8.6 L 13.0 4.6" />
+                                </svg>
+                            </button>
+                            <span class="dash-cap-eye-slot">
+                                <span class="dash-cap-div" aria-hidden="true"></span>
+                                <button type="button" class="dash-cap-btn" id="chart-trade-marker-toggle" onclick="handleTradeMarkerEyeClick(event)" oncontextmenu="return false;" title="點擊：標記歷史買賣點／長按：切換 K線圖・折線圖" aria-label="標記歷史買賣點或長按切換K線">
+                                    <svg id="chart-trade-marker-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M 1.0 8 C 3.3 4.1, 12.7 4.1, 15.0 8 C 12.7 11.9, 3.3 11.9, 1.0 8 Z" />
+                                        <circle class="dash-eye-pupil-fill" cx="8" cy="8" r="2.0" fill="currentColor" stroke="none" />
+                                        <circle class="dash-eye-pupil-ring" cx="8" cy="8" r="2.0" fill="none" stroke="currentColor" stroke-width="1.2" />
+                                    </svg>
+                                    <svg class="dash-eye-ring" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10" />
+                                    </svg>
+                                </button>
+                            </span>
+                        </div>
+                        <div class="opaque-dropdown-list" id="benchmark-dropdown" style="top: calc(100% + 6px); right: 0; left: auto; width: 156px;"></div>
+                    </div>
+                </div>
+
+                <!-- 📈 新版極簡圖表卡 -->
+                <div id="chart-container">
+                    <div class="chart-card-head">
+                        <div class="chart-card-title" id="main-chart-title"></div>
+                    </div>
                     <!-- 📊 對標指數表現摘要列：僅在已選擇對標基準且資料就緒時顯示 -->
-                    <div id="benchmark-summary-bar" style="display:none; align-items:center; gap:8px; padding:0 2px 8px 2px; font-size:11px; font-family:monospace; flex-wrap:wrap;"></div>
+                    <div id="benchmark-summary-bar" style="display:none; align-items:center; gap:8px; padding:0 0 6px 0; font-size:11px; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; flex-wrap:wrap;"></div>
                     <div class="chart-wrapper"><canvas id="navChart"></canvas><div id="chart-interval-label" class="chart-interval-label"></div></div>
                 </div>
 
+                <!-- ⏱️ 新版滿版時間區段選擇列 -->
+                <div class="timeframe-selector dash-tf-bar" id="tf-group"></div>
+
+                <!-- ✨ 新版極簡底部 Gemini 輸入框 -->
                 <div id="ai-commander" class="dash-gemini-bar">
                     <div class="dash-gemini-reply-card" id="dash-gemini-reply-card">
                         <div class="dash-gemini-reply-head">
@@ -357,7 +286,11 @@
                         </div>
                         <div class="chat-input-group">
                             <input type="text" id="chat-input" placeholder="問問 Gemini" onkeypress="if(event.key==='Enter') askAI()">
-                            <button class="send-btn" id="chat-send-btn" onclick="askAI()"><i class="fa-solid fa-arrow-right-long"></i></button>
+                            <button type="button" class="send-btn" id="chat-send-btn" onclick="askAI()" aria-label="發送給 Gemini">
+                                <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M 3.5 9 L 14.5 9 M 10.2 4.6 L 14.5 9 L 10.2 13.4" />
+                                </svg>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1126,9 +1059,12 @@
                 <label class="switch"><input type="checkbox" id="cfg-mobile-splash-wait-cloud"><span class="slider"></span></label>
             </div>
 
-            <div class="glow-divide-top setting-item">
-                <div><div style="font-weight:bold;">還原圖表卡片樣式</div><div style="font-size:11px; color:#777; margin-top:2px;">預設已移除主頁圖表卡片與按鈕的底色/框線（按鈕改為滑鼠移到上面時顯示流光細框線）；開啟後還原為原本的玻璃底色與框線樣式</div></div>
-                <label class="switch"><input type="checkbox" id="cfg-chart-classic-style"><span class="slider"></span></label>
+            <div class="glow-divide-top setting-item mobile-only" id="setting-item-mobile-boar-notif">
+                <div>
+                    <div style="font-weight:bold;">彈出通知客製</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">自訂手機版小山豬彈出通知的 9 款動畫風格、連發銜接策略、停留秒數與色號（僅手機版）</div>
+                </div>
+                <button type="button" onclick="switchView('view-boar-notif', null)" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入客製</button>
             </div>
 
             <div class="glow-divide-top setting-item">
@@ -1463,6 +1399,121 @@
                             <button type="button" id="bs-btn-reset-custom" class="bs-mini-btn">↺ 預設</button>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 🔔 手機版專屬：小山豬彈出通知客製設定頁（電腦版無此頁） -->
+    <main id="view-boar-notif" class="view-section mobile-only">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:2px; padding:0 2px; flex-shrink:0;">
+            <button type="button" onclick="switchView('view-settings', document.getElementById('menu-item-settings'))" style="background:transparent; border:1px solid rgba(255,255,255,0.18); color:#fff; width:34px; height:34px; border-radius:9px; cursor:pointer; flex-shrink:0;"><i class="fa-solid fa-arrow-left"></i></button>
+            <span style="font-size:16px; font-weight:bold;">彈出通知客製</span>
+            <span id="bn-header-pill" class="bn-header-pill">01 輕推摺信</span>
+        </div>
+
+        <div class="bn-studio-wrap">
+            <!-- 即時預覽舞台 -->
+            <div class="bn-preview-card">
+                <div class="bn-preview-stage">
+                    <svg id="bn-preview-svg" viewBox="0 44 375 210" preserveAspectRatio="xMidYMin meet" role="img" aria-label="小山豬彈出通知即時預覽"></svg>
+                </div>
+                <div class="bn-preview-foot">
+                    <div id="bn-style-desc" class="bn-style-desc">01 輕推摺信 — 拱出對摺信卡並於半空展開</div>
+                    <div class="bn-preview-actions">
+                        <button type="button" id="bn-btn-preview-fire" class="bn-action-btn primary">預覽單發</button>
+                        <button type="button" id="bn-btn-preview-burst" class="bn-action-btn">三連發測試</button>
+                        <button type="button" id="bn-btn-live-test" class="bn-action-btn">頂端實測</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 行為與接力開關 -->
+            <div class="bn-card">
+                <div class="bn-sec-title">基本行為</div>
+                <div class="bn-toggle-row">
+                    <div class="bn-toggle-meta">
+                        <div class="bn-toggle-title">啟用手機版小山豬彈出通知</div>
+                        <div class="bn-toggle-sub">關閉後將退回原本的系統簡約通知卡片</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="bn-cfg-enabled" checked><span class="slider"></span></label>
+                </div>
+                <div class="bn-toggle-row">
+                    <div class="bn-toggle-meta">
+                        <div class="bn-toggle-title">通知結束自動返回互動區</div>
+                        <div class="bn-toggle-sub">在首頁觸發通知後，小山豬完成演繹將從頂端小跑回互動區</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="bn-cfg-auto-return" checked><span class="slider"></span></label>
+                </div>
+            </div>
+
+            <!-- 01~05 一般通知樣式（五選一） -->
+            <div class="bn-card">
+                <div class="bn-sec-title">一般通知樣式（五選一 · 非四大情境時套用）</div>
+                <div id="bn-styles-core" class="bn-style-grid"></div>
+            </div>
+
+            <!-- 06~09 四大情境專屬動畫（固定觸發・僅供預覽） -->
+            <div class="bn-card">
+                <div class="bn-sec-title">四大情境專屬通知（買進／賣出／同步雲端／接收雲端自動觸發・點擊預覽）</div>
+                <div id="bn-styles-scenario" class="bn-style-grid"></div>
+            </div>
+
+            <!-- 連發銜接策略 -->
+            <div class="bn-card">
+                <div class="bn-sec-title">連發銜接策略</div>
+                <div id="bn-policy-grid" class="bn-policy-grid"></div>
+            </div>
+
+            <!-- 停留秒數與播放速率 -->
+            <div class="bn-card">
+                <div class="bn-sec-title">節奏與停留時間</div>
+                <div class="bs-custom-row">
+                    <div class="bs-custom-head">
+                        <span class="bs-custom-label">卡片停留時間</span>
+                        <span id="bn-hold-val" style="font-size:12px; font-family:monospace; color:rgba(255,255,255,0.85); font-weight:700;">3.0s</span>
+                    </div>
+                    <input type="range" id="bn-hold-slider" class="bs-range-slider" min="1.5" max="6.0" step="0.1" value="3.0">
+                </div>
+                <div class="bs-custom-row">
+                    <div class="bs-custom-head">
+                        <span class="bs-custom-label">動畫播放倍速</span>
+                    </div>
+                    <div class="bn-speed-row">
+                        <button type="button" class="bn-speed-btn" data-speed="0.75">0.75×</button>
+                        <button type="button" class="bn-speed-btn active" data-speed="1">1.0×</button>
+                        <button type="button" class="bn-speed-btn" data-speed="1.25">1.25×</button>
+                        <button type="button" class="bn-speed-btn" data-speed="1.5">1.5×</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 色號客製 -->
+            <div class="bn-card">
+                <div class="bn-sec-title">線條與卡片色號</div>
+                <div class="bn-color-row">
+                    <span class="bs-custom-label">線條／文字色</span>
+                    <div class="bs-color-controls">
+                        <label class="bs-color-swatch-label" title="選取線條與文字色">
+                            <input type="color" id="bn-ink-picker" value="#ffffff">
+                            <span id="bn-ink-swatch-fill" class="bs-color-swatch-fill" style="background:#FFFFFF;"></span>
+                        </label>
+                        <input type="text" id="bn-ink-hex" class="bs-hex-input" maxlength="7" value="#FFFFFF" placeholder="#FFFFFF" spellcheck="false" autocomplete="off" autocapitalize="characters">
+                    </div>
+                </div>
+                <div id="bn-ink-presets" class="bn-ink-presets"></div>
+                <div class="bn-color-row" style="padding-top:4px; border-top:1px solid rgba(255,255,255,0.06);">
+                    <span class="bs-custom-label">卡片底色</span>
+                    <div class="bs-color-controls">
+                        <label class="bs-color-swatch-label" title="選取通知卡片底色">
+                            <input type="color" id="bn-bg-picker" value="#0b0b0d">
+                            <span id="bn-bg-swatch-fill" class="bs-color-swatch-fill" style="background:#0B0B0D;"></span>
+                        </label>
+                        <input type="text" id="bn-bg-hex" class="bs-hex-input" maxlength="7" value="#0B0B0D" placeholder="#0B0B0D" spellcheck="false" autocomplete="off" autocapitalize="characters">
+                    </div>
+                </div>
+                <div class="bn-footer-actions">
+                    <button type="button" id="bn-btn-reset" class="bs-mini-btn">↺ 恢復預設值</button>
                 </div>
             </div>
         </div>
@@ -2207,54 +2258,55 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=19"></script>
-<script src="js/core/fx-currency.js?v=19"></script>
-<script src="js/ui/layout-sidebar.js?v=19"></script>
-<script src="js/features/achievements.js?v=19"></script>
-<script src="js/drill/drill-state.js?v=19"></script>
-<script src="js/sim/open-simulator.js?v=19"></script>
-<script src="js/sim/relay-optimizer.js?v=19"></script>
-<script src="js/sim/sim-intraday-data.js?v=19"></script>
-<script src="js/sim/open-optimizer.js?v=19"></script>
-<script src="js/sim/regime-engine.js?v=19"></script>
-<script src="js/sim/swing-module.js?v=19"></script>
-<script src="js/sim/text-export.js?v=19"></script>
-<script src="js/drill/practice-drill.js?v=19"></script>
-<script src="js/features/friends.js?v=19"></script>
-<script src="js/ui/navigation.js?v=19"></script>
-<script src="js/charts/chart-plugins.js?v=19"></script>
-<script src="js/core/state-storage.js?v=19"></script>
-<script src="js/account/cloud-sync.js?v=19"></script>
-<script src="js/account/qr-login.js?v=19"></script>
-<script src="js/account/accounts.js?v=19"></script>
-<script src="js/core/app-data.js?v=19"></script>
-<script src="js/features/reports.js?v=19"></script>
-<script src="js/core/ledger-recalc.js?v=19"></script>
-<script src="js/features/dividends-splits.js?v=19"></script>
-<script src="js/ui/watchlist-cards.js?v=19"></script>
-<script src="js/features/ticker-detail.js?v=19"></script>
-<script src="js/features/order-flow.js?v=19"></script>
-<script src="js/features/news.js?v=19"></script>
-<script src="js/trade/ticker-search.js?v=19"></script>
-<script src="js/trade/price-history.js?v=19"></script>
-<script src="js/trade/fees-settlement.js?v=19"></script>
-<script src="js/trade/orders.js?v=19"></script>
-<script src="js/trade/dca.js?v=19"></script>
-<script src="js/ui/views.js?v=19"></script>
-<script src="js/features/ledger.js?v=19"></script>
-<script src="js/charts/charts-core.js?v=19"></script>
-<script src="js/charts/charts-render.js?v=19"></script>
-<script src="js/features/card-history.js?v=19"></script>
-<script src="js/features/boar-scene.js?v=19"></script>
-<script src="js/ui/settings-bindings.js?v=19"></script>
-<script src="js/ai/gemini-advisor.js?v=19"></script>
-<script src="js/ui/numpad.js?v=19"></script>
-<script src="js/boot/boot.js?v=19"></script>
-<script src="js/ui/glow-fx.js?v=19"></script>
-<script src="js/main.js?v=19"></script>
-<script src="js/sim/sim-hub.js?v=19"></script>
-<script src="js/sim/alpaca-key-panel.js?v=19"></script>
-<script src="js/sim/live-intraday-monitor.js?v=19"></script>
+<script src="js/ui/mobile-num-input.js?v=22"></script>
+<script src="js/core/fx-currency.js?v=22"></script>
+<script src="js/ui/layout-sidebar.js?v=22"></script>
+<script src="js/features/achievements.js?v=22"></script>
+<script src="js/drill/drill-state.js?v=22"></script>
+<script src="js/sim/open-simulator.js?v=22"></script>
+<script src="js/sim/relay-optimizer.js?v=22"></script>
+<script src="js/sim/sim-intraday-data.js?v=22"></script>
+<script src="js/sim/open-optimizer.js?v=22"></script>
+<script src="js/sim/regime-engine.js?v=22"></script>
+<script src="js/sim/swing-module.js?v=22"></script>
+<script src="js/sim/text-export.js?v=22"></script>
+<script src="js/drill/practice-drill.js?v=22"></script>
+<script src="js/features/friends.js?v=22"></script>
+<script src="js/ui/navigation.js?v=22"></script>
+<script src="js/charts/chart-plugins.js?v=22"></script>
+<script src="js/core/state-storage.js?v=22"></script>
+<script src="js/account/cloud-sync.js?v=22"></script>
+<script src="js/account/qr-login.js?v=22"></script>
+<script src="js/account/accounts.js?v=22"></script>
+<script src="js/core/app-data.js?v=22"></script>
+<script src="js/features/reports.js?v=22"></script>
+<script src="js/core/ledger-recalc.js?v=22"></script>
+<script src="js/features/dividends-splits.js?v=22"></script>
+<script src="js/ui/watchlist-cards.js?v=22"></script>
+<script src="js/features/ticker-detail.js?v=22"></script>
+<script src="js/features/order-flow.js?v=22"></script>
+<script src="js/features/news.js?v=22"></script>
+<script src="js/trade/ticker-search.js?v=22"></script>
+<script src="js/trade/price-history.js?v=22"></script>
+<script src="js/trade/fees-settlement.js?v=22"></script>
+<script src="js/trade/orders.js?v=22"></script>
+<script src="js/trade/dca.js?v=22"></script>
+<script src="js/ui/views.js?v=22"></script>
+<script src="js/features/ledger.js?v=22"></script>
+<script src="js/charts/charts-core.js?v=22"></script>
+<script src="js/charts/charts-render.js?v=22"></script>
+<script src="js/features/card-history.js?v=22"></script>
+<script src="js/features/boar-scene.js?v=22"></script>
+<script src="js/features/boar-notifications.js?v=22"></script>
+<script src="js/ui/settings-bindings.js?v=22"></script>
+<script src="js/ai/gemini-advisor.js?v=22"></script>
+<script src="js/ui/numpad.js?v=22"></script>
+<script src="js/boot/boot.js?v=22"></script>
+<script src="js/ui/glow-fx.js?v=22"></script>
+<script src="js/main.js?v=22"></script>
+<script src="js/sim/sim-hub.js?v=22"></script>
+<script src="js/sim/alpaca-key-panel.js?v=22"></script>
+<script src="js/sim/live-intraday-monitor.js?v=22"></script>
 
 </body>
 </html>
