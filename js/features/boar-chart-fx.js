@@ -1,11 +1,12 @@
 // AcornTrade｜新版小山豬圖表物理互動引擎（100% 移植自「新版畫面設計.html」6.2 節）
 // 支援：
 // 1. 切換圖表（個人資產曲線 NAV ↔ 個股走勢）與切換圖表類型（折線 ↔ K線）：
-//    小山豬自即時前蹄射出虛線繩 → 甩飛舊圖表卡（含疊卡底層浮升）→ 折線以絲滑虛線繩織出（含延遲均線）或跳頂迷你 K 線盒震落 K 線棒。
+//    小山豬自即時前蹄射出虛線繩 → 甩飛舊圖表卡（含疊卡底層浮升）→ 折線以精準三次貝茲弧線（de Casteljau 細分，全程無直線折角與形變位移）織出並帶延遲均線，或跳頂迷你 K 線盒震落精準對位 K 線棒。
 // 2. 切換時間區間（1D / 1W / 1M / 3M / 1Y / All）：
-//    放大區間：繩套最右節點往左推縮現有走勢，再向右絲滑續畫新增區段（或彈入新 K 線棒）；
+//    放大區間：繩套最右節點往左推縮現有走勢，再向右精準續畫貝茲弧線（或彈入新 K 線棒）；
 //    縮小區間：繩套截斷節點邊擦除右段邊向右拉展填滿圖表。
-// 3. 同步驅動場景小山豬（BoarScene）與頂端小山豬（MobileHeaderBoar）的肢體動作覆寫。
+// 3. 同步擷取未縮放真實畫布座標與 Y/X 數值軸刻度標籤，確保轉場過程與結束瞬間 0px 位移、0 形變。
+// 4. 同步驅動場景小山豬（BoarScene）與頂端小山豬（MobileHeaderBoar）的肢體動作覆寫。
 
 (function initBoarChartFX() {
     'use strict';
@@ -31,6 +32,7 @@
     const bell = (u) => Math.sin(Math.PI * clamp01(u));
 
     const RANGE_ORDER = ['1D', '5D', '1W', '1M', '3M', '6M', '1Y', '2Y', '5Y', 'All'];
+    const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
     let overlaySvg = null;
     let activeTrans = null;
@@ -62,10 +64,21 @@
         };
     }
 
+    // 同步讀取未受 scale transform 影響的真實 1:1 螢幕像素框（避免轉場中途 onNavChartUpdated 量到 0.968 倍縮小座標）
+    function getUntransformedRects() {
+        const container = document.getElementById('chart-container');
+        const canvas = document.getElementById('navChart');
+        if (!container && !canvas) return { cardRect: null, canvasRect: null };
+        const prevTransform = container ? container.style.transform : '';
+        if (container && prevTransform) container.style.transform = 'none';
+        const cRect = container ? container.getBoundingClientRect() : null;
+        const cvRect = canvas ? canvas.getBoundingClientRect() : null;
+        if (container && prevTransform) container.style.transform = prevTransform;
+        return { cardRect: cRect, canvasRect: cvRect };
+    }
+
     function getChartContainerRect() {
-        const el = document.getElementById('chart-container');
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
+        const { cardRect: r } = getUntransformedRects();
         if (!r || r.width <= 0 || r.height <= 0) return null;
         return {
             x: r.left,
@@ -79,9 +92,8 @@
     }
 
     function getPlotViewportRect() {
-        const canvas = document.getElementById('navChart');
-        if (!canvas || typeof navChart === 'undefined' || !navChart) return null;
-        const r = canvas.getBoundingClientRect();
+        if (typeof navChart === 'undefined' || !navChart) return null;
+        const { canvasRect: r } = getUntransformedRects();
         if (!r || r.width <= 0 || r.height <= 0) return null;
         const area = navChart.chartArea;
         if (area && area.right > area.left && area.bottom > area.top) {
@@ -91,7 +103,7 @@
                 w: area.right - area.left,
                 y0: r.top + area.top,
                 y1: r.top + area.bottom,
-                baseY: r.top + area.bottom,
+                baseY: Math.round(r.top + area.bottom) + 0.5,
                 canvasLeft: r.left,
                 canvasTop: r.top,
                 canvasW: r.width,
@@ -104,7 +116,7 @@
             w: Math.max(20, r.width - 16),
             y0: r.top + 12,
             y1: r.bottom - 12,
-            baseY: r.bottom - 12,
+            baseY: Math.round(r.bottom - 12) + 0.5,
             canvasLeft: r.left,
             canvasTop: r.top,
             canvasW: r.width,
@@ -128,7 +140,213 @@
         return { zone: 'none', boarX: fx, boarY: fy, facing: 1, sx: fx - 4, sy: fy, scale: 1 };
     }
 
-    // 從目前真實 navChart 擷取折線座標、均線座標、K 線棒陣列與畫布快照
+    // -------------------------------------------------------------------------
+    // 精準三次貝茲曲線擷取與 de Casteljau 細分引擎（100% 吻合 Chart.js 實繪弧線）
+    // -------------------------------------------------------------------------
+    function computeChartJsSplineControlPoints(nodes, tension, plot) {
+        const n = nodes.length;
+        if (n < 2) return;
+        const t = typeof tension === 'number' && tension > 0 ? tension : 0;
+        for (let i = 0; i < n; i++) {
+            const curr = nodes[i];
+            if (t <= 0 || i === 0 || i === n - 1) {
+                curr.cp1x = curr.x;
+                curr.cp1y = curr.y;
+                curr.cp2x = curr.x;
+                curr.cp2y = curr.y;
+                continue;
+            }
+            const prev = nodes[i - 1];
+            const next = nodes[i + 1];
+            const d01 = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+            const d12 = Math.hypot(next.x - curr.x, next.y - curr.y);
+            const denom = d01 + d12;
+            const s01 = denom > 0 ? d01 / denom : 0;
+            const s12 = denom > 0 ? d12 / denom : 0;
+            const fa = t * s01;
+            const fb = t * s12;
+            curr.cp1x = clamp(curr.x - fa * (next.x - prev.x), plot.x0, plot.x1);
+            curr.cp1y = clamp(curr.y - fa * (next.y - prev.y), plot.y0, plot.y1);
+            curr.cp2x = clamp(curr.x + fb * (next.x - prev.x), plot.x0, plot.x1);
+            curr.cp2y = clamp(curr.y + fb * (next.y - prev.y), plot.y0, plot.y1);
+        }
+    }
+
+    function buildCurveFromNodes(nodes) {
+        if (!nodes || nodes.length < 2) return null;
+        const firstX = nodes[0].x;
+        const lastX = nodes[nodes.length - 1].x;
+        const spanX = lastX - firstX;
+        const segCount = nodes.length - 1;
+        const segments = [];
+        for (let i = 0; i < segCount; i++) {
+            const a = nodes[i];
+            const b = nodes[i + 1];
+            const u0 = spanX > 0.001 ? clamp01((a.x - firstX) / spanX) : (i / segCount);
+            const u1 = spanX > 0.001 ? clamp01((b.x - firstX) / spanX) : ((i + 1) / segCount);
+            segments.push({
+                x0: a.x, y0: a.y,
+                x1: Number.isFinite(a.cp2x) ? a.cp2x : a.x,
+                y1: Number.isFinite(a.cp2y) ? a.cp2y : a.y,
+                x2: Number.isFinite(b.cp1x) ? b.cp1x : b.x,
+                y2: Number.isFinite(b.cp1y) ? b.cp1y : b.y,
+                x3: b.x, y3: b.y,
+                v0: a.v, v1: b.v,
+                u0, u1
+            });
+        }
+        return {
+            nodes,
+            segments,
+            startX: firstX,
+            endX: lastX,
+            startY: nodes[0].y,
+            endY: nodes[nodes.length - 1].y
+        };
+    }
+
+    function extractLineDatasetCurve(ds, dsIdx, xScale, yScale, plot) {
+        if (!ds || !Array.isArray(ds.data) || !xScale || !yScale) return null;
+        const meta = navChart.getDatasetMeta(dsIdx);
+        if (meta && meta.dataset && typeof meta.dataset.updateControlPoints === 'function' && navChart.chartArea) {
+            try { meta.dataset.updateControlPoints(navChart.chartArea); } catch (e) {}
+        }
+
+        const rawData = ds.data;
+        const visibleMin = typeof xScale.min === 'number' ? Math.max(0, Math.floor(xScale.min)) : 0;
+        const visibleMax = typeof xScale.max === 'number' ? Math.min(rawData.length - 1, Math.ceil(xScale.max)) : rawData.length - 1;
+        const nodes = [];
+        let allHaveExactCps = true;
+
+        for (let i = visibleMin; i <= visibleMax; i++) {
+            const v = rawData[i];
+            if (v === null || v === undefined || !isFinite(v)) continue;
+            const px = plot.canvasLeft + xScale.getPixelForValue(i);
+            const py = plot.canvasTop + yScale.getPixelForValue(v);
+            if (!isFinite(px) || !isFinite(py)) continue;
+
+            const el = meta && meta.data && meta.data[i];
+            let cp1x = NaN, cp1y = NaN, cp2x = NaN, cp2y = NaN;
+            if (el && isFinite(el.x) && isFinite(el.y) &&
+                Math.abs((plot.canvasLeft + el.x) - px) < 1.5 &&
+                Math.abs((plot.canvasTop + el.y) - py) < 1.5 &&
+                isFinite(el.cp1x) && isFinite(el.cp1y) && isFinite(el.cp2x) && isFinite(el.cp2y)) {
+                cp1x = plot.canvasLeft + el.cp1x;
+                cp1y = plot.canvasTop + el.cp1y;
+                cp2x = plot.canvasLeft + el.cp2x;
+                cp2y = plot.canvasTop + el.cp2y;
+            } else {
+                allHaveExactCps = false;
+            }
+            nodes.push({ i, x: px, y: py, v, cp1x, cp1y, cp2x, cp2y });
+        }
+
+        if (nodes.length < 2) return null;
+        if (!allHaveExactCps) {
+            const tension = typeof ds.tension === 'number' ? ds.tension : (typeof ds.lineTension === 'number' ? ds.lineTension : 0);
+            computeChartJsSplineControlPoints(nodes, tension, plot);
+        }
+        return buildCurveFromNodes(nodes);
+    }
+
+    function evalCubicSeg(seg, s) {
+        const omt = 1 - s;
+        const omt2 = omt * omt;
+        const s2 = s * s;
+        return {
+            x: omt2 * omt * seg.x0 + 3 * omt2 * s * seg.x1 + 3 * omt * s2 * seg.x2 + s2 * s * seg.x3,
+            y: omt2 * omt * seg.y0 + 3 * omt2 * s * seg.y1 + 3 * omt * s2 * seg.y2 + s2 * s * seg.y3,
+            v: lerp(seg.v0, seg.v1, s)
+        };
+    }
+
+    function splitCubicAt(seg, s) {
+        const x01 = lerp(seg.x0, seg.x1, s), y01 = lerp(seg.y0, seg.y1, s);
+        const x12 = lerp(seg.x1, seg.x2, s), y12 = lerp(seg.y1, seg.y2, s);
+        const x23 = lerp(seg.x2, seg.x3, s), y23 = lerp(seg.y2, seg.y3, s);
+        const x012 = lerp(x01, x12, s), y012 = lerp(y01, y12, s);
+        const x123 = lerp(x12, x23, s), y123 = lerp(y12, y23, s);
+        const x0123 = lerp(x012, x123, s), y0123 = lerp(y012, y123, s);
+        return {
+            left:  { x0: seg.x0, y0: seg.y0, x1: x01, y1: y01, x2: x012, y2: y012, x3: x0123, y3: y0123 },
+            right: { x0: x0123, y0: y0123, x1: x123, y1: y123, x2: x23, y2: y23, x3: seg.x3, y3: seg.y3 },
+            pt:    { x: x0123, y: y0123 }
+        };
+    }
+
+    function sampleCurveAtU(curve, rawU) {
+        if (!curve || !curve.segments || !curve.segments.length) return { x: 0, y: 0, v: 0 };
+        const u = clamp01(rawU);
+        const segs = curve.segments;
+        if (u <= 0) return { x: segs[0].x0, y: segs[0].y0, v: segs[0].v0 };
+        if (u >= 1) {
+            const last = segs[segs.length - 1];
+            return { x: last.x3, y: last.y3, v: last.v1 };
+        }
+        // 二分搜尋對應線段
+        let lo = 0, hi = segs.length - 1;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (segs[mid].u1 < u) lo = mid + 1;
+            else hi = mid;
+        }
+        const seg = segs[lo];
+        const span = seg.u1 - seg.u0;
+        const s = span > 1e-6 ? clamp01((u - seg.u0) / span) : 0;
+        return evalCubicSeg(seg, s);
+    }
+
+    // 使用精準 de Casteljau 三次貝茲細分輸出任意子區段 [uStart, uEnd] 之純 SVG 弧線路徑（零折線近似）
+    function buildSubBezierPath(curve, rawStart, rawEnd) {
+        if (!curve || !curve.segments || !curve.segments.length) return null;
+        const uStart = clamp01(Math.min(rawStart, rawEnd));
+        const uEnd = clamp01(Math.max(rawStart, rawEnd));
+        if (uEnd - uStart < 1e-5) return null;
+
+        const outSegs = [];
+        for (let i = 0; i < curve.segments.length; i++) {
+            const seg = curve.segments[i];
+            if (seg.u1 <= uStart) continue;
+            if (seg.u0 >= uEnd) break;
+
+            const span = seg.u1 - seg.u0;
+            const s0 = span > 1e-6 ? clamp01((uStart - seg.u0) / span) : 0;
+            const s1 = span > 1e-6 ? clamp01((uEnd - seg.u0) / span) : 1;
+            if (s1 - s0 < 1e-5) continue;
+
+            let sub = seg;
+            if (s0 > 1e-5) {
+                sub = splitCubicAt(sub, s0).right;
+                const remS1 = clamp01((s1 - s0) / Math.max(1e-6, 1 - s0));
+                if (remS1 < 1 - 1e-5) sub = splitCubicAt(sub, remS1).left;
+            } else if (s1 < 1 - 1e-5) {
+                sub = splitCubicAt(sub, s1).left;
+            }
+            outSegs.push(sub);
+        }
+
+        if (!outSegs.length) return null;
+        let d = `M ${fmt(outSegs[0].x0)} ${fmt(outSegs[0].y0)}`;
+        for (let i = 0; i < outSegs.length; i++) {
+            const sg = outSegs[i];
+            d += ` C ${fmt(sg.x1)} ${fmt(sg.y1)}, ${fmt(sg.x2)} ${fmt(sg.y2)}, ${fmt(sg.x3)} ${fmt(sg.y3)}`;
+        }
+        const first = outSegs[0];
+        const last = outSegs[outSegs.length - 1];
+        return {
+            d,
+            startPt: { x: first.x0, y: first.y0 },
+            endPt: { x: last.x3, y: last.y3 }
+        };
+    }
+
+    function pointsToPath(pts) {
+        if (!pts || pts.length === 0) return '';
+        if (pts.length === 1) return `M ${fmt(pts[0].x)} ${fmt(pts[0].y)}`;
+        return pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`).join(' ');
+    }
+
+    // 從目前真實 navChart 擷取精準三次貝茲曲線、均線曲線、對標曲線、K 線棒陣列、數值軸/時間軸刻度與畫布快照
     function captureLiveNavPlotGeometry() {
         const plot = getPlotViewportRect();
         const theme = getThemeColors();
@@ -137,27 +355,36 @@
         const datasets = (navChart.data && navChart.data.datasets) || [];
         const xScale = navChart.scales && navChart.scales.x;
         const yScale = navChart.scales && navChart.scales.y;
-        const bodyDs = datasets.find((d) => d && d.label === 'Body');
+        const bodyIdx = datasets.findIndex((d) => d && d.label === 'Body');
+        const bodyDs = bodyIdx >= 0 ? datasets[bodyIdx] : null;
         const wickDs = datasets.find((d) => d && d.label === 'Wick');
-        const maDs = datasets.find((d) => d && d.label === 'MA');
-        const lineDs = datasets.find((d) => d && (d.label === 'NAV' || d.label === 'Stock' || d.label === 'NAV_PCT'));
+        const maIdx = datasets.findIndex((d) => d && d.label === 'MA');
+        const maDs = maIdx >= 0 ? datasets[maIdx] : null;
+        const benchIdx = datasets.findIndex((d) => d && d.label === 'BENCH_PCT');
+        const benchDs = benchIdx >= 0 ? datasets[benchIdx] : null;
+        const lineIdx = datasets.findIndex((d) => d && (d.label === 'NAV' || d.label === 'Stock' || d.label === 'NAV_PCT'));
+        const lineDs = lineIdx >= 0 ? datasets[lineIdx] : null;
 
-        const points = [];
-        const refPoints = [];
+        let curve = null;
+        let refCurve = null;
+        let benchCurve = null;
         let candles = null;
         let view = 'line';
         let trendCol = theme.up;
         let isUp = true;
+        let areaTopAlpha = 0.22;
 
         if (bodyDs && Array.isArray(bodyDs.data) && xScale && yScale) {
             view = 'kline';
             candles = [];
-            const meta = navChart.getDatasetMeta(datasets.indexOf(bodyDs));
+            const meta = navChart.getDatasetMeta(bodyIdx);
             const total = bodyDs.data.length;
             const visibleMin = typeof xScale.min === 'number' ? Math.max(0, Math.floor(xScale.min)) : 0;
             const visibleMax = typeof xScale.max === 'number' ? Math.min(total - 1, Math.ceil(xScale.max)) : total - 1;
             const spanCount = Math.max(1, visibleMax - visibleMin + 1);
-            const barW = clamp((plot.w / spanCount) * 0.62, 2.6, 10.5);
+            const fallbackBarW = clamp((plot.w / spanCount) * 0.62, 2.6, 10.5);
+            const wickW = total > 180 ? 1 : 1.5;
+            const closeNodes = [];
 
             for (let i = visibleMin; i <= visibleMax; i++) {
                 const pair = bodyDs.data[i];
@@ -166,77 +393,83 @@
                 const wp = wickDs && Array.isArray(wickDs.data) ? wickDs.data[i] : null;
                 const l = (Array.isArray(wp) && wp[0] != null) ? wp[0] : Math.min(o, c);
                 const h = (Array.isArray(wp) && wp[1] != null) ? wp[1] : Math.max(o, c);
+
+                // 一律使用 xScale.getPixelForValue(i) 取得最終精準座標，絕不讀取 Chart.js 過渡殘影 el.x
+                const cx = plot.canvasLeft + xScale.getPixelForValue(i);
+                if (!isFinite(cx) || cx < plot.x0 - 8 || cx > plot.x1 + 8) continue;
+
+                const oY = plot.canvasTop + yScale.getPixelForValue(o);
+                const cY = plot.canvasTop + yScale.getPixelForValue(c);
+                const hY = plot.canvasTop + yScale.getPixelForValue(h);
+                const lY = plot.canvasTop + yScale.getPixelForValue(l);
+                if (!isFinite(oY) || !isFinite(cY) || !isFinite(hY) || !isFinite(lY)) continue;
+
                 const el = meta && meta.data && meta.data[i];
-                const cx = plot.canvasLeft + (el && isFinite(el.x) ? el.x : xScale.getPixelForValue(i));
-                if (cx < plot.x0 - 4 || cx > plot.x1 + 4) continue;
-                const oY = clamp(plot.canvasTop + yScale.getPixelForValue(o), plot.y0, plot.y1);
-                const cY = clamp(plot.canvasTop + yScale.getPixelForValue(c), plot.y0, plot.y1);
-                const hY = clamp(plot.canvasTop + yScale.getPixelForValue(h), plot.y0, plot.y1);
-                const lY = clamp(plot.canvasTop + yScale.getPixelForValue(l), plot.y0, plot.y1);
+                const barW = (el && isFinite(el.width) && el.width > 0.5) ? el.width : fallbackBarW;
                 const upBar = c >= o;
-                candles.push({ i, cx, oY, cY, hY, lY, isUp: upBar, barW });
-                points.push({ x: cx, y: cY, v: c });
+                candles.push({ i, cx, oY, cY, hY, lY, isUp: upBar, barW, wickW });
+                closeNodes.push({ i, x: cx, y: cY, v: c, cp1x: cx, cp1y: cY, cp2x: cx, cp2y: cY });
             }
-            if (candles.length >= 2) {
-                isUp = points[points.length - 1].v >= points[0].v;
+            if (closeNodes.length >= 2) {
+                isUp = closeNodes[closeNodes.length - 1].v >= closeNodes[0].v;
                 trendCol = isUp ? theme.up : theme.down;
+                curve = buildCurveFromNodes(closeNodes);
             }
         } else if (lineDs && Array.isArray(lineDs.data) && xScale && yScale) {
             view = 'line';
-            const rawData = lineDs.data;
-            const visibleMin = typeof xScale.min === 'number' ? Math.max(0, Math.floor(xScale.min)) : 0;
-            const visibleMax = typeof xScale.max === 'number' ? Math.min(rawData.length - 1, Math.ceil(xScale.max)) : rawData.length - 1;
-            const rawPts = [];
-            for (let i = visibleMin; i <= visibleMax; i++) {
-                const v = rawData[i];
-                if (v === null || v === undefined || !isFinite(v)) continue;
-                const px = plot.canvasLeft + xScale.getPixelForValue(i);
-                const py = clamp(plot.canvasTop + yScale.getPixelForValue(v), plot.y0, plot.y1);
-                if (isFinite(px) && isFinite(py)) rawPts.push({ x: px, y: py, v });
-            }
-            // 下採樣至最多 48 點，保持曲線極致滑順且每幀 SVG 運算輕快
-            const maxPts = 48;
-            if (rawPts.length > maxPts) {
-                for (let k = 0; k < maxPts; k++) {
-                    const idx = Math.round((k / (maxPts - 1)) * (rawPts.length - 1));
-                    points.push(rawPts[idx]);
-                }
-            } else {
-                points.push(...rawPts);
-            }
-            if (points.length >= 2) {
-                isUp = points[points.length - 1].v >= points[0].v;
+            curve = extractLineDatasetCurve(lineDs, lineIdx, xScale, yScale, plot);
+            if (curve && curve.nodes.length >= 2) {
+                isUp = curve.nodes[curve.nodes.length - 1].v >= curve.nodes[0].v;
             }
             trendCol = typeof lineDs.borderColor === 'string' ? lineDs.borderColor : (isUp ? theme.up : theme.down);
+            areaTopAlpha = lineDs.label === 'NAV_PCT' ? 0.18 : 0.22;
 
-            if (maDs && Array.isArray(maDs.data)) {
-                const rawMa = [];
-                for (let i = visibleMin; i <= visibleMax; i++) {
-                    const v = maDs.data[i];
-                    if (v === null || v === undefined || !isFinite(v)) continue;
-                    const px = plot.canvasLeft + xScale.getPixelForValue(i);
-                    const py = clamp(plot.canvasTop + yScale.getPixelForValue(v), plot.y0, plot.y1);
-                    if (isFinite(px) && isFinite(py)) rawMa.push({ x: px, y: py, v });
-                }
-                if (rawMa.length > maxPts) {
-                    for (let k = 0; k < maxPts; k++) {
-                        const idx = Math.round((k / (maxPts - 1)) * (rawMa.length - 1));
-                        refPoints.push(rawMa[idx]);
-                    }
-                } else {
-                    refPoints.push(...rawMa);
-                }
+            if (maDs) {
+                refCurve = extractLineDatasetCurve(maDs, maIdx, xScale, yScale, plot);
+            }
+            if (benchDs) {
+                benchCurve = extractLineDatasetCurve(benchDs, benchIdx, xScale, yScale, plot);
             }
         }
 
-        if (points.length < 2) {
+        if (!curve) {
             const midY = (plot.y0 + plot.y1) * 0.5;
-            points.length = 0;
-            points.push({ x: plot.x0, y: midY, v: 100 }, { x: plot.x1, y: midY, v: 100 });
+            curve = buildCurveFromNodes([
+                { i: 0, x: plot.x0, y: midY, v: 100, cp1x: plot.x0, cp1y: midY, cp2x: plot.x0, cp2y: midY },
+                { i: 1, x: plot.x1, y: midY, v: 100, cp1x: plot.x1, cp1y: midY, cp2x: plot.x1, cp2y: midY }
+            ]);
         }
-        if (refPoints.length < 2) {
-            refPoints.length = 0;
-            points.forEach((pt) => refPoints.push({ x: pt.x, y: pt.y, v: pt.v }));
+
+        // 擷取精準 Y 數值軸與 X 時間軸刻度標籤（與 Chart.js 實繪位置 1:1 對齊，防止轉場結束數值軸突然跳出）
+        const yTicks = [];
+        const yOpt = navChart.options && navChart.options.scales && navChart.options.scales.y;
+        const showYTicks = !yOpt || (yOpt.display !== false && (!yOpt.ticks || yOpt.ticks.display !== false));
+        if (yScale && showYTicks && Array.isArray(yScale.ticks)) {
+            const isRight = yScale.position === 'right';
+            const pad = (yScale.options && yScale.options.ticks && typeof yScale.options.ticks.padding === 'number') ? yScale.options.ticks.padding : 6;
+            const fontSize = (yScale.options && yScale.options.ticks && yScale.options.ticks.font && yScale.options.ticks.font.size) || 10;
+            const tx = plot.canvasLeft + (isRight ? (yScale.left + pad) : (yScale.right - pad));
+            const align = isRight ? 'start' : 'end';
+            for (let i = 0; i < yScale.ticks.length; i++) {
+                const tk = yScale.ticks[i];
+                if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
+                const ty = plot.canvasTop + yScale.getPixelForTick(i);
+                if (isFinite(ty)) yTicks.push({ x: tx, y: ty, text: String(tk.label), align, fontSize });
+            }
+        }
+
+        const xTicks = [];
+        const xOpt = navChart.options && navChart.options.scales && navChart.options.scales.x;
+        const showXTicks = xOpt && xOpt.display !== false && (!xOpt.ticks || xOpt.ticks.display !== false);
+        if (xScale && showXTicks && Array.isArray(xScale.ticks)) {
+            const fontSize = (xScale.options && xScale.options.ticks && xScale.options.ticks.font && xScale.options.ticks.font.size) || 10;
+            const ty = plot.canvasTop + xScale.top + Math.min(13, Math.max(9, xScale.height * 0.52));
+            for (let i = 0; i < xScale.ticks.length; i++) {
+                const tk = xScale.ticks[i];
+                if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
+                const tx = plot.canvasLeft + xScale.getPixelForTick(i);
+                if (isFinite(tx)) xTicks.push({ x: tx, y: ty, text: String(tk.label), fontSize });
+            }
         }
 
         let snapshotUrl = '';
@@ -254,35 +487,19 @@
         return {
             view,
             plot,
-            points,
-            refPoints,
+            curve,
+            refCurve,
+            benchCurve,
             candles,
+            yTicks,
+            xTicks,
             isUp,
             trendCol,
+            areaTopAlpha,
             snapshotUrl,
             titleMain: titleMain.trim(),
             titleSub: titleSub.trim()
         };
-    }
-
-    function samplePointsAtU(pts, rawU) {
-        if (!pts || pts.length === 0) return { x: 0, y: 0, v: 0 };
-        if (pts.length === 1) return pts[0];
-        const u = clamp01(rawU);
-        const segF = u * (pts.length - 1);
-        const i = Math.min(pts.length - 2, Math.floor(segF));
-        const t = segF - i;
-        return {
-            x: lerp(pts[i].x, pts[i + 1].x, t),
-            y: lerp(pts[i].y, pts[i + 1].y, t),
-            v: lerp(pts[i].v, pts[i + 1].v, t)
-        };
-    }
-
-    function pointsToPath(pts) {
-        if (!pts || pts.length === 0) return '';
-        if (pts.length === 1) return `M ${fmt(pts[0].x)} ${fmt(pts[0].y)}`;
-        return pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`).join(' ');
     }
 
     function escapeXml(str) {
@@ -602,11 +819,13 @@
             targetView,
             cardRect,
             oldGeom,
-            targetGeom: oldGeom, // 資料更新後由 onNavChartUpdated() 即時換上新幾何
+            targetGeom: oldGeom,
             flingDir,
             weaveDir,
             localAx,
             localAy,
+            underScale: 0.968,
+            underOp: 0.84,
             card: {
                 cx: cardRect.cx,
                 cy: cardRect.cy,
@@ -648,14 +867,15 @@
         const dir = (newIdx >= 0 && oldIdx >= 0) ? (newIdx > oldIdx ? 'larger' : 'smaller') : 'larger';
         const stepDiff = (newIdx >= 0 && oldIdx >= 0) ? Math.abs(newIdx - oldIdx) : 1;
         const splitU = [0.56, 0.42, 0.32, 0.24][clamp(stepDiff - 1, 0, 3)];
-        const plot = oldGeom.plot;
-        const splitX = plot.x0 + plot.w * splitU;
+        const startX = oldGeom.curve.startX;
+        const endX = oldGeom.curve.endX;
+        const splitX = lerp(startX, endX, splitU);
 
         if (window.BoarScene && typeof window.BoarScene.wakeForChartAction === 'function') {
             window.BoarScene.wakeForChartAction();
         }
 
-        const initPt = samplePointsAtU(oldGeom.points, dir === 'larger' ? 1.0 : splitU);
+        const initPt = sampleCurveAtU(oldGeom.curve, dir === 'larger' ? 1.0 : splitU);
         activeTrans = {
             kind: 'tf',
             dir,
@@ -666,7 +886,7 @@
             targetGeom: oldGeom,
             splitU,
             splitX,
-            activeNodeX: dir === 'larger' ? plot.x1 : splitX,
+            activeNodeX: dir === 'larger' ? endX : splitX,
             activeNodeY: initPt.y
         };
 
@@ -690,43 +910,49 @@
         const t = tr.age;
 
         if (tr.kind === 'tf') {
-            const plot = tr.targetGeom.plot || tr.oldGeom.plot;
-            tr.splitX = plot.x0 + plot.w * tr.splitU;
+            const targetCurve = tr.targetGeom.curve;
+            const oldCurve = tr.oldGeom.curve;
+            const tStartX = targetCurve.startX;
+            const tEndX = targetCurve.endX;
+            const oEndX = oldCurve.endX;
+            tr.splitX = lerp(tStartX, tEndX, tr.splitU);
+
             if (tr.dir === 'larger') {
                 if (t < 0.18) {
-                    const rPt = samplePointsAtU(tr.oldGeom.points, 1.0);
-                    tr.activeNodeX = plot.x1;
+                    const rPt = sampleCurveAtU(oldCurve, 1.0);
+                    tr.activeNodeX = oEndX;
                     tr.activeNodeY = rPt.y;
                 } else if (t < 0.58) {
                     const p = easeInOutCubic((t - 0.18) / 0.40);
-                    tr.activeNodeX = lerp(plot.x1, tr.splitX, p);
-                    const oldR = samplePointsAtU(tr.oldGeom.points, 1.0).y;
-                    const newCut = samplePointsAtU(tr.targetGeom.points, tr.splitU).y;
+                    tr.activeNodeX = lerp(oEndX, tr.splitX, p);
+                    const oldR = sampleCurveAtU(oldCurve, 1.0).y;
+                    const newCut = sampleCurveAtU(targetCurve, tr.splitU).y;
                     tr.activeNodeY = lerp(oldR, newCut, p);
                 } else if (t < 1.18) {
                     const p = easeInOutCubic((t - 0.58) / 0.60);
                     const u = lerp(tr.splitU, 1.0, p);
-                    const pt = samplePointsAtU(tr.targetGeom.points, u);
+                    const pt = sampleCurveAtU(targetCurve, u);
                     tr.activeNodeX = pt.x;
                     tr.activeNodeY = pt.y;
                 } else {
-                    const endPt = samplePointsAtU(tr.targetGeom.points, 1.0);
+                    const endPt = sampleCurveAtU(targetCurve, 1.0);
                     tr.activeNodeX = endPt.x;
                     tr.activeNodeY = endPt.y;
                 }
             } else {
                 if (t < 0.18) {
-                    const cutPt = samplePointsAtU(tr.oldGeom.points, tr.splitU);
-                    tr.activeNodeX = tr.splitX;
+                    const cutPt = sampleCurveAtU(oldCurve, tr.splitU);
+                    tr.activeNodeX = lerp(oldCurve.startX, oEndX, tr.splitU);
                     tr.activeNodeY = cutPt.y;
                 } else if (t < 0.98) {
                     const p = easeInOutCubic((t - 0.18) / 0.80);
-                    tr.activeNodeX = lerp(tr.splitX, plot.x1, p);
-                    const oldCutY = samplePointsAtU(tr.oldGeom.points, tr.splitU).y;
-                    const newEndY = samplePointsAtU(tr.targetGeom.points, 1.0).y;
+                    const oSplitX = lerp(oldCurve.startX, oEndX, tr.splitU);
+                    tr.activeNodeX = lerp(oSplitX, tEndX, p);
+                    const oldCutY = sampleCurveAtU(oldCurve, tr.splitU).y;
+                    const newEndY = sampleCurveAtU(targetCurve, 1.0).y;
                     tr.activeNodeY = lerp(oldCutY, newEndY, p);
                 } else {
-                    const endPt = samplePointsAtU(tr.targetGeom.points, 1.0);
+                    const endPt = sampleCurveAtU(targetCurve, 1.0);
                     tr.activeNodeX = endPt.x;
                     tr.activeNodeY = endPt.y;
                 }
@@ -751,14 +977,14 @@
             tr.kBox.baseY = lerp(tr.kBox.baseY, desiredY, Math.min(1, dt * 10));
         }
 
-        // 疊卡底層浮升動畫（#chart-container）
+        // 疊卡底層浮升動畫（#chart-container 與 overlaySvg 底層內容完全同頻縮放）
+        const riseU = easeOutBack(invLerp(0.30, 0.56, t), 0.75);
+        tr.underScale = lerp(0.968, 1.0, riseU);
+        tr.underOp = lerp(0.84, 1.0, invLerp(0.24, 0.48, t));
         const container = document.getElementById('chart-container');
         if (container) {
-            const riseU = easeOutBack(invLerp(0.30, 0.56, t), 0.75);
-            const underScale = lerp(0.968, 1.0, riseU);
-            const underOp = lerp(0.84, 1.0, invLerp(0.24, 0.48, t));
-            container.style.transform = `scale(${underScale.toFixed(4)})`;
-            container.style.opacity = underOp.toFixed(3);
+            container.style.transform = `scale(${tr.underScale.toFixed(4)})`;
+            container.style.opacity = tr.underOp.toFixed(3);
         }
 
         if (t < 0.19) {
@@ -811,10 +1037,11 @@
         return candles.map((cd) => {
             const col = cd.isUp ? theme.up : theme.down;
             const top = Math.min(cd.oY, cd.cY);
-            const h = Math.max(3, Math.abs(cd.cY - cd.oY));
+            const h = Math.max(1.5, Math.abs(cd.cY - cd.oY));
+            const rx = Math.min(2, h * 0.5, cd.barW * 0.5);
             return `<g>
-                <line x1="${fmt(cd.cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cd.cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="1.25" stroke-linecap="round" />
-                <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(h)}" rx="1.6" fill="${col}" fill-opacity="0.92" />
+                <line x1="${fmt(cd.cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cd.cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="${fmt(cd.wickW || 1.5)}" />
+                <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(h)}" rx="${fmt(rx)}" fill="${col}" fill-opacity="0.92" stroke="${col}" stroke-width="0.7" />
             </g>`;
         }).join('');
     }
@@ -822,19 +1049,61 @@
     function renderChartGridBackground(plot, ink) {
         const h = plot.y1 - plot.y0;
         const w = plot.w;
+        const baseY = plot.baseY;
         let out = `<g stroke="${ink}" stroke-linecap="round">`;
         for (const frac of [0.20, 0.50, 0.80]) {
-            const gy = plot.y0 + h * frac;
+            const gy = Math.round(plot.y0 + h * frac) + 0.5;
             out += `<line x1="${fmt(plot.x0)}" y1="${fmt(gy)}" x2="${fmt(plot.x1)}" y2="${fmt(gy)}" stroke-width="0.75" stroke-dasharray="2 5" opacity="0.11" />`;
-            out += `<line x1="${fmt(plot.x1 - 8)}" y1="${fmt(gy)}" x2="${fmt(plot.x1)}" y2="${fmt(gy)}" stroke-width="1" opacity="0.22" />`;
+            out += `<line x1="${fmt(Math.max(plot.x0, plot.x1 - 8))}" y1="${fmt(gy)}" x2="${fmt(plot.x1)}" y2="${fmt(gy)}" stroke-width="1" opacity="0.22" />`;
         }
-        out += `</g><line x1="${fmt(plot.x0)}" y1="${fmt(plot.baseY)}" x2="${fmt(plot.x1)}" y2="${fmt(plot.baseY)}" stroke="${ink}" stroke-width="0.85" opacity="0.18" />`;
+        out += `</g><line x1="${fmt(plot.x0)}" y1="${fmt(baseY)}" x2="${fmt(plot.x1)}" y2="${fmt(baseY)}" stroke="${ink}" stroke-width="0.85" opacity="0.18" />`;
         out += `<g stroke="${ink}" stroke-width="0.95" stroke-linecap="round" opacity="0.24">`;
         for (let i = 0; i < 5; i++) {
             const tx = plot.x0 + w * (0.08 + i * 0.21);
-            out += `<line x1="${fmt(tx)}" y1="${fmt(plot.baseY)}" x2="${fmt(tx)}" y2="${fmt(plot.baseY + 4.5)}" />`;
+            out += `<line x1="${fmt(tx)}" y1="${fmt(baseY)}" x2="${fmt(tx)}" y2="${fmt(baseY + 4.5)}" />`;
         }
         return out + '</g>';
+    }
+
+    function renderChartAxesSVG(geom) {
+        if (!geom) return '';
+        let out = `<g fill="rgba(255, 255, 255, 0.34)" font-family="${MONO_FONT}" dominant-baseline="central">`;
+        if (geom.yTicks && geom.yTicks.length) {
+            for (const tk of geom.yTicks) {
+                out += `<text x="${fmt(tk.x)}" y="${fmt(tk.y)}" text-anchor="${tk.align}" font-size="${fmt(tk.fontSize)}">${escapeXml(tk.text)}</text>`;
+            }
+        }
+        if (geom.xTicks && geom.xTicks.length) {
+            for (const tk of geom.xTicks) {
+                out += `<text x="${fmt(tk.x)}" y="${fmt(tk.y)}" text-anchor="middle" font-size="${fmt(tk.fontSize)}">${escapeXml(tk.text)}</text>`;
+            }
+        }
+        return out + '</g>';
+    }
+
+    function renderExactCurveBundle(geom, uStart, uEnd, plot, gradId, col, ink, lineOp = 1, refOp = 0.22, refUStart = uStart, refUEnd = uEnd) {
+        let out = '';
+        const mainSub = buildSubBezierPath(geom.curve, uStart, uEnd);
+        if (mainSub) {
+            const areaD = `${mainSub.d} L ${fmt(mainSub.endPt.x)} ${fmt(plot.y1)} L ${fmt(mainSub.startPt.x)} ${fmt(plot.y1)} Z`;
+            out += `<path d="${areaD}" fill="url(#${gradId})" opacity="${fmt(lineOp)}" />`;
+        }
+        if (geom.refCurve && refOp > 0.004) {
+            const refSub = buildSubBezierPath(geom.refCurve, refUStart, refUEnd);
+            if (refSub) {
+                out += `<path d="${refSub.d}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" stroke-linecap="round" opacity="${fmt(refOp)}" />`;
+            }
+        }
+        if (geom.benchCurve) {
+            const benchSub = buildSubBezierPath(geom.benchCurve, uStart, uEnd);
+            if (benchSub) {
+                out += `<path d="${benchSub.d}" fill="none" stroke="#feb019" stroke-width="1.8" stroke-dasharray="4 3" stroke-linecap="round" opacity="${fmt(lineOp)}" />`;
+            }
+        }
+        if (mainSub) {
+            out += `<path d="${mainSub.d}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="${fmt(lineOp)}" />`;
+        }
+        return { svg: out, mainSub };
     }
 
     function renderOverlay() {
@@ -850,6 +1119,7 @@
         const cr = tr.cardRect;
         const targetGeom = tr.targetGeom || tr.oldGeom;
         const plot = targetGeom.plot || tr.oldGeom.plot;
+        const oldPlot = tr.oldGeom.plot || plot;
         const targetCol = targetGeom.trendCol || (targetGeom.isUp ? up : down);
         const oldCol = tr.oldGeom.trendCol || (tr.oldGeom.isUp ? up : down);
 
@@ -859,28 +1129,33 @@
 
         const defs = `
             <defs>
-                <linearGradient id="bcfx-grad-target" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="${targetCol}" stop-opacity="0.22" />
+                <linearGradient id="bcfx-grad-target" gradientUnits="userSpaceOnUse" x1="0" y1="${fmt(plot.y0)}" x2="0" y2="${fmt(plot.y1)}">
+                    <stop offset="0%" stop-color="${targetCol}" stop-opacity="${fmt(targetGeom.areaTopAlpha || 0.22)}" />
                     <stop offset="100%" stop-color="${targetCol}" stop-opacity="0" />
                 </linearGradient>
-                <linearGradient id="bcfx-grad-old" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="${oldCol}" stop-opacity="0.22" />
+                <linearGradient id="bcfx-grad-old" gradientUnits="userSpaceOnUse" x1="0" y1="${fmt(oldPlot.y0)}" x2="0" y2="${fmt(oldPlot.y1)}">
+                    <stop offset="0%" stop-color="${oldCol}" stop-opacity="${fmt(tr.oldGeom.areaTopAlpha || 0.22)}" />
                     <stop offset="100%" stop-color="${oldCol}" stop-opacity="0" />
                 </linearGradient>
+                <clipPath id="bcfx-card-clip">
+                    <rect x="${fmt(cr.x + 1)}" y="${fmt(cr.y + 1)}" width="${fmt(cr.w - 2)}" height="${fmt(cr.h - 2)}" rx="${cr.rx - 1}" />
+                </clipPath>
                 <clipPath id="bcfx-plot-clip">
-                    <rect x="${fmt(cr.x + 2)}" y="${fmt(cr.y + 2)}" width="${fmt(cr.w - 4)}" height="${fmt(cr.h - 4)}" rx="16" />
+                    <rect x="${fmt(plot.x0 - 2)}" y="${fmt(plot.y0 - 2)}" width="${fmt(plot.w + 4)}" height="${fmt((plot.y1 - plot.y0) + 4)}" />
                 </clipPath>
             </defs>
         `;
 
         // =====================================================================
-        // A. 時間區間切換（放大：推縮左移＋續畫右段；縮小：截斷擦除＋拉右展開）
+        // A. 時間區間切換（放大：推縮左移＋精準貝茲續畫右段；縮小：截斷擦除＋拉右展開）
         // =====================================================================
         if (tr.kind === 'tf') {
             const nx = tr.activeNodeX;
             const ny = tr.activeNodeY;
             const isKline = targetGeom.view === 'kline' && targetGeom.candles && targetGeom.candles.length > 0;
-            let plotSVG = renderChartGridBackground(plot, ink);
+            const axesSVG = renderChartAxesSVG(t < 0.18 ? tr.oldGeom : targetGeom);
+            const gridSVG = renderChartGridBackground(plot, ink);
+            let plotSVG = '';
             let ropeSVG = '';
             let vfxSVG = '';
 
@@ -889,11 +1164,7 @@
                     if (isKline && tr.oldGeom.candles) {
                         plotSVG += renderStaticCandles(tr.oldGeom.candles, theme);
                     } else {
-                        const ld = pointsToPath(tr.oldGeom.points);
-                        const ad = `${ld} L ${fmt(tr.oldGeom.points[tr.oldGeom.points.length - 1].x)} ${fmt(plot.baseY)} L ${fmt(tr.oldGeom.points[0].x)} ${fmt(plot.baseY)} Z`;
-                        plotSVG += `<path d="${ad}" fill="url(#bcfx-grad-old)" />
-                            <path d="${pointsToPath(tr.oldGeom.refPoints)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${ld}" fill="none" stroke="${oldCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />`;
+                        plotSVG += renderExactCurveBundle(tr.oldGeom, 0, 1, oldPlot, 'bcfx-grad-old', oldCol, ink, 1, 0.22).svg;
                     }
                     const u = easeOutCubic(t / 0.18);
                     const ex = lerp(sx, nx, u);
@@ -921,33 +1192,38 @@
                             const hY = lerp(oc.hY, nc.hY, pushP);
                             const lY = lerp(oc.lY, nc.lY, pushP);
                             const col = (pushP > 0.55 ? nc.isUp : oc.isUp) ? up : down;
-                            const dynW = clamp(((nx - plot.x0) / Math.max(1, oldC.length)) * 0.58, 2.4, oc.barW);
+                            const dynW = clamp(((nx - plot.x0) / Math.max(1, oldC.length)) * 0.58, 2.2, oc.barW);
                             const keepOp = idx < kKeep ? 1 : (1 - easeInQuad(invLerp(0.55, 1.0, pushP)));
                             const top = Math.min(oY, cY);
-                            const bh = Math.max(3, Math.abs(cY - oY));
+                            const bh = Math.max(1.5, Math.abs(cY - oY));
                             return `<g opacity="${fmt(keepOp)}">
-                                <line x1="${fmt(cx)}" y1="${fmt(hY)}" x2="${fmt(cx)}" y2="${fmt(lY)}" stroke="${col}" stroke-width="1.15" stroke-linecap="round" />
-                                <rect x="${fmt(cx - dynW * 0.5)}" y="${fmt(top)}" width="${fmt(dynW)}" height="${fmt(bh)}" rx="1.4" fill="${col}" fill-opacity="0.90" />
+                                <line x1="${fmt(cx)}" y1="${fmt(hY)}" x2="${fmt(cx)}" y2="${fmt(lY)}" stroke="${col}" stroke-width="${fmt(oc.wickW || 1.25)}" />
+                                <rect x="${fmt(cx - dynW * 0.5)}" y="${fmt(top)}" width="${fmt(dynW)}" height="${fmt(bh)}" rx="1.6" fill="${col}" fill-opacity="0.92" stroke="${col}" stroke-width="0.7" />
                             </g>`;
                         }).join('');
                     } else {
-                        const segs = 36;
+                        const segs = 120;
                         const pts = [];
                         const refPts = [];
+                        const startX = lerp(tr.oldGeom.curve.startX, targetGeom.curve.startX, pushP);
+                        const hasRef = !!(tr.oldGeom.refCurve || targetGeom.refCurve);
                         for (let k = 0; k <= segs; k++) {
                             const frac = k / segs;
-                            const x = lerp(plot.x0, nx, frac);
-                            const y = lerp(samplePointsAtU(tr.oldGeom.points, frac).y, samplePointsAtU(targetGeom.points, frac * tr.splitU).y, pushP);
+                            const x = lerp(startX, nx, frac);
+                            const y = lerp(sampleCurveAtU(tr.oldGeom.curve, frac).y, sampleCurveAtU(targetGeom.curve, frac * tr.splitU).y, pushP);
                             pts.push({ x, y });
-                            const ry = lerp(samplePointsAtU(tr.oldGeom.refPoints, frac).y, samplePointsAtU(targetGeom.refPoints, frac * tr.splitU).y, pushP);
-                            refPts.push({ x, y: ry });
+                            if (hasRef) {
+                                const oRy = tr.oldGeom.refCurve ? sampleCurveAtU(tr.oldGeom.refCurve, frac).y : sampleCurveAtU(tr.oldGeom.curve, frac).y;
+                                const tRy = targetGeom.refCurve ? sampleCurveAtU(targetGeom.refCurve, frac * tr.splitU).y : sampleCurveAtU(targetGeom.curve, frac * tr.splitU).y;
+                                refPts.push({ x, y: lerp(oRy, tRy, pushP) });
+                            }
                         }
                         const ld = pointsToPath(pts);
-                        const ad = `${ld} L ${fmt(nx)} ${fmt(plot.baseY)} L ${fmt(plot.x0)} ${fmt(plot.baseY)} Z`;
+                        const ad = `${ld} L ${fmt(nx)} ${fmt(plot.y1)} L ${fmt(startX)} ${fmt(plot.y1)} Z`;
                         plotSVG += `<path d="${ad}" fill="url(#${activeGrad})" />
-                            <path d="${pointsToPath(refPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${ld}" fill="none" stroke="${activeCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />
-                            <line x1="${fmt(nx)}" y1="${fmt(plot.y0)}" x2="${fmt(nx)}" y2="${fmt(plot.baseY)}" stroke="${activeCol}" stroke-width="0.9" stroke-dasharray="2 3" opacity="0.34" />`;
+                            ${hasRef ? `<path d="${pointsToPath(refPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.22" />` : ''}
+                            <path d="${ld}" fill="none" stroke="${activeCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <line x1="${fmt(nx)}" y1="${fmt(plot.y0)}" x2="${fmt(nx)}" y2="${fmt(plot.y1)}" stroke="${activeCol}" stroke-width="0.9" stroke-dasharray="2 3" opacity="0.34" />`;
                     }
 
                     const u = (t - 0.18) / 0.40;
@@ -978,47 +1254,26 @@
                             }
                             const col = cd.isUp ? up : down;
                             const top = Math.min(cd.oY, cd.cY);
-                            const bh = Math.max(3, Math.abs(cd.cY - cd.oY));
+                            const bh = Math.max(1.5, Math.abs(cd.cY - cd.oY));
+                            const rx = Math.min(2, bh * 0.5, cd.barW * 0.5);
                             const midY = top + bh * 0.5;
                             return `<g transform="translate(${fmt(cd.cx)}, ${fmt(midY + dy)}) scale(1, ${fmt(syS)}) translate(${fmt(-cd.cx)}, ${fmt(-midY)})" opacity="${fmt(op)}">
-                                <line x1="${fmt(cd.cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cd.cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="1.25" stroke-linecap="round" />
-                                <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="1.6" fill="${col}" fill-opacity="0.92" />
+                                <line x1="${fmt(cd.cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cd.cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="${fmt(cd.wickW || 1.5)}" />
+                                <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="${fmt(rx)}" fill="${col}" fill-opacity="0.92" stroke="${col}" stroke-width="0.7" />
                             </g>${popSpark}`;
                         }).join('');
                     } else {
                         const curU = lerp(tr.splitU, 1.0, drawP);
-                        const steps = 48;
-                        const allPts = [];
-                        const leadPts = [];
-                        const leadStartU = Math.max(tr.splitU, curU - 0.18);
-                        for (let k = 0; k <= steps; k++) {
-                            const u = (k / steps) * curU;
-                            const base = samplePointsAtU(targetGeom.points, u);
-                            let y = base.y;
-                            if (u > tr.splitU) {
-                                const lag = curU - u;
-                                const silk = Math.sin(lag * 34 - t * 18) * Math.exp(-lag * 11) * 6.5 * (1 - Math.pow(drawP, 5));
-                                y = clamp(base.y + silk, plot.y0 - 6, plot.baseY - 2);
-                            }
-                            const pt = { x: base.x, y };
-                            allPts.push(pt);
-                            if (u >= leadStartU) leadPts.push(pt);
-                        }
                         const refDrawP = easeInOutCubic(clamp01((t - 0.66) / 0.64));
                         const refCurU = lerp(tr.splitU, 1.0, refDrawP);
-                        const refPts = [];
-                        for (let k = 0; k <= steps; k++) {
-                            const u = (k / steps) * refCurU;
-                            const base = samplePointsAtU(targetGeom.refPoints, u);
-                            refPts.push({ x: base.x, y: base.y });
+                        // 全程直接以真實三次貝茲弧線繪製，零折線、零形變、零位移
+                        plotSVG += renderExactCurveBundle(targetGeom, 0, curU, plot, 'bcfx-grad-target', targetCol, ink, 1, 0.22, 0, refCurU).svg;
+                        if (drawP < 0.98) {
+                            const leadSub = buildSubBezierPath(targetGeom.curve, Math.max(tr.splitU, curU - 0.16), curU);
+                            if (leadSub) {
+                                plotSVG += `<path d="${leadSub.d}" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4.5 3.5" stroke-dashoffset="${fmt(-t * 32)}" opacity="${fmt(0.88 * (1 - invLerp(0.86, 1.0, drawP)))}" />`;
+                            }
                         }
-                        const fullD = pointsToPath(allPts);
-                        const areaD = `${fullD} L ${fmt(allPts[allPts.length - 1].x)} ${fmt(plot.baseY)} L ${fmt(allPts[0].x)} ${fmt(plot.baseY)} Z`;
-                        const leadD = leadPts.length >= 2 ? pointsToPath(leadPts) : '';
-                        plotSVG += `<path d="${areaD}" fill="url(#bcfx-grad-target)" />
-                            <path d="${pointsToPath(refPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${fullD}" fill="none" stroke="${targetCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />
-                            ${leadD && drawP < 0.98 ? `<path d="${leadD}" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4.5 3.5" stroke-dashoffset="${fmt(-t * 32)}" opacity="${fmt(0.9 * (1 - invLerp(0.86, 1.0, drawP)))}" />` : ''}`;
                     }
 
                     if (t < 1.18) {
@@ -1054,14 +1309,10 @@
                     if (isKline && tr.oldGeom.candles) {
                         plotSVG += renderStaticCandles(tr.oldGeom.candles, theme);
                     } else {
-                        const ld = pointsToPath(tr.oldGeom.points);
-                        const ad = `${ld} L ${fmt(tr.oldGeom.points[tr.oldGeom.points.length - 1].x)} ${fmt(plot.baseY)} L ${fmt(tr.oldGeom.points[0].x)} ${fmt(plot.baseY)} Z`;
-                        plotSVG += `<path d="${ad}" fill="url(#bcfx-grad-old)" />
-                            <path d="${pointsToPath(tr.oldGeom.refPoints)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${ld}" fill="none" stroke="${oldCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />`;
+                        plotSVG += renderExactCurveBundle(tr.oldGeom, 0, 1, oldPlot, 'bcfx-grad-old', oldCol, ink, 1, 0.22).svg;
                     }
                     if (cutAlpha > 0) {
-                        plotSVG += `<line x1="${fmt(tr.splitX)}" y1="${fmt(plot.y0)}" x2="${fmt(tr.splitX)}" y2="${fmt(plot.baseY)}" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 3" opacity="${fmt(cutAlpha * 0.55)}" />`;
+                        plotSVG += `<line x1="${fmt(nx)}" y1="${fmt(plot.y0)}" x2="${fmt(nx)}" y2="${fmt(plot.y1)}" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 3" opacity="${fmt(cutAlpha * 0.55)}" />`;
                     }
                     const u = easeOutCubic(t / 0.18);
                     const ex = lerp(sx, nx, u);
@@ -1079,32 +1330,38 @@
                             const cx = lerp(plot.x0 + 6, nx - 4, frac);
                             const col = cd.isUp ? up : down;
                             const top = Math.min(cd.oY, cd.cY);
-                            const bh = Math.max(3, Math.abs(cd.cY - cd.oY));
+                            const bh = Math.max(1.5, Math.abs(cd.cY - cd.oY));
+                            const rx = Math.min(2, bh * 0.5, cd.barW * 0.5);
                             return `<g>
-                                <line x1="${fmt(cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="1.2" stroke-linecap="round" />
-                                <rect x="${fmt(cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="1.6" fill="${col}" fill-opacity="0.90" />
+                                <line x1="${fmt(cx)}" y1="${fmt(cd.hY)}" x2="${fmt(cx)}" y2="${fmt(cd.lY)}" stroke="${col}" stroke-width="${fmt(cd.wickW || 1.5)}" />
+                                <rect x="${fmt(cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="${fmt(rx)}" fill="${col}" fill-opacity="0.92" stroke="${col}" stroke-width="0.7" />
                             </g>`;
                         }).join('');
                     } else {
-                        const segs = 36;
+                        const segs = 120;
                         const keptPts = [];
                         const keptRefPts = [];
+                        const startX = lerp(tr.oldGeom.curve.startX, targetGeom.curve.startX, pullP);
+                        const hasRef = !!(tr.oldGeom.refCurve || targetGeom.refCurve);
                         for (let k = 0; k <= segs; k++) {
                             const frac = k / segs;
-                            const x = lerp(plot.x0, nx, frac);
-                            const y = lerp(samplePointsAtU(tr.oldGeom.points, frac * tr.splitU).y, samplePointsAtU(targetGeom.points, frac).y, pullP);
+                            const x = lerp(startX, nx, frac);
+                            const y = lerp(sampleCurveAtU(tr.oldGeom.curve, frac * tr.splitU).y, sampleCurveAtU(targetGeom.curve, frac).y, pullP);
                             keptPts.push({ x, y });
-                            const ry = lerp(samplePointsAtU(tr.oldGeom.refPoints, frac * tr.splitU).y, samplePointsAtU(targetGeom.refPoints, frac).y, pullP);
-                            keptRefPts.push({ x, y: ry });
+                            if (hasRef) {
+                                const oRy = tr.oldGeom.refCurve ? sampleCurveAtU(tr.oldGeom.refCurve, frac * tr.splitU).y : sampleCurveAtU(tr.oldGeom.curve, frac * tr.splitU).y;
+                                const tRy = targetGeom.refCurve ? sampleCurveAtU(targetGeom.refCurve, frac).y : sampleCurveAtU(targetGeom.curve, frac).y;
+                                keptRefPts.push({ x, y: lerp(oRy, tRy, pullP) });
+                            }
                         }
                         const ld = pointsToPath(keptPts);
-                        const ad = `${ld} L ${fmt(nx)} ${fmt(plot.baseY)} L ${fmt(plot.x0)} ${fmt(plot.baseY)} Z`;
+                        const ad = `${ld} L ${fmt(nx)} ${fmt(plot.y1)} L ${fmt(startX)} ${fmt(plot.y1)} Z`;
                         const activeCol = pullP > 0.35 ? targetCol : oldCol;
                         const activeGrad = pullP > 0.35 ? 'bcfx-grad-target' : 'bcfx-grad-old';
                         plotSVG += `<path d="${ad}" fill="url(#${activeGrad})" />
-                            <path d="${pointsToPath(keptRefPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${ld}" fill="none" stroke="${activeCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />
-                            <line x1="${fmt(nx)}" y1="${fmt(plot.y0)}" x2="${fmt(nx)}" y2="${fmt(plot.baseY)}" stroke="${ink}" stroke-width="1.1" stroke-dasharray="2.5 3.5" opacity="0.45" />`;
+                            ${hasRef ? `<path d="${pointsToPath(keptRefPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.22" />` : ''}
+                            <path d="${ld}" fill="none" stroke="${activeCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <line x1="${fmt(nx)}" y1="${fmt(plot.y0)}" x2="${fmt(nx)}" y2="${fmt(plot.y1)}" stroke="${ink}" stroke-width="1.1" stroke-dasharray="2.5 3.5" opacity="0.45" />`;
                     }
                     const u = (t - 0.18) / 0.80;
                     const pluck = Math.sin(t * 72) * 1.4 * Math.sin(Math.PI * u);
@@ -1112,16 +1369,12 @@
                     const my = (sy + ny) * 0.5 + 4 * (1 - u);
                     ropeSVG = `<path d="M ${fmt(sx)} ${fmt(sy)} Q ${fmt(mx)} ${fmt(my)}, ${fmt(nx)} ${fmt(ny)}" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4.5 3.5" stroke-dashoffset="${fmt(t * 28)}" opacity="0.94" />
                         <circle cx="${fmt(nx)}" cy="${fmt(ny)}" r="3.4" fill="${cardBg}" stroke="${targetCol}" stroke-width="1.6" />`;
-                    if (t < 0.31) vfxSVG += vfxImpactBurst(tr.splitX, ny, (t - 0.18) / 0.13, ink, 5, 3, 12);
+                    if (t < 0.31) vfxSVG += vfxImpactBurst(nx, ny, (t - 0.18) / 0.13, ink, 5, 3, 12);
                 } else {
                     if (isKline) {
                         plotSVG += renderStaticCandles(targetGeom.candles, theme);
                     } else {
-                        const ld = pointsToPath(targetGeom.points);
-                        const ad = `${ld} L ${fmt(targetGeom.points[targetGeom.points.length - 1].x)} ${fmt(plot.baseY)} L ${fmt(targetGeom.points[0].x)} ${fmt(plot.baseY)} Z`;
-                        plotSVG += `<path d="${ad}" fill="url(#bcfx-grad-target)" />
-                            <path d="${pointsToPath(targetGeom.refPoints)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" opacity="0.20" />
-                            <path d="${ld}" fill="none" stroke="${targetCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96" />`;
+                        plotSVG += renderExactCurveBundle(targetGeom, 0, 1, plot, 'bcfx-grad-target', targetCol, ink, 1, 0.22).svg;
                     }
                     const ru = easeInOutCubic((t - 0.98) / 0.26);
                     const ex = lerp(nx, sx, ru);
@@ -1133,21 +1386,23 @@
                 }
             }
 
-            overlaySvg.innerHTML = `${defs}<g clip-path="url(#bcfx-plot-clip)">${plotSVG}</g>${ropeSVG}${vfxSVG}`;
+            overlaySvg.innerHTML = `${defs}<g clip-path="url(#bcfx-card-clip)">${gridSVG}${axesSVG}<g clip-path="url(#bcfx-plot-clip)">${plotSVG}</g></g>${ropeSVG}${vfxSVG}`;
             return;
         }
 
         // =====================================================================
-        // B. 模式／類型切換（甩飛舊圖表卡 ＋ 折線虛線繩織線 或 跳頂方塊震落 K 線棒）
+        // B. 模式／類型切換（甩飛舊圖表卡 ＋ 精準貝茲弧線織出 或 跳頂方塊震落精準 K 線棒）
         // =====================================================================
         const c = tr.card;
-        let underPlotSVG = renderChartGridBackground(plot, ink);
+        const gridSVG = renderChartGridBackground(plot, ink);
+        const axesSVG = renderChartAxesSVG(targetGeom);
+        let underPlotSVG = '';
         let flyingCardSVG = '';
         let ropeSVG = '';
         let kBoxSVG = '';
         let vfxSVG = '';
 
-        // 1. 底層新圖表揭示（折線絲滑織線 / K線交錯震落）
+        // 1. 底層新圖表揭示（精準三次貝茲弧線織出 / 精準座標 K 線交錯震落）
         if (tr.targetView === 'kline' && targetGeom.candles && targetGeom.candles.length) {
             if (t >= 0.80) {
                 const dropAge = t - 0.80;
@@ -1159,7 +1414,8 @@
                     const dropDur = 0.24;
                     const bounceDur = 0.14;
                     const top = Math.min(cd.oY, cd.cY);
-                    const bh = Math.max(3, Math.abs(cd.cY - cd.oY));
+                    const bh = Math.max(1.5, Math.abs(cd.cY - cd.oY));
+                    const rx = Math.min(2, bh * 0.5, cd.barW * 0.5);
                     const midY = top + bh * 0.5;
                     const fallDist = Math.max(26, top - (cr.y - 10));
                     let dy = 0, scX = 1, scY = 1, op = 1, wickS = 1, landSpark = '';
@@ -1182,8 +1438,8 @@
                     const hY = midY - (midY - cd.hY) * wickS;
                     const lY = midY + (cd.lY - midY) * wickS;
                     return `<g transform="translate(${fmt(cd.cx)}, ${fmt(midY + dy)}) scale(${fmt(scX)}, ${fmt(scY)}) translate(${fmt(-cd.cx)}, ${fmt(-midY)})" opacity="${fmt(op)}">
-                        <line x1="${fmt(cd.cx)}" y1="${fmt(hY)}" x2="${fmt(cd.cx)}" y2="${fmt(lY)}" stroke="${col}" stroke-width="1.25" stroke-linecap="round" />
-                        <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="1.6" fill="${col}" fill-opacity="0.92" />
+                        <line x1="${fmt(cd.cx)}" y1="${fmt(hY)}" x2="${fmt(cd.cx)}" y2="${fmt(lY)}" stroke="${col}" stroke-width="${fmt(cd.wickW || 1.5)}" />
+                        <rect x="${fmt(cd.cx - cd.barW * 0.5)}" y="${fmt(top)}" width="${fmt(cd.barW)}" height="${fmt(bh)}" rx="${fmt(rx)}" fill="${col}" fill-opacity="0.92" stroke="${col}" stroke-width="0.7" />
                     </g>${landSpark}`;
                 }).join('');
             }
@@ -1191,46 +1447,25 @@
             const p = easeInOutCubic(clamp01((t - 0.68) / 0.64));
             const refReveal = clamp01((t - 0.86) / 0.64);
             if (p > 0.002) {
-                const steps = Math.max(12, Math.round(52 * p));
-                const settledPts = [];
-                const leadingPts = [];
-                const leadStart = Math.max(0, p - 0.24);
-                for (let k = 0; k <= steps; k++) {
-                    const frac = (k / steps) * p;
-                    const curveU = tr.weaveDir > 0 ? frac : 1 - frac;
-                    const base = samplePointsAtU(targetGeom.points, curveU);
-                    const lag = p - frac;
-                    const silkWave = Math.sin(lag * 32 - t * 16) * Math.exp(-lag * 10.5) * 7.2 * (1 - Math.pow(p, 5));
-                    const pt = { x: base.x, y: clamp(base.y + silkWave, plot.y0 - 8, plot.baseY - 2) };
-                    settledPts.push(pt);
-                    if (frac >= leadStart) leadingPts.push(pt);
-                }
-                const fullD = pointsToPath(settledPts);
-                const areaD = `${fullD} L ${fmt(settledPts[settledPts.length - 1].x)} ${fmt(plot.baseY)} L ${fmt(settledPts[0].x)} ${fmt(plot.baseY)} Z`;
-                const leadD = leadingPts.length >= 2 ? pointsToPath(leadingPts) : '';
-                const solidOp = easeOutQuad(invLerp(0.06, 0.42, p));
+                const u0 = tr.weaveDir > 0 ? 0 : (1 - p);
+                const u1 = tr.weaveDir > 0 ? p : 1;
+                const refP = easeOutCubic(refReveal);
+                const refU0 = tr.weaveDir > 0 ? 0 : (1 - refP);
+                const refU1 = tr.weaveDir > 0 ? refP : 1;
+                const refOp = refReveal > 0.004 ? easeInOutCubic(clamp01(refReveal * 1.18)) * 0.22 : 0;
+                const solidOp = easeOutQuad(invLerp(0.04, 0.36, p));
 
-                let refMarkup = '';
-                if (refReveal > 0.004) {
-                    const refP = easeOutCubic(refReveal);
-                    const refOp = easeInOutCubic(clamp01(refReveal * 1.18)) * 0.22;
-                    const refSteps = Math.max(10, Math.round(40 * refP));
-                    const refPts = [];
-                    for (let k = 0; k <= refSteps; k++) {
-                        const frac = (k / refSteps) * refP;
-                        const curveU = tr.weaveDir > 0 ? frac : 1 - frac;
-                        const base = samplePointsAtU(targetGeom.refPoints, curveU);
-                        const lag = refP - frac;
-                        const drift = Math.sin(lag * 22 - t * 9) * Math.exp(-lag * 13) * 2.2 * (1 - Math.pow(refP, 4));
-                        refPts.push({ x: base.x, y: clamp(base.y + drift, plot.y0 + 4, plot.baseY - 4) });
+                // 全程使用 Chart.js 真實三次貝茲弧線（de Casteljau 精準裁切），起筆即為最終弧線、零形變、零位移
+                underPlotSVG += renderExactCurveBundle(targetGeom, u0, u1, plot, 'bcfx-grad-target', targetCol, ink, solidOp, refOp, refU0, refU1).svg;
+
+                if (p < 0.99) {
+                    const leadU0 = tr.weaveDir > 0 ? Math.max(0, p - 0.22) : (1 - p);
+                    const leadU1 = tr.weaveDir > 0 ? p : Math.min(1, (1 - p) + 0.22);
+                    const leadSub = buildSubBezierPath(targetGeom.curve, leadU0, leadU1);
+                    if (leadSub) {
+                        underPlotSVG += `<path d="${leadSub.d}" fill="none" stroke="${ink}" stroke-width="1.55" stroke-linecap="round" stroke-dasharray="4.5 3.5" stroke-dashoffset="${fmt(-t * 28)}" opacity="${fmt(0.90 * (1 - invLerp(0.88, 1.0, p)))}" />`;
                     }
-                    refMarkup = `<path d="${pointsToPath(refPts)}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="3 4" stroke-linecap="round" opacity="${fmt(refOp)}" />`;
                 }
-
-                underPlotSVG += `<path d="${areaD}" fill="url(#bcfx-grad-target)" opacity="${fmt(solidOp * 0.95)}" />
-                    ${refMarkup}
-                    <path d="${fullD}" fill="none" stroke="${targetCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="${fmt(solidOp * 0.96)}" />
-                    ${leadD ? `<path d="${leadD}" fill="none" stroke="${ink}" stroke-width="1.55" stroke-linecap="round" stroke-dasharray="4.5 3.5" stroke-dashoffset="${fmt(-t * 28)}" opacity="${fmt(0.92 * (1 - invLerp(0.90, 1.0, p)))}" />` : ''}`;
             }
         }
 
@@ -1241,7 +1476,7 @@
             const liftScale = t < 0.32 ? lerp(1.0, 1.015, invLerp(0.19, 0.32, t)) : 1.015;
             const imgMarkup = tr.oldGeom.snapshotUrl
                 ? `<image href="${tr.oldGeom.snapshotUrl}" x="${fmt(tr.oldGeom.plot.canvasLeft)}" y="${fmt(tr.oldGeom.plot.canvasTop)}" width="${fmt(tr.oldGeom.plot.canvasW)}" height="${fmt(tr.oldGeom.plot.canvasH)}" preserveAspectRatio="none" />`
-                : `<path d="${pointsToPath(tr.oldGeom.points)}" fill="none" stroke="${oldCol}" stroke-width="2" />`;
+                : renderExactCurveBundle(tr.oldGeom, 0, 1, oldPlot, 'bcfx-grad-old', oldCol, ink, 1, 0.22).svg;
             flyingCardSVG = `<g opacity="${fmt(edgeFade)}" transform="translate(${fmt(c.cx)}, ${fmt(c.cy)}) rotate(${fmt(c.rot)}) scale(${fmt(liftScale)}) translate(${fmt(-cr.cx)}, ${fmt(-cr.cy)})">
                 <rect x="${fmt(cr.x)}" y="${fmt(cr.y)}" width="${fmt(cr.w)}" height="${fmt(cr.h)}" rx="${cr.rx}" fill="${cardBg}" stroke="${hairline}" stroke-width="1.2" />
                 ${tr.oldGeom.titleMain ? `<text x="${fmt(cr.x + 14)}" y="${fmt(cr.y + 22)}" fill="rgba(255,255,255,0.88)" font-size="11.5" font-weight="600">${escapeXml(tr.oldGeom.titleMain)}</text>` : ''}
@@ -1330,8 +1565,8 @@
         } else {
             if (t < 0.58) vfxSVG += vfxImpactBurst(c.releaseX, c.releaseY, (t - 0.46) / 0.12, ink, 4, 2, 9);
             const startCurveU = tr.weaveDir > 0 ? 0 : 1;
-            const startPt = samplePointsAtU(targetGeom.points, startCurveU);
-            const endPt = samplePointsAtU(targetGeom.points, 1 - startCurveU);
+            const startPt = sampleCurveAtU(targetGeom.curve, startCurveU);
+            const endPt = sampleCurveAtU(targetGeom.curve, 1 - startCurveU);
 
             if (t < 0.68) {
                 const su = easeInOutCubic((t - 0.46) / 0.22);
@@ -1350,7 +1585,7 @@
             } else if (t < 1.32) {
                 const p = easeInOutCubic((t - 0.68) / 0.64);
                 const curveU = tr.weaveDir > 0 ? p : 1 - p;
-                const tip = samplePointsAtU(targetGeom.points, curveU);
+                const tip = sampleCurveAtU(targetGeom.curve, curveU);
                 const pts = [];
                 const dx = tip.x - sx, dy = tip.y - sy;
                 const dist = Math.hypot(dx, dy) || 1;
@@ -1375,7 +1610,11 @@
             }
         }
 
-        overlaySvg.innerHTML = `${defs}<g clip-path="url(#bcfx-plot-clip)">${underPlotSVG}</g>${flyingCardSVG}${ropeSVG}${kBoxSVG}${vfxSVG}`;
+        const underTransform = Math.abs(tr.underScale - 1) > 0.0005
+            ? `transform="translate(${fmt(cr.cx)}, ${fmt(cr.cy)}) scale(${tr.underScale.toFixed(4)}) translate(${fmt(-cr.cx)}, ${fmt(-cr.cy)})"`
+            : '';
+
+        overlaySvg.innerHTML = `${defs}<g ${underTransform} opacity="${tr.underOp.toFixed(3)}"><g clip-path="url(#bcfx-card-clip)">${gridSVG}${axesSVG}<g clip-path="url(#bcfx-plot-clip)">${underPlotSVG}</g></g></g>${flyingCardSVG}${ropeSVG}${kBoxSVG}${vfxSVG}`;
     }
 
     function stepLoop(ts) {

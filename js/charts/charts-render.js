@@ -745,7 +745,8 @@
             }
         }
         
-        navChart.update();
+        const suppressNavAnim = !animate || (window.BoarChartFX && typeof window.BoarChartFX.isActive === 'function' && window.BoarChartFX.isActive());
+        navChart.update(suppressNavAnim ? 'none' : undefined);
         if (window.BoarChartFX && typeof window.BoarChartFX.onNavChartUpdated === 'function') {
             window.BoarChartFX.onNavChartUpdated();
         }
@@ -775,7 +776,7 @@
         }
         
 
-        mobileChart.update();
+        mobileChart.update(animate ? undefined : 'none');
 
         if (typeof window.renderCardHistoryDayChart === 'function') {
             const chDayView = document.getElementById('view-card-history-day');

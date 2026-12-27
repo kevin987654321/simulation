@@ -884,7 +884,9 @@
 
             if (eng.isLive) {
                 if (eng.relayState === 'inactive') {
-                    const sceneActive = !!(window.BoarScene && typeof window.BoarScene.isInScene === 'function' && window.BoarScene.isInScene());
+                    const dashEl = document.getElementById('view-dashboard');
+                    const onDashWithScene = !!(dashEl && dashEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene'));
+                    const sceneActive = onDashWithScene && !!(window.BoarScene && typeof window.BoarScene.isInScene === 'function' && window.BoarScene.isInScene());
                     if (sceneActive && typeof window.BoarScene.dashOutForNotification === 'function') {
                         eng.cameFromScene = true;
                         eng.relayState = 'waiting_scene_exit';
@@ -904,9 +906,19 @@
                         });
                         return;
                     } else {
+                        // 小山豬已在頂端列待機（非主頁，或在主頁被召回於頂端列）：直接原地無縫接棒，不瞬移、不從畫面外重跑進來
                         eng.cameFromScene = false;
                         eng.relayState = 'header';
-                        eng.boar.x = HEADER_HOME_X;
+                        let liveHomeX = HEADER_HOME_X;
+                        const headerSvg = document.getElementById('mobile-header-boar-svg');
+                        if (headerSvg && window.innerWidth > 0) {
+                            const r = headerSvg.getBoundingClientRect();
+                            if (r && r.width > 0) {
+                                liveHomeX = clamp(((r.left + r.width * 0.5) / window.innerWidth) * 375, 300, 355);
+                            }
+                        }
+                        eng.boar.x = liveHomeX;
+                        eng.boar.y = HEADER_BOAR_Y;
                         eng.boar.flipX = 1;
                         eng.boar.mode = 'idle';
                         if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setNotifTakingOver === 'function') {
@@ -1050,15 +1062,25 @@
                 b.rig.backLegX = tr.backLegX;
                 b.rig.backLegY = tr.backLegY;
                 if (u >= 1) {
+                    const shouldReturnToScene = eng.cameFromScene;
                     eng.relayState = 'inactive';
                     eng.cameFromScene = false;
-                    if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setNotifTakingOver === 'function') {
-                        window.MobileHeaderBoar.setNotifTakingOver(false);
-                    }
                     const dashEl = document.getElementById('view-dashboard');
                     const onDash = !!(dashEl && dashEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene'));
-                    if (onDash && window.BoarScene && typeof window.BoarScene.returnFromNotification === 'function') {
-                        window.BoarScene.returnFromNotification();
+                    if (shouldReturnToScene && onDash) {
+                        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.hideOffscreen === 'function') {
+                            window.MobileHeaderBoar.hideOffscreen();
+                        }
+                        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setNotifTakingOver === 'function') {
+                            window.MobileHeaderBoar.setNotifTakingOver(false);
+                        }
+                        if (window.BoarScene && typeof window.BoarScene.returnFromNotification === 'function') {
+                            window.BoarScene.returnFromNotification();
+                        }
+                    } else {
+                        if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setNotifTakingOver === 'function') {
+                            window.MobileHeaderBoar.setNotifTakingOver(false);
+                        }
                     }
                 }
                 return;
@@ -1081,7 +1103,7 @@
                 if (eng.isLive && eng.queue.length === 0 && eng.flyers.length === 0 && eng.cards.length === 0 && eng.vfxList.length === 0) {
                     const dashEl = document.getElementById('view-dashboard');
                     const onDashWithScene = !!(dashEl && dashEl.classList.contains('active') && !document.body.classList.contains('hide-boar-scene'));
-                    if (onDashWithScene && cfg.autoReturnToScene) {
+                    if (eng.cameFromScene && onDashWithScene && cfg.autoReturnToScene) {
                         eng.idleReturnTimer += sDt;
                         if (eng.idleReturnTimer >= 0.35) {
                             eng.idleReturnTimer = 0;
@@ -1089,8 +1111,8 @@
                             eng.relayTimer = 0;
                             eng.relayDur = 0.28;
                         }
-                    } else if (onDashWithScene && !cfg.autoReturnToScene) {
-                        // 關閉自動返回互動區時，讓小山豬平順交棒給頂端列停駐待機（點擊頂端小山豬或互動場景隨時可再派回）
+                    } else if (eng.cameFromScene && onDashWithScene && !cfg.autoReturnToScene) {
+                        // 原本從互動區來但關閉自動返回互動區時，讓小山豬平順交棒給頂端列停駐待機
                         eng.relayState = 'inactive';
                         eng.cameFromScene = false;
                         if (window.BoarScene && typeof window.BoarScene.setAwayInHeader === 'function') {
@@ -1105,6 +1127,7 @@
                             }
                         }
                     } else {
+                        // 原本就停駐在頂端列（包含在主頁頂端長按儲存或在非主頁觸發通知）→ 結束後原地留在頂端列，不返回互動區也絕不雙重出現
                         eng.relayState = 'inactive';
                         eng.cameFromScene = false;
                         if (window.MobileHeaderBoar && typeof window.MobileHeaderBoar.setNotifTakingOver === 'function') {

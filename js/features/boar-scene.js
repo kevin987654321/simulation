@@ -1928,7 +1928,11 @@
 
     window.BoarScene = {
         setRunning,
-        isInScene: () => isBoarVisibleInScene(),
+        isInScene: () => {
+            const dashEl = document.getElementById('view-dashboard');
+            const onDash = !!(dashEl && dashEl.classList.contains('active'));
+            return onDash && !document.body.classList.contains('hide-boar-scene') && isBoarVisibleInScene();
+        },
         isAwayInHeader: () => world.phase === 'away-in-header',
         getFrontFootViewport,
         wakeForChartAction,
