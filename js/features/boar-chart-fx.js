@@ -440,43 +440,87 @@
             ]);
         }
 
-        // 擷取精準 Y 數值軸與 X 時間軸刻度標籤（與 Chart.js 實繪位置 1:1 對齊，防止轉場結束數值軸突然跳出）
+        // 擷取精準 Y 數值軸與 X 時間軸刻度（優先直接截取 Chart.js 原畫布挖空繪圖區後的真實像素圖層，確保 0.00px 位移）
         const yTicks = [];
         const yOpt = navChart.options && navChart.options.scales && navChart.options.scales.y;
         const showYTicks = !yOpt || (yOpt.display !== false && (!yOpt.ticks || yOpt.ticks.display !== false));
-        if (yScale && showYTicks && Array.isArray(yScale.ticks)) {
-            const isRight = yScale.position === 'right';
-            const pad = (yScale.options && yScale.options.ticks && typeof yScale.options.ticks.padding === 'number') ? yScale.options.ticks.padding : 6;
-            const fontSize = (yScale.options && yScale.options.ticks && yScale.options.ticks.font && yScale.options.ticks.font.size) || 10;
-            const tx = plot.canvasLeft + (isRight ? (yScale.left + pad) : (yScale.right - pad));
-            const align = isRight ? 'start' : 'end';
-            for (let i = 0; i < yScale.ticks.length; i++) {
-                const tk = yScale.ticks[i];
-                if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
-                const ty = plot.canvasTop + yScale.getPixelForTick(i);
-                if (isFinite(ty)) yTicks.push({ x: tx, y: ty, text: String(tk.label), align, fontSize });
+        if (yScale && showYTicks) {
+            const items = Array.isArray(yScale._labelItems) && yScale._labelItems.length ? yScale._labelItems : null;
+            if (items) {
+                for (const it of items) {
+                    const txt = Array.isArray(it.label) ? it.label.join(' ') : String(it.label ?? '');
+                    if (!txt || !it.translation) continue;
+                    const align = it.options && it.options.textAlign === 'right' ? 'end' : (it.options && it.options.textAlign === 'center' ? 'middle' : 'start');
+                    const fontSize = (it.font && it.font.size) || 10;
+                    const tx = plot.canvasLeft + it.translation[0];
+                    const ty = plot.canvasTop + it.translation[1] + (typeof it.textOffset === 'number' ? it.textOffset : 0);
+                    if (isFinite(tx) && isFinite(ty)) yTicks.push({ x: tx, y: ty, text: txt, align, fontSize });
+                }
+            } else if (Array.isArray(yScale.ticks)) {
+                const isRight = yScale.position === 'right';
+                const tickLen = (yScale.options && yScale.options.grid && yScale.options.grid.drawTicks !== false) ? (yScale.options.grid.tickLength ?? 8) : 0;
+                const pad = (yScale.options && yScale.options.ticks && typeof yScale.options.ticks.padding === 'number') ? yScale.options.ticks.padding : 6;
+                const fontSize = (yScale.options && yScale.options.ticks && yScale.options.ticks.font && yScale.options.ticks.font.size) || 10;
+                const tx = plot.canvasLeft + (isRight ? (yScale.left + tickLen + pad) : (yScale.right - tickLen - pad));
+                const align = isRight ? 'start' : 'end';
+                for (let i = 0; i < yScale.ticks.length; i++) {
+                    const tk = yScale.ticks[i];
+                    if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
+                    const ty = plot.canvasTop + yScale.getPixelForTick(i);
+                    if (isFinite(ty)) yTicks.push({ x: tx, y: ty, text: String(tk.label), align, fontSize });
+                }
             }
         }
 
         const xTicks = [];
         const xOpt = navChart.options && navChart.options.scales && navChart.options.scales.x;
         const showXTicks = xOpt && xOpt.display !== false && (!xOpt.ticks || xOpt.ticks.display !== false);
-        if (xScale && showXTicks && Array.isArray(xScale.ticks)) {
-            const fontSize = (xScale.options && xScale.options.ticks && xScale.options.ticks.font && xScale.options.ticks.font.size) || 10;
-            const ty = plot.canvasTop + xScale.top + Math.min(13, Math.max(9, xScale.height * 0.52));
-            for (let i = 0; i < xScale.ticks.length; i++) {
-                const tk = xScale.ticks[i];
-                if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
-                const tx = plot.canvasLeft + xScale.getPixelForTick(i);
-                if (isFinite(tx)) xTicks.push({ x: tx, y: ty, text: String(tk.label), fontSize });
+        if (xScale && showXTicks) {
+            const items = Array.isArray(xScale._labelItems) && xScale._labelItems.length ? xScale._labelItems : null;
+            if (items) {
+                for (const it of items) {
+                    const txt = Array.isArray(it.label) ? it.label.join(' ') : String(it.label ?? '');
+                    if (!txt || !it.translation) continue;
+                    const fontSize = (it.font && it.font.size) || 10;
+                    const tx = plot.canvasLeft + it.translation[0];
+                    const ty = plot.canvasTop + it.translation[1] + (typeof it.textOffset === 'number' ? it.textOffset : 0);
+                    if (isFinite(tx) && isFinite(ty)) xTicks.push({ x: tx, y: ty, text: txt, fontSize });
+                }
+            } else if (Array.isArray(xScale.ticks)) {
+                const fontSize = (xScale.options && xScale.options.ticks && xScale.options.ticks.font && xScale.options.ticks.font.size) || 10;
+                const ty = plot.canvasTop + xScale.top + Math.min(13, Math.max(9, xScale.height * 0.52));
+                for (let i = 0; i < xScale.ticks.length; i++) {
+                    const tk = xScale.ticks[i];
+                    if (!tk || tk.label === undefined || tk.label === null || tk.label === '') continue;
+                    const tx = plot.canvasLeft + xScale.getPixelForTick(i);
+                    if (isFinite(tx)) xTicks.push({ x: tx, y: ty, text: String(tk.label), fontSize });
+                }
             }
         }
 
         let snapshotUrl = '';
+        let axesSnapshotUrl = '';
         try {
             const canvas = document.getElementById('navChart');
             if (canvas && canvas.width > 0 && canvas.height > 0) {
                 snapshotUrl = canvas.toDataURL('image/png');
+                const area = navChart.chartArea;
+                if (area && area.right > area.left && area.bottom > area.top && plot.canvasW > 0 && plot.canvasH > 0) {
+                    const off = document.createElement('canvas');
+                    off.width = canvas.width;
+                    off.height = canvas.height;
+                    const octx = off.getContext('2d');
+                    if (octx) {
+                        octx.drawImage(canvas, 0, 0);
+                        const dprX = canvas.width / plot.canvasW;
+                        const dprY = canvas.height / plot.canvasH;
+                        const clearL = Math.max(0, (area.left - 3) * dprX);
+                        const clearR = Math.min(canvas.width, (area.right + 3) * dprX);
+                        const clearB = Math.min(canvas.height, (area.bottom + 5.5) * dprY);
+                        octx.clearRect(clearL, 0, Math.max(0, clearR - clearL), clearB);
+                        axesSnapshotUrl = off.toDataURL('image/png');
+                    }
+                }
             }
         } catch (e) {}
 
@@ -493,6 +537,7 @@
             candles,
             yTicks,
             xTicks,
+            axesSnapshotUrl,
             isUp,
             trendCol,
             areaTopAlpha,
@@ -1067,6 +1112,9 @@
 
     function renderChartAxesSVG(geom) {
         if (!geom) return '';
+        if (geom.axesSnapshotUrl && geom.plot) {
+            return `<image href="${geom.axesSnapshotUrl}" x="${fmt(geom.plot.canvasLeft)}" y="${fmt(geom.plot.canvasTop)}" width="${fmt(geom.plot.canvasW)}" height="${fmt(geom.plot.canvasH)}" preserveAspectRatio="none" />`;
+        }
         let out = `<g fill="rgba(255, 255, 255, 0.34)" font-family="${MONO_FONT}" dominant-baseline="central">`;
         if (geom.yTicks && geom.yTicks.length) {
             for (const tk of geom.yTicks) {

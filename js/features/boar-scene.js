@@ -967,11 +967,12 @@
         if (world.phase === 'exit-turn') {
             world.exitTimer += dt;
             pb.facing = -1;
-            pb.visualFacing += (pb.facing - pb.visualFacing) * Math.min(1, dt * 22);
-            if (world.exitTimer >= 0.09) {
+            pb.visualFacing += (pb.facing - pb.visualFacing) * Math.min(1, dt * 24);
+            const turnDur = world.exitReason === 'notif' ? 0.07 : 0.09;
+            if (world.exitTimer >= turnDur) {
                 world.phase = 'exit-sprint';
                 world.exitTimer = 0;
-                pb.vx = 155;
+                pb.vx = world.exitReason === 'notif' ? 235 : 170;
                 spawnDust(pb.x - 8, pb.y, -1);
             }
             return;
@@ -979,12 +980,12 @@
 
         if (world.phase === 'exit-sprint') {
             const urgent = world.exitReason === 'notif';
-            const maxSpeed = urgent ? 360 : 300;
-            pb.vx = Math.min(maxSpeed, (pb.vx || 155) + 680 * dt);
+            const maxSpeed = urgent ? 460 : 340;
+            pb.vx = Math.min(maxSpeed, (pb.vx || (urgent ? 235 : 170)) + (urgent ? 1050 : 760) * dt);
             pb.facing = -1;
             pb.visualFacing = -1;
             const prevSin = Math.sin(pb.gaitPhase);
-            pb.gaitPhase += 22 * dt;
+            pb.gaitPhase += (urgent ? 25 : 22) * dt;
             const currSin = Math.sin(pb.gaitPhase);
             pb.x += pb.vx * dt;
             pb.y = panGroundY(pb.x);
@@ -1933,6 +1934,7 @@
             const onDash = !!(dashEl && dashEl.classList.contains('active'));
             return onDash && !document.body.classList.contains('hide-boar-scene') && isBoarVisibleInScene();
         },
+        isExiting: () => world.phase === 'exit-turn' || world.phase === 'exit-sprint',
         isAwayInHeader: () => world.phase === 'away-in-header',
         getFrontFootViewport,
         wakeForChartAction,

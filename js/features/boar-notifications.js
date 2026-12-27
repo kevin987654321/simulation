@@ -1013,12 +1013,15 @@
 
             if (eng.relayState === 'waiting_scene_exit') {
                 eng.relayTimer += dtRaw;
-                if (eng.relayTimer > 0.65) {
+                const stillExiting = !!(window.BoarScene && typeof window.BoarScene.isExiting === 'function' && window.BoarScene.isExiting());
+                const stillVisibleInScene = !!(window.BoarScene && typeof window.BoarScene.isInScene === 'function' && window.BoarScene.isInScene());
+                if ((!stillExiting && !stillVisibleInScene) || eng.relayTimer > 2.4) {
                     eng.relayState = 'entering_header';
                     eng.relayTimer = 0;
                     eng.relayDur = 0.24;
                     b.x = 408;
                     b.flipX = 1;
+                    b.mode = 'idle';
                 }
                 return;
             }
