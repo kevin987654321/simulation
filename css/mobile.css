@@ -183,12 +183,157 @@
                 animation: pullReloadSpin 0.6s linear infinite;
             }
             
-            #sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 900; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
-            #sidebar-overlay.active { opacity: 1; pointer-events: auto; }
-            #sidebar-overlay.dragging { transition: none; }
-            #sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 5px 0 24px rgba(0,0,0,0.65); background: #060608; border-right: 1px solid rgba(255, 255, 255, 0.09); backdrop-filter: none; -webkit-backdrop-filter: none; }
+            /* 🪟 手機版新版右滑選單：拉出過程為無內容、無黑底、無模糊、低調邊線之透明玻璃＋放緩背景變暗（上限 80%，不模糊）；放開後以 0.35s 線性均勻過渡出現填色、內容與完整背景變暗 */
+            #sidebar-overlay {
+                display: block;
+                position: fixed;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                left: 0;
+                z-index: 900;
+                background-color: rgba(4, 4, 8, 0);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                opacity: 0;
+                pointer-events: none;
+                transition:
+                    opacity 0.3s ease,
+                    background-color 0.35s linear,
+                    left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            #sidebar-overlay.active {
+                opacity: 1;
+                pointer-events: auto;
+                background-color: rgba(4, 4, 8, 0.68);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+            }
+            #sidebar-overlay.dragging,
+            #sidebar-overlay.dragging-open {
+                transition: none !important;
+                opacity: 1;
+                pointer-events: none;
+            }
+            #sidebar-overlay.glass-gliding {
+                opacity: 1;
+                pointer-events: none;
+                background-color: rgba(4, 4, 8, 0.544);
+                transition:
+                    left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.22s linear,
+                    opacity 0.22s linear;
+            }
+            #sidebar-overlay.btn-opening-ov {
+                opacity: 1;
+                pointer-events: auto;
+                transition:
+                    left 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.35s linear,
+                    opacity 0.18s linear;
+            }
+            #sidebar-overlay.glass-retracting {
+                opacity: 0;
+                pointer-events: none;
+                background-color: rgba(4, 4, 8, 0);
+                transition:
+                    left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.24s linear,
+                    opacity 0.24s linear;
+            }
+
+            #sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                height: 100dvh;
+                transform: translateX(-100%);
+                background: #060608;
+                background-color: #060608;
+                border-right: 1px solid rgba(255, 255, 255, 0.09);
+                box-shadow: 5px 0 24px rgba(0, 0, 0, 0.65);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                transition:
+                    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.35s linear,
+                    border-right-color 0.35s linear,
+                    box-shadow 0.35s linear;
+            }
+            /* 極薄無色透明玻璃反光層：僅在拉出透明玻璃階段顯示，顯影填色時以 0.35s 均勻淡出 */
+            #sidebar::before {
+                content: '';
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                z-index: 0;
+                background: linear-gradient(
+                    155deg,
+                    rgba(255, 255, 255, 0.048) 0%,
+                    rgba(255, 255, 255, 0.010) 50%,
+                    rgba(255, 255, 255, 0.026) 100%
+                );
+                opacity: 0;
+                transition: opacity 0.35s linear;
+            }
+            #sidebar > * {
+                position: relative;
+                z-index: 1;
+            }
             #sidebar.open { transform: translateX(0); }
-            #sidebar.dragging { transition: none; }
+            #sidebar.dragging { transition: none !important; }
+
+            /* 階段一：拖拉中的純淨透明玻璃（無內容、無黑色填色、無模糊、柔和透明邊線） */
+            #sidebar.glass-shell {
+                background-color: rgba(6, 6, 8, 0);
+                border-right-color: rgba(255, 255, 255, 0.22);
+                box-shadow:
+                    inset -1px 0 0 rgba(255, 255, 255, 0.08),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+                    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            #sidebar.glass-shell::before {
+                opacity: 1;
+                transition: none;
+            }
+            #sidebar.glass-shell.glass-ready {
+                border-right-color: rgba(255, 255, 255, 0.36);
+                box-shadow:
+                    inset -1px 0 10px rgba(255, 255, 255, 0.06),
+                    inset -1px 0 0 rgba(255, 255, 255, 0.14),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+                    inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+            }
+            #sidebar.glass-shell > * {
+                opacity: 0 !important;
+                pointer-events: none !important;
+                transition: none !important;
+            }
+            #sidebar.glass-gliding {
+                transition:
+                    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-right-color 0.22s linear,
+                    box-shadow 0.22s linear;
+            }
+            #sidebar.glass-retracting {
+                transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            #sidebar.btn-opening {
+                transition:
+                    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.35s linear,
+                    border-right-color 0.35s linear,
+                    box-shadow 0.35s linear;
+            }
+
+            /* 階段二：單純以 0.35 秒均勻線性從透明過渡到不透明（無位移、無交錯或其他附加特效） */
+            #sidebar.materializing > * {
+                opacity: 1;
+                transition: opacity 0.35s linear !important;
+            }
             
             .view-section::-webkit-scrollbar, .trade-panel::-webkit-scrollbar { display: none !important; width: 0 !important; }
             .view-section, .trade-panel { scrollbar-width: none !important; }

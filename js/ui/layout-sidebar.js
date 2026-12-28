@@ -245,10 +245,152 @@
     adaptTradeLayout(); window.addEventListener("resize", adaptTradeLayout);
 
     const sidebarEl = document.getElementById('sidebar'), overlayEl = document.getElementById('sidebar-overlay');
-    let sStartX = 0, sStartY = 0, sCurrentX = 0, sIsDragging = false, sIsDetermined = false;
+    let sStartX = 0, sStartY = 0, sCurrentX = 0, sLastX = 0, sLastTs = 0, sVelocityX = 0;
+    let sIsDragging = false, sIsDetermined = false, sDragMode = null; // 'open' | 'close' | null
+    let sGlideTimer = null, sMaterializeCleanupTimer = null, sRetractCleanupTimer = null;
     const SIDEBAR_WIDTH = 260, SWIPE_THRESHOLD = SIDEBAR_WIDTH * 0.25;
+    const FULL_OPEN_ALPHA = 0.68;
+    const GLASS_MAX_DRAG_ALPHA = +(FULL_OPEN_ALPHA * 0.80).toFixed(3); // 拉動過程背景變暗總量為完整展開的 80% (0.544)
+    const BTN_OPEN_SLIDE_MS = 360;
+    const BTN_OPEN_HALFWAY_MS = Math.round(BTN_OPEN_SLIDE_MS * 0.5); // 展開過程到一半時（180ms）開始 0.35s 均勻填色與內容過渡
 
-    function toggleSidebar() { sidebarEl.classList.toggle('open'); overlayEl.classList.toggle('active'); sidebarEl.style.transform = ''; }
+    function clearSidebarAnimTimers() {
+        if (sGlideTimer) { clearTimeout(sGlideTimer); sGlideTimer = null; }
+        if (sMaterializeCleanupTimer) { clearTimeout(sMaterializeCleanupTimer); sMaterializeCleanupTimer = null; }
+        if (sRetractCleanupTimer) { clearTimeout(sRetractCleanupTimer); sRetractCleanupTimer = null; }
+    }
+
+    function clearOverlayInlineStyles() {
+        overlayEl.style.opacity = '';
+        overlayEl.style.left = '';
+        overlayEl.style.backgroundColor = '';
+    }
+
+    function clearSidebarChildDelays() {
+        Array.from(sidebarEl.children).forEach((child) => {
+            child.style.transitionDelay = '';
+        });
+    }
+
+    function applyOverlaySlowDragVisual(progress, revealX) {
+        const p = Math.max(0, Math.min(1, progress));
+        // 放緩背景變暗曲線（只變暗不模糊）：前半段較緩，拉到底時達完整變暗的 80%（0.544），放開後補齊剩餘 20%
+        const slow = Math.pow(p, 1.9);
+        const alpha = (slow * GLASS_MAX_DRAG_ALPHA).toFixed(3);
+        overlayEl.style.left = `${Math.max(0, Math.min(SIDEBAR_WIDTH, revealX)).toFixed(1)}px`;
+        overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${alpha})`;
+    }
+
+    function applyOverlayCloseDragVisual(progress) {
+        const p = Math.max(0, Math.min(1, progress));
+        const alpha = (p * FULL_OPEN_ALPHA).toFixed(3);
+        overlayEl.style.left = '0px';
+        overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${alpha})`;
+    }
+
+    function beginSidebarMaterialize() {
+        clearSidebarAnimTimers();
+        clearSidebarChildDelays();
+        // 先鎖定透明玻璃與 260px 右側暗度起點，強制 reflow 後直接以 0.35s 均勻過渡出現填色、內容與完整背景變暗
+        sidebarEl.classList.remove('dragging', 'glass-gliding', 'glass-retracting', 'btn-opening');
+
+        void sidebarEl.offsetWidth;
+        void overlayEl.offsetWidth;
+
+        sidebarEl.classList.add('open', 'materializing');
+        sidebarEl.classList.remove('glass-shell', 'glass-ready');
+        sidebarEl.style.transform = '';
+
+        overlayEl.classList.remove('dragging', 'dragging-open', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
+        overlayEl.style.left = `${SIDEBAR_WIDTH}px`;
+        overlayEl.style.opacity = '';
+        overlayEl.style.backgroundColor = '';
+        overlayEl.classList.add('active');
+
+        sMaterializeCleanupTimer = setTimeout(() => {
+            sMaterializeCleanupTimer = null;
+            sidebarEl.classList.remove('materializing', 'btn-opening');
+            overlayEl.classList.remove('btn-opening-ov');
+            // 選單已完全成為不透明黑底，靜默將遮罩左緣歸回 0px，方便之後左滑關閉時底下已有完整暗幕
+            if (sidebarEl.classList.contains('open')) {
+                const prevTransition = overlayEl.style.transition;
+                overlayEl.style.transition = 'none';
+                overlayEl.style.left = '';
+                void overlayEl.offsetWidth;
+                overlayEl.style.transition = prevTransition;
+            }
+        }, 390);
+    }
+
+    function openSidebarWithButtonAnimation() {
+        clearSidebarAnimTimers();
+        clearSidebarChildDelays();
+        clearOverlayInlineStyles();
+
+        // 點按左上角三條橫線按鈕：先以透明玻璃展開，展開過程到一半（180ms）時開始 0.35s 均勻填色與內容過渡
+        sidebarEl.classList.remove('open', 'dragging', 'materializing', 'glass-gliding', 'glass-retracting', 'glass-ready', 'btn-opening');
+        sidebarEl.classList.add('glass-shell');
+        sidebarEl.style.transform = '';
+
+        overlayEl.classList.remove('active', 'dragging', 'dragging-open', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
+        overlayEl.style.left = '0px';
+        overlayEl.style.backgroundColor = 'rgba(4, 4, 8, 0)';
+
+        void sidebarEl.offsetWidth;
+        void overlayEl.offsetWidth;
+
+        // 前半段（0 -> 180ms）：透明玻璃滑出＋背景緩慢變暗至 80%
+        sidebarEl.classList.add('btn-opening', 'open');
+        overlayEl.classList.add('btn-opening-ov');
+        overlayEl.style.left = `${SIDEBAR_WIDTH}px`;
+        overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${GLASS_MAX_DRAG_ALPHA})`;
+
+        // 過程到一半（180ms）開始 0.35s 均勻填色與內容過渡，並補齊完整背景變暗
+        sGlideTimer = setTimeout(() => {
+            sGlideTimer = null;
+            if (!sidebarEl.classList.contains('open') || !sidebarEl.classList.contains('glass-shell')) return;
+            sidebarEl.classList.remove('glass-shell', 'glass-ready');
+            sidebarEl.classList.add('materializing');
+            overlayEl.style.backgroundColor = '';
+            overlayEl.classList.add('active');
+
+            sMaterializeCleanupTimer = setTimeout(() => {
+                sMaterializeCleanupTimer = null;
+                sidebarEl.classList.remove('materializing', 'btn-opening');
+                overlayEl.classList.remove('btn-opening-ov');
+                if (sidebarEl.classList.contains('open')) {
+                    const prevTransition = overlayEl.style.transition;
+                    overlayEl.style.transition = 'none';
+                    overlayEl.style.left = '';
+                    void overlayEl.offsetWidth;
+                    overlayEl.style.transition = prevTransition;
+                }
+            }, 390);
+        }, BTN_OPEN_HALFWAY_MS);
+    }
+
+    function closeSidebarClean() {
+        clearSidebarAnimTimers();
+        clearSidebarChildDelays();
+        sidebarEl.classList.remove('open', 'dragging', 'glass-shell', 'glass-ready', 'glass-gliding', 'glass-retracting', 'materializing', 'btn-opening');
+        sidebarEl.style.transform = '';
+        overlayEl.classList.remove('active', 'dragging', 'dragging-open', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
+        clearOverlayInlineStyles();
+    }
+
+    function toggleSidebar() {
+        if (window.innerWidth <= 768) {
+            if (sidebarEl.classList.contains('open')) {
+                closeSidebarClean();
+            } else {
+                openSidebarWithButtonAnimation();
+            }
+            return;
+        }
+        sidebarEl.classList.toggle('open');
+        overlayEl.classList.toggle('active');
+        sidebarEl.style.transform = '';
+    }
 
     // 🖱️ 游標停留在左側選單範圍內時，可用滑鼠滾輪上下切換選單項目（依目前畫面上實際可見的項目切換，
     // 略過因裝置類型被 CSS 隱藏的項目，例如手機版限定的「下單櫃檯」，以及已被收合的「模擬」子選單項目）。
@@ -343,54 +485,162 @@
         if (window.innerWidth > 768) return;
         if (isCardEditMode || document.body.classList.contains('mobile-splash-active')) { sIsDragging = false; return; }
         if (e.target && e.target.closest && e.target.closest('.pct-slider-row')) { sIsDragging = false; return; }
-        if (!sidebarEl.classList.contains('open') && isTouchInsideScrollableBlock(e.target)) { sIsDragging = false; return; }
-        if (sidebarEl.classList.contains('open') && e.target.closest('input, select, textarea')) { sIsDragging = false; return; }
-        
-        sStartX = e.touches[0].clientX; sStartY = e.touches[0].clientY; sIsDragging = true; sIsDetermined = false;
-        if (!sidebarEl.classList.contains('open') && sStartX > window.innerWidth * 0.66) sIsDragging = false;
+        const isOpen = sidebarEl.classList.contains('open') && !sidebarEl.classList.contains('glass-retracting');
+        if (!isOpen && isTouchInsideScrollableBlock(e.target)) { sIsDragging = false; return; }
+        if (isOpen && e.target.closest('input, select, textarea')) { sIsDragging = false; return; }
+
+        sStartX = e.touches[0].clientX;
+        sStartY = e.touches[0].clientY;
+        sCurrentX = sStartX;
+        sLastX = sStartX;
+        sLastTs = performance.now();
+        sVelocityX = 0;
+        sIsDragging = true;
+        sIsDetermined = false;
+        sDragMode = null;
+        if (!isOpen && sStartX > window.innerWidth * 0.70) sIsDragging = false;
     }, {passive: true});
     
     document.addEventListener('touchmove', (e) => {
         if (!sIsDragging || window.innerWidth > 768 || isCardEditMode) return;
-        sCurrentX = e.touches[0].clientX; const diffX = sCurrentX - sStartX, diffY = e.touches[0].clientY - sStartY;
-        if (!sIsDetermined) { if (Math.abs(diffX) > Math.abs(diffY)) sIsDetermined = true; else { sIsDragging = false; return; } }
-        const isOpen = sidebarEl.classList.contains('open');
-        let progress = isOpen ? (1 + diffX / SIDEBAR_WIDTH) : (diffX / SIDEBAR_WIDTH);
-        progress = Math.max(0, Math.min(1, progress));
-        if (!isOpen && diffX > 0) {
-            if (e.cancelable) e.preventDefault();
-            sidebarEl.classList.add('dragging'); overlayEl.classList.add('dragging');
-            sidebarEl.style.transform = `translateX(${Math.min(diffX - SIDEBAR_WIDTH, 0)}px)`;
-            overlayEl.style.opacity = progress;
+        const nowTs = performance.now();
+        sCurrentX = e.touches[0].clientX;
+        const dt = Math.max(1, nowTs - sLastTs);
+        sVelocityX = (sCurrentX - sLastX) / dt;
+        sLastX = sCurrentX;
+        sLastTs = nowTs;
+
+        const diffX = sCurrentX - sStartX, diffY = e.touches[0].clientY - sStartY;
+        if (!sIsDetermined) {
+            if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 4) {
+                sIsDetermined = true;
+                const isOpen = sidebarEl.classList.contains('open') && !sidebarEl.classList.contains('glass-retracting');
+                if (!isOpen && diffX > 0) {
+                    sDragMode = 'open';
+                    clearSidebarAnimTimers();
+                    clearSidebarChildDelays();
+                    sidebarEl.classList.remove('open', 'materializing', 'glass-gliding', 'glass-retracting', 'btn-opening');
+                    sidebarEl.classList.add('dragging', 'glass-shell');
+                    overlayEl.classList.remove('active', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
+                    overlayEl.classList.add('dragging-open');
+                } else if (isOpen && diffX < 0) {
+                    sDragMode = 'close';
+                    clearSidebarAnimTimers();
+                    clearSidebarChildDelays();
+                    sidebarEl.classList.remove('glass-shell', 'glass-ready', 'glass-gliding', 'glass-retracting', 'materializing', 'btn-opening');
+                    sidebarEl.classList.add('dragging');
+                    overlayEl.classList.remove('glass-gliding', 'glass-retracting', 'dragging-open', 'btn-opening-ov');
+                    overlayEl.classList.add('dragging');
+                } else {
+                    sIsDragging = false;
+                    return;
+                }
+            } else if (Math.abs(diffY) > Math.abs(diffX) && Math.abs(diffY) > 4) {
+                sIsDragging = false;
+                return;
+            } else {
+                return;
+            }
         }
-        else if (isOpen && diffX < 0) {
+
+        if (sDragMode === 'open') {
             if (e.cancelable) e.preventDefault();
-            sidebarEl.classList.add('dragging'); overlayEl.classList.add('dragging');
-            sidebarEl.style.transform = `translateX(${Math.max(diffX, -SIDEBAR_WIDTH)}px)`;
-            overlayEl.style.opacity = progress;
+            const clampedX = Math.max(0, Math.min(SIDEBAR_WIDTH, diffX));
+            const progress = clampedX / SIDEBAR_WIDTH;
+            sidebarEl.style.transform = `translateX(${(clampedX - SIDEBAR_WIDTH).toFixed(1)}px)`;
+            sidebarEl.classList.toggle('glass-ready', progress >= 0.92);
+            applyOverlaySlowDragVisual(progress, clampedX);
+        } else if (sDragMode === 'close') {
+            if (e.cancelable) e.preventDefault();
+            const clampedNeg = Math.max(-SIDEBAR_WIDTH, Math.min(0, diffX));
+            const progress = 1 + clampedNeg / SIDEBAR_WIDTH;
+            sidebarEl.style.transform = `translateX(${clampedNeg.toFixed(1)}px)`;
+            applyOverlayCloseDragVisual(progress);
         }
     }, {passive: false});
     
     function snapSidebar() {
-        if (sidebarEl.style.transform === '') return; 
-        
+        if (sidebarEl.style.transform === '' && !sDragMode) {
+            sIsDragging = false;
+            return;
+        }
+
         const diffX = sCurrentX - sStartX;
-        const isOpen = sidebarEl.classList.contains('open');
-        
-        sidebarEl.classList.remove('dragging'); overlayEl.classList.remove('dragging');
-        overlayEl.style.opacity = '';
-        
-        if (sIsDragging) {
-            if (!isOpen && diffX > 40) { 
-                sidebarEl.classList.add('open'); overlayEl.classList.add('active'); 
-            } else if (isOpen && diffX < -40) { 
-                sidebarEl.classList.remove('open'); overlayEl.classList.remove('active'); 
+        const mode = sDragMode;
+        const velX = sVelocityX;
+
+        sIsDragging = false;
+        sIsDetermined = false;
+        sDragMode = null;
+        sStartX = 0;
+        sCurrentX = 0;
+        sVelocityX = 0;
+
+        if (mode === 'open') {
+            const clampedX = Math.max(0, Math.min(SIDEBAR_WIDTH, diffX));
+            const progress = clampedX / SIDEBAR_WIDTH;
+            const shouldOpen = (progress >= 0.42) || (diffX > 36 && velX > 0.45);
+
+            if (shouldOpen) {
+                if (progress >= 0.92) {
+                    // 已拉到底放開：透明玻璃已就位，立刻平滑過渡浮現黑底填色、內容與完整背景變暗
+                    beginSidebarMaterialize();
+                } else {
+                    // 中途達門檻或快甩放開：先維持透明玻璃滑完剩餘距離至底，就位後再過渡顯影
+                    sidebarEl.classList.remove('dragging');
+                    sidebarEl.classList.add('glass-gliding', 'open', 'glass-ready');
+                    overlayEl.classList.remove('dragging-open');
+                    overlayEl.classList.add('glass-gliding');
+                    void sidebarEl.offsetWidth;
+                    sidebarEl.style.transform = '';
+                    overlayEl.style.left = `${SIDEBAR_WIDTH}px`;
+                    overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${GLASS_MAX_DRAG_ALPHA})`;
+
+                    const remainRatio = Math.max(0.25, 1 - progress);
+                    const glideMs = Math.round(90 + remainRatio * 145);
+                    sGlideTimer = setTimeout(() => {
+                        sGlideTimer = null;
+                        if (sidebarEl.classList.contains('open') && sidebarEl.classList.contains('glass-shell')) {
+                            beginSidebarMaterialize();
+                        }
+                    }, glideMs);
+                }
+            } else {
+                // 拉幅不足放開：維持無內容透明玻璃原樣平滑退回左側，背景淡暗消散，完全不閃出黑底與文字
+                sidebarEl.classList.remove('dragging', 'glass-ready', 'open');
+                sidebarEl.classList.add('glass-retracting');
+                overlayEl.classList.remove('dragging-open', 'active');
+                overlayEl.classList.add('glass-retracting');
+                void sidebarEl.offsetWidth;
+                sidebarEl.style.transform = '';
+                overlayEl.style.left = '0px';
+                overlayEl.style.backgroundColor = 'rgba(4, 4, 8, 0)';
+
+                sRetractCleanupTimer = setTimeout(() => {
+                    sRetractCleanupTimer = null;
+                    sidebarEl.classList.remove('glass-shell', 'glass-ready', 'glass-retracting');
+                    overlayEl.classList.remove('glass-retracting');
+                    clearOverlayInlineStyles();
+                }, 260);
+            }
+            return;
+        }
+
+        // 左滑關閉（或中斷還原）
+        sidebarEl.classList.remove('dragging');
+        overlayEl.classList.remove('dragging');
+        clearOverlayInlineStyles();
+        if (mode === 'close') {
+            const shouldClose = (diffX < -45) || (diffX < -24 && velX < -0.45);
+            if (shouldClose) {
+                sidebarEl.classList.remove('open');
+                overlayEl.classList.remove('active');
+            } else {
+                sidebarEl.classList.add('open');
+                overlayEl.classList.add('active');
             }
         }
-        
-        sidebarEl.style.transform = ''; 
-        sIsDragging = false; 
-        sStartX = 0; sCurrentX = 0;
+        sidebarEl.style.transform = '';
     }
     
     document.addEventListener('touchend', e => { activeTouches = e.touches.length; if(activeTouches === 0) snapSidebar(); });
