@@ -575,12 +575,20 @@
         const type = document.getElementById("cfg-chart-type").value;
         const klineInterval = document.getElementById("cfg-kline-interval").value;
         const isNav = desktopChartMode === 'NAV';
-        const activeBtns = (isNav || type === 'LINE') ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][klineInterval];
-        const config = activeBtns.find(b => b.label === currentRange) || activeBtns[0];
-        const range = config.range;
-        const intervalStr = (activeBtns === RANGE_MAP['LINE']) ? config.interval : klineInterval;
+        let queryParams = 'range=1mo';
+        let intervalStr = '1d';
+        if (window.ChartRangeConfig && typeof window.ChartRangeConfig.buildYahooRangeQuery === 'function') {
+            const qSpec = window.ChartRangeConfig.buildYahooRangeQuery(currentRange);
+            queryParams = qSpec.queryParams;
+            intervalStr = window.ChartRangeConfig.getBenchmarkInterval(currentRange, klineInterval, isNav || type === 'LINE');
+        } else {
+            const activeBtns = (isNav || type === 'LINE') ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][klineInterval];
+            const config = activeBtns.find(b => b.label === currentRange) || activeBtns[0];
+            queryParams = `range=${config.range}`;
+            intervalStr = (activeBtns === RANGE_MAP['LINE']) ? config.interval : klineInterval;
+        }
         try {
-            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbolAtStart}?range=${range}&interval=${intervalStr}`)}`;
+            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbolAtStart}?${queryParams}&interval=${intervalStr}`)}`;
             const res = await fetch(proxyUrl, { cache: "no-store" });
             // 🩹 若使用者在等待期間切換了對標標的或時間區段，此回應已過期，不覆寫
             if (myToken !== benchmarkFetchToken || selectedBenchmark !== symbolAtStart) return;

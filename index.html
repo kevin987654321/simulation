@@ -27,18 +27,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js?v=25').catch(() => {});
+                navigator.serviceWorker.register('sw.js?v=27').catch(() => {});
             });
         }
     </script>
     
     <!-- 🎨 樣式表：依序載入（順序即原本 <style> 內的先後順序，會影響 CSS 覆寫優先權） -->
-    <link rel="stylesheet" href="css/base.css?v=25">
-    <link rel="stylesheet" href="css/glow-fx.css?v=25">
-    <link rel="stylesheet" href="css/layout.css?v=25">
-    <link rel="stylesheet" href="css/chart-buttons.css?v=25">
-    <link rel="stylesheet" href="css/components.css?v=25">
-    <link rel="stylesheet" href="css/mobile.css?v=25">
+    <link rel="stylesheet" href="css/base.css?v=27">
+    <link rel="stylesheet" href="css/glow-fx.css?v=27">
+    <link rel="stylesheet" href="css/layout.css?v=27">
+    <link rel="stylesheet" href="css/chart-buttons.css?v=27">
+    <link rel="stylesheet" href="css/components.css?v=27">
+    <link rel="stylesheet" href="css/mobile.css?v=27">
 </head>
 <!-- 🩹 修復手機版載入時頂部出現小範圍霧化漸層殘影的問題（第三次嘗試，改用更保險的做法）：
      先前兩次分別針對 #sidebar／#sidebar-overlay 與 .view-section 個別修正 backdrop-filter 的套用時機，
@@ -54,7 +54,7 @@
 <div id="mobile-boot-splash" aria-hidden="true">
     <div id="mobile-boot-splash-logo" class="mobile-boot-splash-logo"></div>
 </div>
-<script src="js/features/boar-splash.js?v=25"></script>
+<script src="js/features/boar-splash.js?v=27"></script>
 
 <!-- 手機端極簡玻璃數字鍵盤 -->
 <div id="glass-numpad" class="glass-numpad"></div>
@@ -1067,6 +1067,14 @@
                 <button type="button" onclick="switchView('view-boar-notif', null)" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入客製</button>
             </div>
 
+            <div class="glow-divide-top setting-item" id="setting-item-chart-ranges">
+                <div>
+                    <div style="font-weight:bold;">主頁圖表時間區間</div>
+                    <div id="chart-ranges-summary-line" style="font-size:11px; color:#777; margin-top:2px;">個人：1D · 1W · 1M · 3M · All ｜ 個股：1D · 1W · 1M · 3M · All</div>
+                </div>
+                <button type="button" onclick="switchView('view-chart-ranges', null)" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入設定</button>
+            </div>
+
             <div class="glow-divide-top setting-item">
                 <div><div style="font-weight:bold;">個股圖表類型切換</div><div style="font-size:11px; color:#777; margin-top:2px;">選擇以 K線圖 (Candlestick) 或折線圖顯示個股走勢</div></div>
                 <select id="cfg-chart-type" style="background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px; border-radius:6px; font-weight:bold; outline:none;">
@@ -1416,7 +1424,7 @@
             <!-- 即時預覽舞台 -->
             <div class="bn-preview-card">
                 <div class="bn-preview-stage">
-                    <svg id="bn-preview-svg" viewBox="0 44 375 210" preserveAspectRatio="xMidYMin meet" role="img" aria-label="小山豬彈出通知即時預覽"></svg>
+                    <svg id="bn-preview-svg" viewBox="0 36 375 236" preserveAspectRatio="xMidYMin meet" role="img" aria-label="小山豬彈出通知即時預覽"></svg>
                 </div>
                 <div class="bn-preview-foot">
                     <div id="bn-style-desc" class="bn-style-desc">01 輕推摺信 — 拱出對摺信卡並於半空展開</div>
@@ -1514,6 +1522,45 @@
                 </div>
                 <div class="bn-footer-actions">
                     <button type="button" id="bn-btn-reset" class="bs-mini-btn">↺ 恢復預設值</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ⏱️ 獨立設定頁：主頁圖表時間區間（個人與個股獨立設定，預設 5 個可切 6 個） -->
+    <main id="view-chart-ranges" class="view-section">
+        <div class="cr-header-bar">
+            <button type="button" onclick="switchView('view-settings', document.getElementById('menu-item-settings'))" style="background:transparent; border:1px solid rgba(255,255,255,0.18); color:#fff; width:34px; height:34px; border-radius:9px; cursor:pointer; flex-shrink:0;"><i class="fa-solid fa-arrow-left"></i></button>
+            <span style="font-size:16px; font-weight:bold;">圖表時間區間</span>
+            <span id="cr-header-pill" class="cr-header-pill">個人圖表 · 5 個</span>
+        </div>
+
+        <div class="cr-studio-wrap">
+            <div class="cr-target-tabs" role="tablist" aria-label="選擇圖表類型">
+                <button type="button" class="cr-target-tab active" data-target="NAV" role="tab">個人圖表</button>
+                <button type="button" class="cr-target-tab" data-target="STOCK" role="tab">個股圖表</button>
+            </div>
+
+            <div class="cr-card">
+                <div class="cr-sec-title">即時預覽</div>
+                <div class="timeframe-selector dash-tf-bar" id="cr-preview-bar"></div>
+            </div>
+
+            <div class="cr-card">
+                <div class="cr-count-row">
+                    <span class="cr-count-label">區間數量</span>
+                    <div class="cr-count-seg" role="group" aria-label="時間區間數量">
+                        <button type="button" class="cr-count-btn active" data-count="5">5 個</button>
+                        <button type="button" class="cr-count-btn" data-count="6">6 個</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cr-card">
+                <div class="cr-sec-title">各格時間區間</div>
+                <div id="cr-slots-list" class="cr-slots-list"></div>
+                <div class="cr-footer-actions">
+                    <button type="button" id="cr-btn-reset" class="cr-reset-btn">↺ 恢復預設</button>
                 </div>
             </div>
         </div>
@@ -2258,56 +2305,57 @@
 
 <!-- 🧩 應用程式模組：皆為傳統 <script>（共用全域作用域），必須依照以下順序載入。
      mobile-num-input.js 須最先載入；main.js（啟動 App）須在主程式最後。 -->
-<script src="js/ui/mobile-num-input.js?v=25"></script>
-<script src="js/core/fx-currency.js?v=25"></script>
-<script src="js/ui/layout-sidebar.js?v=25"></script>
-<script src="js/features/achievements.js?v=25"></script>
-<script src="js/drill/drill-state.js?v=25"></script>
-<script src="js/sim/open-simulator.js?v=25"></script>
-<script src="js/sim/relay-optimizer.js?v=25"></script>
-<script src="js/sim/sim-intraday-data.js?v=25"></script>
-<script src="js/sim/open-optimizer.js?v=25"></script>
-<script src="js/sim/regime-engine.js?v=25"></script>
-<script src="js/sim/swing-module.js?v=25"></script>
-<script src="js/sim/text-export.js?v=25"></script>
-<script src="js/drill/practice-drill.js?v=25"></script>
-<script src="js/features/friends.js?v=25"></script>
-<script src="js/ui/navigation.js?v=25"></script>
-<script src="js/charts/chart-plugins.js?v=25"></script>
-<script src="js/core/state-storage.js?v=25"></script>
-<script src="js/account/cloud-sync.js?v=25"></script>
-<script src="js/account/qr-login.js?v=25"></script>
-<script src="js/account/accounts.js?v=25"></script>
-<script src="js/core/app-data.js?v=25"></script>
-<script src="js/features/reports.js?v=25"></script>
-<script src="js/core/ledger-recalc.js?v=25"></script>
-<script src="js/features/dividends-splits.js?v=25"></script>
-<script src="js/ui/watchlist-cards.js?v=25"></script>
-<script src="js/features/ticker-detail.js?v=25"></script>
-<script src="js/features/order-flow.js?v=25"></script>
-<script src="js/features/news.js?v=25"></script>
-<script src="js/trade/ticker-search.js?v=25"></script>
-<script src="js/trade/price-history.js?v=25"></script>
-<script src="js/trade/fees-settlement.js?v=25"></script>
-<script src="js/trade/orders.js?v=25"></script>
-<script src="js/trade/dca.js?v=25"></script>
-<script src="js/ui/views.js?v=25"></script>
-<script src="js/features/ledger.js?v=25"></script>
-<script src="js/charts/charts-core.js?v=25"></script>
-<script src="js/charts/charts-render.js?v=25"></script>
-<script src="js/features/card-history.js?v=25"></script>
-<script src="js/features/boar-scene.js?v=25"></script>
-<script src="js/features/boar-chart-fx.js?v=25"></script>
-<script src="js/features/boar-notifications.js?v=25"></script>
-<script src="js/ui/settings-bindings.js?v=25"></script>
-<script src="js/ai/gemini-advisor.js?v=25"></script>
-<script src="js/ui/numpad.js?v=25"></script>
-<script src="js/boot/boot.js?v=25"></script>
-<script src="js/ui/glow-fx.js?v=25"></script>
-<script src="js/main.js?v=25"></script>
-<script src="js/sim/sim-hub.js?v=25"></script>
-<script src="js/sim/alpaca-key-panel.js?v=25"></script>
-<script src="js/sim/live-intraday-monitor.js?v=25"></script>
+<script src="js/ui/mobile-num-input.js?v=27"></script>
+<script src="js/core/fx-currency.js?v=27"></script>
+<script src="js/ui/layout-sidebar.js?v=27"></script>
+<script src="js/features/achievements.js?v=27"></script>
+<script src="js/drill/drill-state.js?v=27"></script>
+<script src="js/sim/open-simulator.js?v=27"></script>
+<script src="js/sim/relay-optimizer.js?v=27"></script>
+<script src="js/sim/sim-intraday-data.js?v=27"></script>
+<script src="js/sim/open-optimizer.js?v=27"></script>
+<script src="js/sim/regime-engine.js?v=27"></script>
+<script src="js/sim/swing-module.js?v=27"></script>
+<script src="js/sim/text-export.js?v=27"></script>
+<script src="js/drill/practice-drill.js?v=27"></script>
+<script src="js/features/friends.js?v=27"></script>
+<script src="js/ui/navigation.js?v=27"></script>
+<script src="js/charts/chart-plugins.js?v=27"></script>
+<script src="js/core/state-storage.js?v=27"></script>
+<script src="js/account/cloud-sync.js?v=27"></script>
+<script src="js/account/qr-login.js?v=27"></script>
+<script src="js/account/accounts.js?v=27"></script>
+<script src="js/features/chart-ranges.js?v=27"></script>
+<script src="js/core/app-data.js?v=27"></script>
+<script src="js/features/reports.js?v=27"></script>
+<script src="js/core/ledger-recalc.js?v=27"></script>
+<script src="js/features/dividends-splits.js?v=27"></script>
+<script src="js/ui/watchlist-cards.js?v=27"></script>
+<script src="js/features/ticker-detail.js?v=27"></script>
+<script src="js/features/order-flow.js?v=27"></script>
+<script src="js/features/news.js?v=27"></script>
+<script src="js/trade/ticker-search.js?v=27"></script>
+<script src="js/trade/price-history.js?v=27"></script>
+<script src="js/trade/fees-settlement.js?v=27"></script>
+<script src="js/trade/orders.js?v=27"></script>
+<script src="js/trade/dca.js?v=27"></script>
+<script src="js/ui/views.js?v=27"></script>
+<script src="js/features/ledger.js?v=27"></script>
+<script src="js/charts/charts-core.js?v=27"></script>
+<script src="js/charts/charts-render.js?v=27"></script>
+<script src="js/features/card-history.js?v=27"></script>
+<script src="js/features/boar-scene.js?v=27"></script>
+<script src="js/features/boar-chart-fx.js?v=27"></script>
+<script src="js/features/boar-notifications.js?v=27"></script>
+<script src="js/ui/settings-bindings.js?v=27"></script>
+<script src="js/ai/gemini-advisor.js?v=27"></script>
+<script src="js/ui/numpad.js?v=27"></script>
+<script src="js/boot/boot.js?v=27"></script>
+<script src="js/ui/glow-fx.js?v=27"></script>
+<script src="js/main.js?v=27"></script>
+<script src="js/sim/sim-hub.js?v=27"></script>
+<script src="js/sim/alpaca-key-panel.js?v=27"></script>
+<script src="js/sim/live-intraday-monitor.js?v=27"></script>
 
 </body>
 </html>

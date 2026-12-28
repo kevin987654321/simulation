@@ -168,6 +168,7 @@
             happyTimer: 0,
             blinkTimer: 2.8,
             blinkDur: 0,
+            breathOrigin: performance.now() * 0.001,
             isSaving: false,
             onExited: null
         };
@@ -241,7 +242,7 @@
 
         function applyTransform(nowSec, bounceY, tilt) {
             if (!mover) return;
-            const breath = (st.mode === 'idle' && !st.isSaving) ? Math.sin(nowSec * 2.8) * 0.024 : 0;
+            const breath = (st.mode === 'idle' && !st.isSaving) ? Math.sin((nowSec - st.breathOrigin) * 2.8) * 0.024 : 0;
             const sx = st.visualFacing * st.stretchX * (1 - breath * 0.6);
             const sy = st.stretchY * (1 + breath);
             const tx = 50 + st.x;
@@ -476,7 +477,7 @@
             const next = !!saving;
             st.isSaving = next;
             if (next) {
-                if (st.mode !== 'offscreen' && !btn.classList.contains('boar-away')) {
+                if (st.mode !== 'offscreen' && !btn.classList.contains('boar-away') && !btn.classList.contains('notif-takeover')) {
                     st.happyTimer = 2.4;
                     st.vy = -190;
                     st.stretchX = 1.18;
@@ -527,9 +528,38 @@
         }
 
         function setNotifTakingOver(active) {
-            if (btn) btn.classList.toggle('notif-takeover', !!active);
-            if (perchBtn) perchBtn.classList.toggle('notif-takeover', !!active);
-            if (!active) syncPerchCue();
+            const takingOver = !!active;
+            if (!takingOver && btn && mover && !btn.classList.contains('boar-away')) {
+                // 🩹 交接回頂端小山豬前先同步歸零姿態、呼吸相位與描邊狀態，避免解除遮罩瞬間產生 1 幀閃爍或縮放跳動
+                const nowSec = performance.now() * 0.001;
+                st.mode = 'idle';
+                st.x = 0;
+                st.facing = 1;
+                st.visualFacing = 1;
+                st.hopY = 0;
+                st.vy = 0;
+                st.stretchX = 1;
+                st.stretchY = 1;
+                st.happyTimer = 0;
+                st.blinkDur = 0;
+                st.breathOrigin = nowSec;
+                [headPath, bodyPath].forEach(p => {
+                    if (!p) return;
+                    p.style.strokeDasharray = '';
+                    p.style.strokeDashoffset = '';
+                    p.style.animation = '';
+                });
+                if (eyeEl && eyeHappyEl) {
+                    eyeHappyEl.style.display = 'none';
+                    eyeEl.style.display = 'block';
+                    eyeEl.setAttribute('transform', 'translate(36.5, 43) scale(1, 1) translate(-36.5, -43)');
+                }
+                applyTransform(nowSec, 0, 0);
+                if (window.innerWidth <= 768) ensureRaf();
+            }
+            if (btn) btn.classList.toggle('notif-takeover', takingOver);
+            if (perchBtn) perchBtn.classList.toggle('notif-takeover', takingOver);
+            if (!takingOver) syncPerchCue();
         }
 
         function getFrontFootViewport() {

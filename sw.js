@@ -24,8 +24,8 @@
 // 就會自動拿到最新版，不需要每次都升版。
 // ============================================================
 
-// v25：修正長按互動區小山豬儲存時頂端小山豬提早於 0.65s 進場造成雙小山豬，並改以原畫布精準擷取數值軸／時間軸圖層達成 0px 位移。
-const CACHE_VERSION = 'v25';
+// v27：修正彈出通知結束後頂端小山豬短暫閃爍，並新增主頁個人／個股圖表時間區間獨立設定頁（預設 5 格可切 6 格，自訂 1–99 D/W/M/Y 與 All）。
+const CACHE_VERSION = 'v27';
 const CACHE_NAME = `acorntrade-shell-${CACHE_VERSION}`;
 
 // 需要「一律先嘗試網路、失敗才退回快取」的資源（PWA 啟動頁本身＋自 index.html 拆出的樣式與程式模組）。
@@ -60,6 +60,7 @@ const NETWORK_FIRST = [
     './js/account/cloud-sync.js',
     './js/account/qr-login.js',
     './js/account/accounts.js',
+    './js/features/chart-ranges.js',
     './js/core/app-data.js',
     './js/features/reports.js',
     './js/core/ledger-recalc.js',

@@ -618,11 +618,18 @@
         if (showNav) {
             const titleEl = document.getElementById("main-chart-title");
             let cutoff = 0; const now = Date.now();
-            if (currentRange === '1D') cutoff = now - 86400000; 
-            else if (currentRange === '1W') cutoff = now - 86400000 * 7; 
-            else if (currentRange === '1M') cutoff = now - 86400000 * 30; 
-            else if (currentRange === '3M') cutoff = now - 86400000 * 90; 
-            else if (currentRange === '1Y') cutoff = now - 86400000 * 365;
+            const isIntradayNav = (window.ChartRangeConfig && typeof window.ChartRangeConfig.isIntradayRange === 'function')
+                ? window.ChartRangeConfig.isIntradayRange(currentRange)
+                : (currentRange === '1D');
+            if (window.ChartRangeConfig && typeof window.ChartRangeConfig.getRangeCutoffMs === 'function') {
+                cutoff = window.ChartRangeConfig.getRangeCutoffMs(currentRange, now);
+            } else {
+                if (currentRange === '1D') cutoff = now - 86400000;
+                else if (currentRange === '1W') cutoff = now - 86400000 * 7;
+                else if (currentRange === '1M') cutoff = now - 86400000 * 30;
+                else if (currentRange === '3M') cutoff = now - 86400000 * 90;
+                else if (currentRange === '1Y') cutoff = now - 86400000 * 365;
+            }
 
             let fLabels = [], fData = [], fTimestamps = [];
             if (state.navHistory && state.navHistory.timestamps) {
@@ -630,7 +637,7 @@
                     if (state.navHistory.timestamps[i] >= cutoff) { 
                         let d = new Date(state.navHistory.timestamps[i]);
                         // NAV圖表也同步1D只顯示時間，其餘yy/mm/dd的格式
-                        let label = currentRange === '1D' 
+                        let label = isIntradayNav
                             ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
                             : `${String(d.getFullYear()).slice(-2)}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
                         fLabels.push(label); 
@@ -642,7 +649,7 @@
             if (fData.length === 0 && state.navHistory && state.navHistory.data && state.navHistory.data.length > 0) {
                 let lastVal = state.navHistory.data[state.navHistory.data.length - 1]; 
                 let lastTs = (state.navHistory.timestamps && state.navHistory.timestamps.length > 0) ? state.navHistory.timestamps[state.navHistory.timestamps.length - 1] : now;
-                fLabels = [currentRange === '1D' ? '00:00' : 'Start', 'Now']; 
+                fLabels = [isIntradayNav ? '00:00' : 'Start', 'Now']; 
                 fData = [lastVal, lastVal];
                 fTimestamps = [lastTs, now];
             } else if (fData.length === 1) { 

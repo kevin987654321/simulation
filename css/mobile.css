@@ -81,7 +81,7 @@
                 background: transparent;
                 border: none;
                 padding: 0 0 0 8px;
-                margin-right: -2px;
+                margin-right: calc(100vw * 17 / 375 - 20px);
                 height: 100%;
                 display: flex;
                 align-items: flex-end;
@@ -92,7 +92,6 @@
                 -webkit-touch-callout: none;
                 -webkit-user-select: none;
                 user-select: none;
-                transition: opacity 0.12s ease;
             }
             .mobile-header-logo-btn:focus { outline: none; }
             .mobile-header-logo-btn.boar-away { opacity: 0; pointer-events: none; }
@@ -103,7 +102,7 @@
                 height: calc(100vw * 44 / 375);
                 max-width: 52px;
                 max-height: 52px;
-                margin-bottom: calc(100vw * -7.2 / 375);
+                margin-bottom: calc(100vw * -6.67 / 375 - 1px);
                 overflow: visible;
                 pointer-events: none;
                 -webkit-touch-callout: none;
@@ -1531,7 +1530,7 @@
                 display: block;
                 width: 100%;
                 height: auto;
-                aspect-ratio: 375 / 210;
+                aspect-ratio: 375 / 236;
             }
             .bn-preview-foot {
                 padding: 11px 13px 12px;
@@ -1631,6 +1630,24 @@
             .bn-style-chip.scenario-chip.previewing {
                 border-color: rgba(255, 255, 255, 0.45);
                 background: rgba(255, 255, 255, 0.05);
+            }
+            .bn-chip-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                gap: 6px;
+            }
+            .bn-chip-glyph {
+                width: 15px;
+                height: 15px;
+                color: rgba(255, 255, 255, 0.52);
+                flex-shrink: 0;
+                transition: color 0.16s ease;
+            }
+            .bn-style-chip.active .bn-chip-glyph,
+            .bn-style-chip.scenario-chip.previewing .bn-chip-glyph {
+                color: rgba(255, 255, 255, 0.92);
             }
             .bn-chip-num {
                 font-size: 10px;

@@ -120,27 +120,61 @@
     }
     window.repositionTfActiveBg = repositionTfActiveBg;
 
+    let navCurrentRange = '1M', stockCurrentRange = '1M';
+    let navCurrentSlotIdx = -1, stockCurrentSlotIdx = -1, mCurrentSlotIdx = -1;
+
+    function resolveActiveSlotForMode(slots, preferredLabel, preferredIdx) {
+        if (!Array.isArray(slots) || slots.length === 0) return { idx: 0, label: '1M' };
+        if (preferredIdx >= 0 && preferredIdx < slots.length && slots[preferredIdx].label === preferredLabel) {
+            return { idx: preferredIdx, label: slots[preferredIdx].label };
+        }
+        const byLabel = slots.findIndex((b) => b.label === preferredLabel);
+        if (byLabel >= 0) return { idx: byLabel, label: slots[byLabel].label };
+        if (preferredIdx >= 0 && preferredIdx < slots.length) {
+            return { idx: preferredIdx, label: slots[preferredIdx].label };
+        }
+        const fallbackIdx = Math.max(0, Math.min(slots.length - 1, slots.findIndex((b) => b.label === '1M')));
+        return { idx: fallbackIdx >= 0 ? fallbackIdx : 0, label: slots[fallbackIdx >= 0 ? fallbackIdx : 0].label };
+    }
+
     function updateTimeframeButtons() {
-        const type = document.getElementById("cfg-chart-type").value;
-        const interval = document.getElementById("cfg-kline-interval").value;
         const isNav = desktopChartMode === 'NAV';
-        // 📊 個股走勢圖即使設定為K線圖，只要對標比較功能已啟用（會強制暫時改用一般折線圖疊圖比較），
-        // 時間範圍選項也要跟著改成一般折線圖的 1D~All，而非K線週期限定的選項
-        const stockBenchmarkActive = !!selectedBenchmark && benchmarkHistData.prices.length > 1 && stockHistData.prices && stockHistData.prices.length > 1;
+        const hasCfg = !!(window.ChartRangeConfig && typeof window.ChartRangeConfig.getActiveSlots === 'function');
 
-        // 1. Desktop / Main Dashboard buttons (tf-group)
-        let deskBtns = (isNav || type === 'LINE' || stockBenchmarkActive) ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][interval];
-        if (!deskBtns.find(b => b.label === currentRange)) currentRange = deskBtns[0].label;
-        
-        document.getElementById('tf-group').innerHTML = `<div class="tf-active-bg" id="tf-active-bg"></div>` + 
-            deskBtns.map(b => `<button type="button" class="tf-btn ${b.label === currentRange ? 'active' : ''}" data-label="${b.label}">${b.label}</button>`).join('');
+        // 1. 主頁圖表時間區間（個人圖表 NAV 與個股圖表 STOCK 各自獨立 5 或 6 格自訂區間）
+        const deskBtns = hasCfg
+            ? window.ChartRangeConfig.getActiveSlots(isNav ? 'NAV' : 'STOCK')
+            : RANGE_MAP['LINE'].slice(0, 5);
+        const curSavedLabel = isNav ? navCurrentRange : stockCurrentRange;
+        const curSavedIdx = isNav ? navCurrentSlotIdx : stockCurrentSlotIdx;
+        const resolvedDesk = resolveActiveSlotForMode(deskBtns, curSavedLabel, curSavedIdx);
+        currentRange = resolvedDesk.label;
+        if (isNav) {
+            navCurrentRange = resolvedDesk.label;
+            navCurrentSlotIdx = resolvedDesk.idx;
+        } else {
+            stockCurrentRange = resolvedDesk.label;
+            stockCurrentSlotIdx = resolvedDesk.idx;
+        }
 
-        // 2. Mobile Trade Panel buttons (m-tf-group) 
-        // Always depends on user KLINE setting, regardless of Dashboard's NAV mode
-        let mobBtns = (type === 'LINE' || stockBenchmarkActive) ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][interval];
-        if (!mobBtns.find(b => b.label === mCurrentRange)) mCurrentRange = mobBtns[0].label;
-        
-        document.getElementById('m-tf-group').innerHTML = mobBtns.map(b => `<button type="button" class="tf-btn ${b.label === mCurrentRange ? 'active' : ''}" data-label="${b.label}" style="padding:3px 6px;">${b.label}</button>`).join('');
+        const tfGroupEl = document.getElementById('tf-group');
+        if (tfGroupEl) {
+            tfGroupEl.innerHTML = `<div class="tf-active-bg" id="tf-active-bg"></div>` +
+                deskBtns.map((b, idx) => `<button type="button" class="tf-btn ${idx === resolvedDesk.idx ? 'active' : ''}" data-label="${b.label}" data-slot-idx="${idx}">${b.label}</button>`).join('');
+        }
+
+        // 2. 手機下單櫃檯走勢圖（個股）：同步套用「個股圖表」自訂區間
+        const mobBtns = hasCfg
+            ? window.ChartRangeConfig.getActiveSlots('STOCK')
+            : RANGE_MAP['LINE'].slice(0, 5);
+        const resolvedMob = resolveActiveSlotForMode(mobBtns, mCurrentRange, mCurrentSlotIdx);
+        mCurrentRange = resolvedMob.label;
+        mCurrentSlotIdx = resolvedMob.idx;
+
+        const mTfGroupEl = document.getElementById('m-tf-group');
+        if (mTfGroupEl) {
+            mTfGroupEl.innerHTML = mobBtns.map((b, idx) => `<button type="button" class="tf-btn ${idx === resolvedMob.idx ? 'active' : ''}" data-label="${b.label}" data-slot-idx="${idx}" style="padding:3px 6px;">${b.label}</button>`).join('');
+        }
 
         attachTfListeners();
     }
@@ -159,10 +193,13 @@
                     window.BoarChartFX.startTimeframeTransition(prevRange, nextRange);
                 }
                 currentRange = nextRange;
-                
                 if (desktopChartMode === 'NAV') {
+                    navCurrentRange = nextRange;
+                    navCurrentSlotIdx = index;
                     renderAllCharts(false);
                 } else {
+                    stockCurrentRange = nextRange;
+                    stockCurrentSlotIdx = index;
                     fetchStockHistoryData(currentTicker, false);
                 }
                 // 📊 時間區段變動時，若已選擇對標基準，同步重新抓取對應區間的指數資料（NAV／個股走勢模式皆適用）
@@ -179,11 +216,12 @@
         }
 
         const mTfBtns = Array.from(document.querySelectorAll('#m-tf-group .tf-btn'));
-        mTfBtns.forEach(btn => {
+        mTfBtns.forEach((btn, index) => {
             btn.addEventListener('click', () => {
                 mTfBtns.forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 mCurrentRange = btn.dataset.label;
+                mCurrentSlotIdx = index;
                 
                 fetchStockHistoryData(currentTicker, true);
             });
@@ -388,6 +426,9 @@
         if (typeof updateBaseCurrencyUI === 'function') updateBaseCurrencyUI();
         const autoSyncEl = document.getElementById("cfg-auto-sync-enable"); if (autoSyncEl) autoSyncEl.checked = AUTO_SYNC_ENABLED;
         updateTimeframeButtons();
+        if (window.ChartRangeConfig && typeof window.ChartRangeConfig.updateSettingsSummary === 'function') {
+            window.ChartRangeConfig.updateSettingsSummary();
+        }
         initTimeMachineDefault(); renderRecentTickers(); renderCards();
         renderPendingLimitOrders();
         renderDcaPlansList();

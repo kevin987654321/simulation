@@ -181,21 +181,48 @@
         return { prices: outPrices, ohlc: outOhlc, timestamps: outTimestamps };
     }
     // 依時間區間決定圖表下方的標籤格式：1D 只顯示時間，其餘顯示日期（跟原本的格式規則一致）
-    function formatChartLabelForRange(tsMs, range) {
+    function formatChartLabelForRange(tsMs, rangeOrIsIntraday) {
         const d = new Date(tsMs);
-        return range === '1d'
+        const isIntraday = (typeof rangeOrIsIntraday === 'boolean')
+            ? rangeOrIsIntraday
+            : (rangeOrIsIntraday === '1d' || rangeOrIsIntraday === '1D' || (window.ChartRangeConfig && window.ChartRangeConfig.isIntradayRange(rangeOrIsIntraday)));
+        return isIntraday
             ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
             : `${String(d.getFullYear()).slice(-2)}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function trimSeriesToLastTradingDays(data, maxTradingDays) {
+        if (!maxTradingDays || maxTradingDays <= 0 || !data || !data.timestamps || data.timestamps.length === 0) return data;
+        const distinctDays = [];
+        const dayKeyOf = (ms) => {
+            const d = new Date(ms);
+            return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+        };
+        for (let i = data.timestamps.length - 1; i >= 0; i--) {
+            const k = dayKeyOf(data.timestamps[i]);
+            if (distinctDays[distinctDays.length - 1] !== k && !distinctDays.includes(k)) {
+                distinctDays.push(k);
+                if (distinctDays.length >= maxTradingDays) break;
+            }
+        }
+        const keepSet = new Set(distinctDays);
+        let startIdx = 0;
+        for (let i = 0; i < data.timestamps.length; i++) {
+            if (keepSet.has(dayKeyOf(data.timestamps[i]))) { startIdx = i; break; }
+        }
+        if (startIdx <= 0) return data;
+        return {
+            prices: data.prices.slice(startIdx),
+            ohlc: data.ohlc.slice(startIdx),
+            timestamps: data.timestamps.slice(startIdx),
+            rawBars: data.rawBars ? data.rawBars.slice(startIdx) : [],
+            meta: data.meta,
+            interval: data.interval
+        };
+    }
+
     // 📐 折線圖固定要湊滿 100 個「真實」節點，跟 K 線圖完全分開處理：
-    // K 線圖沿用最上面 range/intervalStr 算出來、跟原本一模一樣的組合去抓資料，不做任何額外處理。
-    // 折線圖則不共用這次 fetch——另外用自己的頻率設定獨立打 Yahoo API，而且不只試一種頻率：
-    // 🩹 同一檔股票在同一個頻率下，Yahoo 實際回傳的「有效」資料點常常比理論值少很多（開高低收有缺值、
-    // 盤前盤後被濾掉、該頻率的資料保留天數不夠長等等原因都可能發生，光憑經驗猜一個頻率不夠可靠）。
-    // 所以改成「依序多試幾種頻率，哪個抓到的真實資料點最多就用哪個」，一旦某個頻率就已經湊到 100 筆以上
-    // 真實資料就提早停止，避免每次都要試完整條頻率鏈；抓到的真實資料越多，之後「最近鄰」取樣（見
-    // resampleTo100Nodes）挑出來的 100 個節點就越不容易重複，平坦的階梯感也會跟著大幅減少。
+    // K 線圖沿用對應週期鏈抓資料；折線圖依時間區間動態挑選高密度頻率鏈，一旦湊滿 100 筆即停止。
     const LINE_CHART_INTERVAL_CHAIN = {
         '1d':  ['1m', '2m', '5m'],
         '5d':  ['1m', '2m', '5m', '15m'],
@@ -203,10 +230,14 @@
         '3mo': ['30m', '60m', '1d'],
         '1y':  ['60m', '1d'],
         '5y':  ['1d', '1wk'],
-        'max': ['1wk', '1mo'],
+        'max': ['1wk', '1d', '1mo'],
     };
-    async function fetchLineChartRaw(ticker, range, intervalStr) {
-        const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=${intervalStr}`)}`;
+    async function fetchLineChartRaw(ticker, querySpecOrRange, intervalStr) {
+        const queryParams = (typeof querySpecOrRange === 'object' && querySpecOrRange && querySpecOrRange.queryParams)
+            ? querySpecOrRange.queryParams
+            : `range=${querySpecOrRange}`;
+        const trimDays = (typeof querySpecOrRange === 'object' && querySpecOrRange) ? (querySpecOrRange.trimToTradingDays || 0) : 0;
+        const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?${queryParams}&interval=${intervalStr}`)}`;
         const res = await fetch(proxyUrl, { cache: "no-store" });
         const json = await res.json();
         const result = json && json.chart && json.chart.result && json.chart.result[0];
@@ -222,33 +253,36 @@
             ts.push(timestamps[i] * 1000);
             rawBars.push({ tSec: timestamps[i], o, h, l, c });
         }
-        return { prices, ohlc, timestamps: ts, rawBars, meta: result.meta || null, interval: intervalStr };
+        const out = { prices, ohlc, timestamps: ts, rawBars, meta: result.meta || null, interval: intervalStr };
+        return trimDays > 0 ? trimSeriesToLastTradingDays(out, trimDays) : out;
     }
     // 🩹 記住每個「代號＋時間區間」組合最後一次找到、資料最密的那個頻率：
-    // fetchStockHistoryData 每 8 秒的報價輪詢都會重新呼叫這裡，如果每次都重新把整條頻率鏈試一遍，
-    // 等於把原本 1 次的 API 請求變成最多 4 次，且每 8 秒重複發生——不但沒必要，也容易踩到 Yahoo／代理的
-    // 流量限制而讓某些頻率請求失敗。改成只有第一次遇到「新的代號＋時間區間組合」才試整條鏈找出最佳頻率，
-    // 之後同一組合的後續刷新只用已經驗證過的那個頻率打一次 API。
+    // fetchStockHistoryData 每 8 秒的報價輪詢都會重新呼叫這裡，只有首次遇到新的組合才試整條鏈。
     const lineChartBestIntervalCache = {};
-    async function fetchLineChartData(ticker, range, seriesKey, animate) {
-        const cacheKey = `${ticker}|${range}`;
-        const chain = LINE_CHART_INTERVAL_CHAIN[range] || ['1d'];
+    async function fetchLineChartData(ticker, rangeLabelOrSpec, seriesKey, animate) {
+        const qSpec = (typeof rangeLabelOrSpec === 'object' && rangeLabelOrSpec && rangeLabelOrSpec.queryParams)
+            ? rangeLabelOrSpec
+            : (window.ChartRangeConfig ? window.ChartRangeConfig.buildYahooRangeQuery(rangeLabelOrSpec) : { label: String(rangeLabelOrSpec), queryParams: `range=${rangeLabelOrSpec}`, isIntraday: rangeLabelOrSpec === '1d', trimToTradingDays: 0, yahooRangeKey: String(rangeLabelOrSpec) });
+        const cacheKey = `${ticker}|${qSpec.label}`;
+        const chain = (window.ChartRangeConfig && typeof window.ChartRangeConfig.getLineIntervalChain === 'function')
+            ? window.ChartRangeConfig.getLineIntervalChain(qSpec.label)
+            : (LINE_CHART_INTERVAL_CHAIN[qSpec.yahooRangeKey] || ['1d']);
         let best = { prices: [], ohlc: [], timestamps: [], rawBars: [], meta: null, interval: chain[0] };
         const knownGoodInterval = lineChartBestIntervalCache[cacheKey];
 
         if (knownGoodInterval) {
-            try { best = await fetchLineChartRaw(ticker, range, knownGoodInterval); } catch (e) {}
+            try { best = await fetchLineChartRaw(ticker, qSpec, knownGoodInterval); } catch (e) {}
             if (ticker !== currentTicker) return;
         }
-        const sufficient = (range === '1d') ? (best.prices.length > 0) : (best.prices.length >= 100);
+        const sufficient = qSpec.isIntraday ? (best.prices.length > 0) : (best.prices.length >= 100);
         if (!sufficient) {
             for (const interval of chain) {
                 if (interval === knownGoodInterval) continue; // 剛剛已經試過這個頻率了
                 try {
-                    const data = await fetchLineChartRaw(ticker, range, interval);
+                    const data = await fetchLineChartRaw(ticker, qSpec, interval);
                     if (ticker !== currentTicker) return; // 競速保護：等待期間已切換代號，這批（含之後還沒抓完的）都作廢
                     if (data.prices.length > best.prices.length) { best = data; lineChartBestIntervalCache[cacheKey] = interval; }
-                    if (range === '1d' && data.prices.length > 0) break; // 1D 優先使用 1 分 K，一旦取得即停止，不降級為粗頻率
+                    if (qSpec.isIntraday && data.prices.length > 0) break; // 1D 優先使用 1 分 K，一旦取得即停止，不降級為粗頻率
                     if (best.prices.length >= 100) break; // 其餘天期已湊到至少 100 筆真實資料即停止
                 } catch (e) { /* 這個頻率抓不到或抓失敗，換下一個試試看 */ }
             }
@@ -256,7 +290,7 @@
         if (best.prices.length === 0) return;
 
         let finalPrices, finalLabels, finalOhlc, finalTimestamps;
-        if (range === '1d' && window.IntradaySessionUtils) {
+        if (qSpec.isIntraday && window.IntradaySessionUtils) {
             const stepSec = window.IntradaySessionUtils.intervalToSec(best.interval || '1m');
             const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(best.rawBars, stepSec, ticker, best.meta);
             finalPrices = aligned.prices;
@@ -266,7 +300,7 @@
         } else {
             const resampled = resampleTo100Nodes(best.timestamps, best.prices, best.ohlc);
             finalPrices = resampled.prices;
-            finalLabels = resampled.timestamps.map(t => formatChartLabelForRange(t, range));
+            finalLabels = resampled.timestamps.map(t => formatChartLabelForRange(t, qSpec.isIntraday));
             finalOhlc = resampled.ohlc;
             finalTimestamps = resampled.timestamps;
         }
@@ -286,105 +320,105 @@
         const type = document.getElementById("cfg-chart-type").value;
         const klineInterval = document.getElementById("cfg-kline-interval").value;
         const isNav = desktopChartMode === 'NAV';
-        
-        let range, intervalStr;
 
-        // 獨立判斷當前活躍的視圖並獲取正確的圖表配置
+        // 獨立判斷當前活躍的視圖並獲取正確的圖表區間（支援 1–99 D/W/M/Y 與 All）
         const isMobileTradeView = window.innerWidth <= 768 && document.getElementById('view-mobile-trade').classList.contains('active');
-        let targetRangeLabel = isMobileTradeView ? mCurrentRange : currentRange;
-        
-        let activeBtns = isMobileTradeView ? 
-            ((type === 'LINE') ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][klineInterval]) : 
-            ((isNav || type === 'LINE') ? RANGE_MAP['LINE'] : RANGE_MAP['KLINE'][klineInterval]);
-            
-        const config = activeBtns.find(b => b.label === targetRangeLabel) || activeBtns[0];
-        range = config.range;
-        intervalStr = (activeBtns === RANGE_MAP['LINE']) ? config.interval : klineInterval;
+        const targetRangeLabel = isMobileTradeView ? mCurrentRange : currentRange;
+        const qSpec = (window.ChartRangeConfig && typeof window.ChartRangeConfig.buildYahooRangeQuery === 'function')
+            ? window.ChartRangeConfig.buildYahooRangeQuery(targetRangeLabel)
+            : { label: targetRangeLabel || '1M', queryParams: 'range=1mo', isIntraday: targetRangeLabel === '1D', trimToTradingDays: 0, approxDays: 30, yahooRangeKey: '1mo' };
 
-        // 🩹 用來判斷「這次抓到的是不是跟上次同一批資料」的識別鍵：代號＋時間區間＋K線週期＋NAV/個股模式。
-        // 每 8 秒的報價輪詢會重新呼叫這個函式刷新最新價格，但範圍設定通常沒變——這種情況不該重置使用者正在操作的縮放範圍，
-        // 只有代號、時間區間、K線週期、NAV/個股模式真的改變（使用者主動切換）時才需要重置縮放。
-        const seriesKey = `${ticker}|${range}|${intervalStr}|${isNav ? 'NAV' : 'STOCK'}`;
+        const klineChain = (window.ChartRangeConfig && typeof window.ChartRangeConfig.getKlineIntervalChain === 'function')
+            ? window.ChartRangeConfig.getKlineIntervalChain(klineInterval, qSpec.label)
+            : [klineInterval];
+        const primaryInterval = (type === 'LINE') ? 'line' : klineChain[0];
 
-        // 🎮 演練期間：不打真實 Yahoo API，改用「選定歷史日期為界」重新組出這個 range/interval 的資料，
-        // 1D 用當天已模擬揭露到目前時間點的分鐘K；其餘天期（1W/1M/1Y…）一律只抓「模擬今天」以前的歷史資料，
-        // 並在最後補上一根用「今天已揭露的分鐘資料」聚合出的即時未完成K，避免任何長天期圖表提早洩漏未來走勢。
-        if (drillActive) { await drillRenderChartFromCandles(ticker, range, intervalStr, seriesKey, animate, type); return; }
+        // 🩹 識別鍵：代號＋自訂時間區間標籤＋實際K線週期＋NAV/個股模式
+        const seriesKey = `${ticker}|${qSpec.label}|${primaryInterval}|${isNav ? 'NAV' : 'STOCK'}`;
 
-        // 📐 折線圖跟 K 線圖邏輯完全分離：折線圖不用這裡抓到的資料，改成呼叫 fetchLineChartData()
-        if (type === 'LINE') { await fetchLineChartData(ticker, range, seriesKey, animate); return; }
+        // 🎮 演練期間：不打真實 Yahoo API，改用「選定歷史日期為界」重新組出這個區間的資料
+        if (drillActive) { await drillRenderChartFromCandles(ticker, qSpec.label, primaryInterval === 'line' ? '1d' : primaryInterval, seriesKey, animate, type); return; }
 
-        // 以下是 K 線圖的抓取邏輯
+        // 📐 折線圖跟 K 線圖邏輯完全分離：折線圖呼叫 fetchLineChartData()
+        if (type === 'LINE') { await fetchLineChartData(ticker, qSpec, seriesKey, animate); return; }
+
+        // 以下是 K 線圖的抓取邏輯（支援所有自訂天期，若使用者設定之 K 線週期超出 Yahoo 允許跨度則自動平滑降階）
         try {
-            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=${intervalStr}`)}`;
-            const res = await fetch(proxyUrl, { cache: "no-store" }); 
-            const json = await res.json(), result = json.chart.result[0];
-            // 🩹 修復：若使用者在這次歷史資料 fetch 等待期間已切換到其他代號，此回應已經過期，
-            // 不應再覆寫 stockHistData 蓋掉新代號的圖表（競速/race condition）。
-            if (ticker !== currentTicker) return;
-            const timestamps = result.timestamp || [], quote = result.indicators.quote[0];
-            const closes = quote.close || [], opens = quote.open || [], highs = quote.high || [], lows = quote.low || [];
-            
-            let arrPrices = [], arrLabels = [], arrOHLC = [], arrTimestamps = [], rawBars = [];
-            for(let i = 0; i < timestamps.length; i++) {
-                if (closes[i] !== null && closes[i] !== undefined) {
-                    let o = opens[i] !== null ? opens[i] : closes[i];
-                    let h = highs[i] !== null ? highs[i] : closes[i];
-                    let l = lows[i] !== null ? lows[i] : closes[i];
-                    arrPrices.push(closes[i]); 
-                    arrOHLC.push({ o, h, l, c: closes[i] });
-                    arrTimestamps.push(timestamps[i] * 1000);
-                    rawBars.push({ tSec: timestamps[i], o, h, l, c: closes[i] });
-
-                    const d = new Date(timestamps[i] * 1000);
-                    if (range === '1d') {
-                        arrLabels.push(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
-                    } else {
-                        arrLabels.push(`${String(d.getFullYear()).slice(-2)}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`);
+            let fetched = null;
+            for (const candInterval of klineChain) {
+                try {
+                    const data = await fetchLineChartRaw(ticker, qSpec, candInterval);
+                    if (ticker !== currentTicker) return;
+                    if (data.prices.length > 0) {
+                        fetched = data;
+                        // 1D 或至少有 2 根有效 K 棒即採用；只有 1 根時繼續嘗試較細週期以畫出完整走勢
+                        if (qSpec.isIntraday || data.prices.length >= 2) break;
                     }
-                }
+                } catch (e) {}
             }
-            if (arrPrices.length > 0) { 
-                const validForRsi = arrPrices.slice();
-                if (range === '1d' && window.IntradaySessionUtils) {
-                    const stepSec = window.IntradaySessionUtils.intervalToSec(intervalStr);
-                    const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(rawBars, stepSec, ticker, result.meta || null);
-                    arrPrices = aligned.prices;
-                    arrLabels = aligned.labels;
-                    arrOHLC = aligned.ohlc;
-                    arrTimestamps = aligned.timestamps;
-                }
-                const isNewSeries = stockHistData._seriesKey !== seriesKey;
-                stockHistData._seriesKey = seriesKey;
-                stockHistData.prices = arrPrices; 
-                stockHistData.labels = arrLabels; 
-                stockHistData.ohlc = arrOHLC; 
-                stockHistData.timestamps = arrTimestamps;
-                updateRSIDisplay(validForRsi); 
-                if (isNewSeries) {
-                    resetChartZoom(navChart);
-                    resetChartZoom(mobileChart);
-                }
-                renderAllCharts(animate); 
+            if (ticker !== currentTicker || !fetched || fetched.prices.length === 0) return;
+
+            let arrPrices = fetched.prices.slice();
+            let arrOHLC = fetched.ohlc.slice();
+            let arrTimestamps = fetched.timestamps.slice();
+            let arrLabels = arrTimestamps.map(t => formatChartLabelForRange(t, qSpec.isIntraday));
+
+            const validForRsi = arrPrices.slice();
+            if (qSpec.isIntraday && window.IntradaySessionUtils) {
+                const stepSec = window.IntradaySessionUtils.intervalToSec(fetched.interval || primaryInterval);
+                const aligned = window.IntradaySessionUtils.alignBarsToIntradayGrid(fetched.rawBars, stepSec, ticker, fetched.meta || null);
+                arrPrices = aligned.prices;
+                arrLabels = aligned.labels;
+                arrOHLC = aligned.ohlc;
+                arrTimestamps = aligned.timestamps;
             }
+            const isNewSeries = stockHistData._seriesKey !== seriesKey;
+            stockHistData._seriesKey = seriesKey;
+            stockHistData.prices = arrPrices;
+            stockHistData.labels = arrLabels;
+            stockHistData.ohlc = arrOHLC;
+            stockHistData.timestamps = arrTimestamps;
+            updateRSIDisplay(validForRsi);
+            if (isNewSeries) {
+                resetChartZoom(navChart);
+                resetChartZoom(mobileChart);
+            }
+            renderAllCharts(animate);
         } catch(err) {}
     }
 
-    // 演練「1W/1M/3M/6M/1Y/2Y/5Y/All」等長天期圖表：把 Yahoo 的 range= 相對「現在」語意，
-    // 改成明確的 period1/period2，邊界訂在「模擬今天」的 00:00（不含今天，今天的走勢改用當天已揭露的
-    // 模擬分鐘資料另外聚合接上去，見 drillFetchHistoryForChart），避免不小心把模擬未來的走勢提早畫出來。
+    // 演練長天期圖表：把任意自訂時間區間（1–99 D/W/M/Y、All）轉為明確的 period1/period2，
+    // 邊界訂在「模擬今天」的 00:00，避免提早洩漏模擬未來走勢。
     const DRILL_RANGE_LOOKBACK_DAYS = { '5d': 12, '1mo': 35, '3mo': 100, '6mo': 200, '1y': 400, '2y': 760, '5y': 1900, 'max': 8000 };
-    function drillPeriodBoundsForRange(range, simDate) {
+    function drillPeriodBoundsForRange(rangeLabel, simDate) {
         const end = new Date(simDate); end.setHours(0, 0, 0, 0);
+        if (window.ChartRangeConfig && typeof window.ChartRangeConfig.getRangeCutoffMs === 'function') {
+            const parsed = window.ChartRangeConfig.parseRangeLabel(rangeLabel);
+            if (parsed) {
+                if (parsed.unit === 'All') {
+                    const startAll = new Date(end);
+                    startAll.setDate(startAll.getDate() - 8000);
+                    return { p1: Math.floor(startAll.getTime() / 1000), p2: Math.floor(end.getTime() / 1000) };
+                }
+                let startMs = window.ChartRangeConfig.getRangeCutoffMs(parsed, end.getTime());
+                if (parsed.unit === 'D' && parsed.value <= 6) {
+                    startMs = end.getTime() - (Math.ceil(parsed.value * 1.65) + 4) * 86400000;
+                }
+                return { p1: Math.max(0, Math.floor(startMs / 1000)), p2: Math.floor(end.getTime() / 1000) };
+            }
+        }
         const start = new Date(end);
-        start.setDate(start.getDate() - (DRILL_RANGE_LOOKBACK_DAYS[range] || 400));
+        start.setDate(start.getDate() - (DRILL_RANGE_LOOKBACK_DAYS[rangeLabel] || 400));
         return { p1: Math.floor(start.getTime() / 1000), p2: Math.floor(end.getTime() / 1000) };
     }
 
-    async function drillFetchHistoryForChart(ticker, range, intervalStr) {
+    async function drillFetchHistoryForChart(ticker, rangeLabel, intervalStr) {
         const simDate = getDrillCurrentDate();
+        const isIntraday = (window.ChartRangeConfig && typeof window.ChartRangeConfig.isIntradayRange === 'function')
+            ? window.ChartRangeConfig.isIntradayRange(rangeLabel)
+            : (rangeLabel === '1d' || rangeLabel === '1D');
 
-        if (range === '1d') {
+        if (isIntraday) {
             // 當天走勢：直接用「目前模擬時間」已揭露的分鐘K（不論實際抓到的是哪個頻率）
             // 🩹 simTime 尚未被 loadDrillDay() 設定前（開始演練/換日的極短暫瞬間），一律視為「還沒揭露任何資料」，
             // 絕對不能因為 simTime 是 null 就退回顯示「整天」——那等於提前洩漏當天全部走勢。
@@ -399,10 +433,11 @@
         }
 
         // 其餘天期：抓「模擬今天」以前的歷史日/週/月K
-        const { p1, p2 } = drillPeriodBoundsForRange(range, simDate);
+        const { p1, p2 } = drillPeriodBoundsForRange(rangeLabel, simDate);
+        const safeInterval = (intervalStr === '5m' || intervalStr === '15m') ? '1d' : intervalStr;
         let prices = [], ohlc = [], timestamps = [];
         try {
-            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?period1=${p1}&period2=${p2}&interval=${intervalStr}`)}`;
+            const proxyUrl = `${myProxy}${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?period1=${p1}&period2=${p2}&interval=${safeInterval}`)}`;
             const res = await fetch(proxyUrl, { cache: 'no-store' });
             const json = await res.json();
             const result = json && json.chart && json.chart.result && json.chart.result[0];
@@ -430,13 +465,16 @@
         return { prices, ohlc, timestamps };
     }
 
-    async function drillRenderChartFromCandles(ticker, range, intervalStr, seriesKey, animate, type) {
-        let { prices, ohlc, timestamps, drillInterval } = await drillFetchHistoryForChart(ticker, range, intervalStr);
+    async function drillRenderChartFromCandles(ticker, rangeLabel, intervalStr, seriesKey, animate, type) {
+        let { prices, ohlc, timestamps, drillInterval } = await drillFetchHistoryForChart(ticker, rangeLabel, intervalStr);
         if (ticker !== currentTicker || !drillActive) return; // 競速保護
+        const isIntraday = (window.ChartRangeConfig && typeof window.ChartRangeConfig.isIntradayRange === 'function')
+            ? window.ChartRangeConfig.isIntradayRange(rangeLabel)
+            : (rangeLabel === '1d' || rangeLabel === '1D');
         if (prices.length > 0) {
             const validForRsi = prices.slice();
             let labels;
-            if (range === '1d' && window.IntradaySessionUtils) {
+            if (isIntraday && window.IntradaySessionUtils) {
                 const rawBars = timestamps.map((tMs, idx) => ({
                     tSec: Math.floor(tMs / 1000),
                     o: ohlc[idx].o,
@@ -455,7 +493,7 @@
                     const resampled = resampleTo100Nodes(timestamps, prices, ohlc);
                     prices = resampled.prices; ohlc = resampled.ohlc; timestamps = resampled.timestamps;
                 }
-                labels = timestamps.map(t => formatChartLabelForRange(t, range));
+                labels = timestamps.map(t => formatChartLabelForRange(t, isIntraday));
             }
             const isNewSeries = stockHistData._seriesKey !== seriesKey;
             stockHistData._seriesKey = seriesKey;

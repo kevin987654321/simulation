@@ -907,10 +907,25 @@
 
         cancel();
 
-        const oldIdx = RANGE_ORDER.indexOf(oldRange);
-        const newIdx = RANGE_ORDER.indexOf(newRange);
-        const dir = (newIdx >= 0 && oldIdx >= 0) ? (newIdx > oldIdx ? 'larger' : 'smaller') : 'larger';
-        const stepDiff = (newIdx >= 0 && oldIdx >= 0) ? Math.abs(newIdx - oldIdx) : 1;
+        const parseDays = (lbl) => {
+            if (window.ChartRangeConfig && typeof window.ChartRangeConfig.getRangeApproxDays === 'function') {
+                return window.ChartRangeConfig.getRangeApproxDays(lbl);
+            }
+            const s = String(lbl || '').trim();
+            if (/^all$/i.test(s)) return Infinity;
+            const m = s.match(/^(\d{1,2})\s*([DWMY])$/i);
+            if (!m) return 30;
+            const v = parseInt(m[1], 10) || 1;
+            const u = m[2].toUpperCase();
+            return u === 'D' ? v : (u === 'W' ? v * 7 : (u === 'M' ? v * 30 : v * 365));
+        };
+        const oldDays = parseDays(oldRange);
+        const newDays = parseDays(newRange);
+        const dir = newDays >= oldDays ? 'larger' : 'smaller';
+        const finiteOld = Number.isFinite(oldDays) ? Math.max(1, oldDays) : 3650;
+        const finiteNew = Number.isFinite(newDays) ? Math.max(1, newDays) : 3650;
+        const ratio = Math.max(finiteOld, finiteNew) / Math.min(finiteOld, finiteNew);
+        const stepDiff = ratio >= 30 ? 4 : (ratio >= 8 ? 3 : (ratio >= 2.5 ? 2 : 1));
         const splitU = [0.56, 0.42, 0.32, 0.24][clamp(stepDiff - 1, 0, 3)];
         const startX = oldGeom.curve.startX;
         const endX = oldGeom.curve.endX;

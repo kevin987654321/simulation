@@ -123,10 +123,16 @@
         if(prevViewId === 'view-boar-notif' && id !== 'view-boar-notif' && window.BoarNotif && typeof window.BoarNotif.onLeaveView === 'function') {
             window.BoarNotif.onLeaveView();
         }
+        if(prevViewId === 'view-chart-ranges' && id !== 'view-chart-ranges' && window.ChartRangeConfig && typeof window.ChartRangeConfig.onLeaveView === 'function') {
+            window.ChartRangeConfig.onLeaveView();
+        }
         
         if(id === 'view-cards') { renderCards(); if (typeof window.onEnterCardsView === 'function') window.onEnterCardsView(); }
         if(id === 'view-dashboard' || id === 'view-mobile-trade') {
             fetchStockHistoryData(currentTicker, true);
+            if (id === 'view-dashboard' && typeof selectedBenchmark !== 'undefined' && selectedBenchmark && typeof fetchBenchmarkHistoryData === 'function') {
+                fetchBenchmarkHistoryData();
+            }
             if (id === 'view-dashboard' && typeof window.repositionTfActiveBg === 'function') {
                 requestAnimationFrame(() => window.repositionTfActiveBg(false));
                 setTimeout(() => window.repositionTfActiveBg(false), 340);
@@ -140,6 +146,7 @@
         if(id === 'view-fees') { refreshFeeSettingsUI(); }
         if(id === 'view-boar-splash' && window.BoarSplash && typeof window.BoarSplash.onEnterView === 'function') { window.BoarSplash.onEnterView(); }
         if(id === 'view-boar-notif' && window.BoarNotif && typeof window.BoarNotif.onEnterView === 'function') { window.BoarNotif.onEnterView(); }
+        if(id === 'view-chart-ranges' && window.ChartRangeConfig && typeof window.ChartRangeConfig.onEnterView === 'function') { window.ChartRangeConfig.onEnterView(); }
     }
 
     // 📱 手機版換頁滑動動畫本體：現在的頁面（prevSection）往左滑出，準備切換的頁面（targetSection）從右側滑入，
@@ -202,7 +209,10 @@
             if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
             const splashSec = document.getElementById('view-boar-splash');
             const notifSec = document.getElementById('view-boar-notif');
-            if ((splashSec && splashSec.classList.contains('active')) || (notifSec && notifSec.classList.contains('active'))) {
+            const rangesSec = document.getElementById('view-chart-ranges');
+            if ((splashSec && splashSec.classList.contains('active'))
+                || (notifSec && notifSec.classList.contains('active'))
+                || (rangesSec && rangesSec.classList.contains('active'))) {
                 switchView('view-settings', document.getElementById('menu-item-settings'));
                 return;
             }
