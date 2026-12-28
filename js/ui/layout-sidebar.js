@@ -245,16 +245,76 @@
     adaptTradeLayout(); window.addEventListener("resize", adaptTradeLayout);
 
     const sidebarEl = document.getElementById('sidebar'), overlayEl = document.getElementById('sidebar-overlay');
-    let sStartX = 0, sStartY = 0, sCurrentX = 0, sLastX = 0, sLastTs = 0, sVelocityX = 0;
+    let sStartX = 0, sStartY = 0, sCurrentX = 0, sLastX = 0, sLastTs = 0, sVelocityX = 0, sSmoothVelX = 0;
     let sIsDragging = false, sIsDetermined = false, sDragMode = null; // 'open' | 'close' | null
     let sGlideTimer = null, sMaterializeCleanupTimer = null, sRetractCleanupTimer = null;
     const SIDEBAR_WIDTH = 260, SWIPE_THRESHOLD = SIDEBAR_WIDTH * 0.25;
     const FULL_OPEN_ALPHA = 0.68;
     const GLASS_MAX_DRAG_ALPHA = +(FULL_OPEN_ALPHA * 0.80).toFixed(3); // 拉動過程背景變暗總量為完整展開的 80% (0.544)
     const BTN_OPEN_SLIDE_MS = 360;
-    const BTN_OPEN_HALFWAY_MS = Math.round(BTN_OPEN_SLIDE_MS * 0.5); // 展開過程到一半時（180ms）開始 0.35s 均勻填色與內容過渡
+    const BTN_OPEN_HALFWAY_MS = Math.round(BTN_OPEN_SLIDE_MS * 0.5); // 展開過程到一半時（180ms）開始平滑填色與內容過渡
+
+    // 🎚️ 手機版右滑展開防抖＋臨界阻尼延緩跟手平滑化參數
+    const SWIPE_JITTER_PX = 1.8;   // 防抖死區（px）：過濾手指微幅抖動
+    const SWIPE_FOLLOW_RATE = 12;  // 跟手追隨係數：溫和延緩尾隨手指
+    const SWIPE_MAX_SPEED = 1100;  // 最高均速上限（px/s）：防止突衝確保速度均勻
+
+    let sRawTargetX = 0, sFilteredTargetX = 0, sVisualX = 0, sVisualVel = 0;
+    let sDragRafId = null, sDragRafLastTs = 0;
+
+    function stopSidebarDragRaf() {
+        if (sDragRafId !== null) {
+            cancelAnimationFrame(sDragRafId);
+            sDragRafId = null;
+        }
+        sDragRafLastTs = 0;
+        sVisualVel = 0;
+    }
+
+    function renderSidebarDragFrame(xPx) {
+        const clamped = Math.max(0, Math.min(SIDEBAR_WIDTH, xPx));
+        const progress = clamped / SIDEBAR_WIDTH;
+        sidebarEl.style.transform = `translateX(${(clamped - SIDEBAR_WIDTH).toFixed(1)}px)`;
+        sidebarEl.classList.toggle('glass-ready', progress >= 0.92);
+        applyOverlaySlowDragVisual(progress, clamped);
+    }
+
+    function stepSidebarDragLoop(nowTs) {
+        if (sDragMode !== 'open' || !sIsDragging) {
+            sDragRafId = null;
+            return;
+        }
+        const dt = sDragRafLastTs ? Math.min(0.05, Math.max(0.001, (nowTs - sDragRafLastTs) / 1000)) : 0.016;
+        sDragRafLastTs = nowTs;
+
+        const diff = sFilteredTargetX - sVisualX;
+
+        if (Math.abs(diff) < 0.15 && Math.abs(sVisualVel) < 2) {
+            sVisualX = sFilteredTargetX;
+            sVisualVel = 0;
+        } else {
+            // 臨界阻尼速度追隨（kv = 4 * kp，阻尼比 ζ = 1.0 零過衝）＋ 最高均速上限，確保展開速度均勻平滑
+            let desiredVel = diff * SWIPE_FOLLOW_RATE;
+            if (desiredVel > SWIPE_MAX_SPEED) desiredVel = SWIPE_MAX_SPEED;
+            else if (desiredVel < -SWIPE_MAX_SPEED) desiredVel = -SWIPE_MAX_SPEED;
+            const velAlpha = 1 - Math.exp(-(SWIPE_FOLLOW_RATE * 4) * dt);
+            sVisualVel += (desiredVel - sVisualVel) * velAlpha;
+            sVisualX = Math.max(0, Math.min(SIDEBAR_WIDTH, sVisualX + sVisualVel * dt));
+        }
+
+        renderSidebarDragFrame(sVisualX);
+        sDragRafId = requestAnimationFrame(stepSidebarDragLoop);
+    }
+
+    function startSidebarDragRaf() {
+        if (sDragRafId === null) {
+            sDragRafLastTs = performance.now();
+            sDragRafId = requestAnimationFrame(stepSidebarDragLoop);
+        }
+    }
 
     function clearSidebarAnimTimers() {
+        stopSidebarDragRaf();
         if (sGlideTimer) { clearTimeout(sGlideTimer); sGlideTimer = null; }
         if (sMaterializeCleanupTimer) { clearTimeout(sMaterializeCleanupTimer); sMaterializeCleanupTimer = null; }
         if (sRetractCleanupTimer) { clearTimeout(sRetractCleanupTimer); sRetractCleanupTimer = null; }
@@ -511,6 +571,11 @@
         sLastX = sStartX;
         sLastTs = performance.now();
         sVelocityX = 0;
+        sSmoothVelX = 0;
+        sRawTargetX = 0;
+        sFilteredTargetX = 0;
+        sVisualX = 0;
+        sVisualVel = 0;
         sIsDragging = true;
         sIsDetermined = false;
         sDragMode = null;
@@ -523,6 +588,7 @@
         sCurrentX = e.touches[0].clientX;
         const dt = Math.max(1, nowTs - sLastTs);
         sVelocityX = (sCurrentX - sLastX) / dt;
+        sSmoothVelX = sSmoothVelX * 0.65 + sVelocityX * 0.35;
         sLastX = sCurrentX;
         sLastTs = nowTs;
 
@@ -539,6 +605,13 @@
                     sidebarEl.classList.add('dragging', 'glass-shell');
                     overlayEl.classList.remove('active', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
                     overlayEl.classList.add('dragging-open');
+                    const initX = Math.max(0, Math.min(SIDEBAR_WIDTH, diffX));
+                    sRawTargetX = initX;
+                    sFilteredTargetX = initX;
+                    sVisualX = 0;
+                    sVisualVel = 0;
+                    renderSidebarDragFrame(0);
+                    startSidebarDragRaf();
                 } else if (isOpen && diffX < 0) {
                     sDragMode = 'close';
                     clearSidebarAnimTimers();
@@ -562,10 +635,17 @@
         if (sDragMode === 'open') {
             if (e.cancelable) e.preventDefault();
             const clampedX = Math.max(0, Math.min(SIDEBAR_WIDTH, diffX));
-            const progress = clampedX / SIDEBAR_WIDTH;
-            sidebarEl.style.transform = `translateX(${(clampedX - SIDEBAR_WIDTH).toFixed(1)}px)`;
-            sidebarEl.classList.toggle('glass-ready', progress >= 0.92);
-            applyOverlaySlowDragVisual(progress, clampedX);
+            sRawTargetX = clampedX;
+            // 防抖死區（連續遲滯濾波）：忽略微幅往復抖動，推越死區時連續平滑推進、兩端貼齊無死角
+            if (clampedX === 0 || clampedX === SIDEBAR_WIDTH) {
+                sFilteredTargetX = clampedX;
+            } else {
+                const delta = clampedX - sFilteredTargetX;
+                if (Math.abs(delta) >= SWIPE_JITTER_PX) {
+                    sFilteredTargetX = clampedX - Math.sign(delta) * (SWIPE_JITTER_PX * 0.5);
+                }
+            }
+            startSidebarDragRaf();
         } else if (sDragMode === 'close') {
             if (e.cancelable) e.preventDefault();
             const clampedNeg = Math.max(-SIDEBAR_WIDTH, Math.min(0, diffX));
@@ -576,6 +656,7 @@
     }, {passive: false});
     
     function snapSidebar() {
+        stopSidebarDragRaf();
         if (sidebarEl.style.transform === '' && !sDragMode) {
             sIsDragging = false;
             return;
@@ -583,7 +664,9 @@
 
         const diffX = sCurrentX - sStartX;
         const mode = sDragMode;
-        const velX = sVelocityX;
+        const velX = sSmoothVelX;
+        const visualXAtEnd = sVisualX;
+        const rawXAtEnd = sRawTargetX;
 
         sIsDragging = false;
         sIsDetermined = false;
@@ -591,18 +674,22 @@
         sStartX = 0;
         sCurrentX = 0;
         sVelocityX = 0;
+        sSmoothVelX = 0;
 
         if (mode === 'open') {
-            const clampedX = Math.max(0, Math.min(SIDEBAR_WIDTH, diffX));
-            const progress = clampedX / SIDEBAR_WIDTH;
-            const shouldOpen = (progress >= 0.42) || (diffX > 36 && velX > 0.45);
+            const clampedX = Math.max(0, Math.min(SIDEBAR_WIDTH, Math.max(diffX, rawXAtEnd)));
+            const targetProgress = clampedX / SIDEBAR_WIDTH;
+            const visualProgress = Math.max(0, Math.min(1, visualXAtEnd / SIDEBAR_WIDTH));
+            const effectiveProgress = Math.max(targetProgress, visualProgress);
+            const shouldOpen = (effectiveProgress >= 0.42) || (diffX > 36 && velX > 0.45);
 
             if (shouldOpen) {
-                if (progress >= 0.92) {
-                    // 已拉到底放開：透明玻璃已就位，立刻平滑過渡浮現黑底填色、內容與完整背景變暗
+                const readyProgress = visualProgress;
+                if (readyProgress >= 0.92) {
+                    // 已拉到底且平滑追隨已到位：立刻平滑過渡浮現黑底填色、微交錯內容與完整背景變暗
                     beginSidebarMaterialize();
                 } else {
-                    // 中途達門檻或快甩放開：先維持透明玻璃滑完剩餘距離至底，就位後再過渡顯影
+                    // 尚未完全追到邊緣（或中途甩滑）：維持透明玻璃由目前視覺位置平滑滑完剩餘距離，就位後再過渡顯影
                     sidebarEl.classList.remove('dragging');
                     sidebarEl.classList.add('glass-gliding', 'open', 'glass-ready');
                     overlayEl.classList.remove('dragging-open');
@@ -612,7 +699,7 @@
                     overlayEl.style.left = `${SIDEBAR_WIDTH}px`;
                     overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${GLASS_MAX_DRAG_ALPHA})`;
 
-                    const remainRatio = Math.max(0.25, 1 - progress);
+                    const remainRatio = Math.max(0.22, 1 - readyProgress);
                     const glideMs = Math.round(90 + remainRatio * 145);
                     sGlideTimer = setTimeout(() => {
                         sGlideTimer = null;
