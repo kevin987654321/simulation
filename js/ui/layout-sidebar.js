@@ -272,6 +272,19 @@
         });
     }
 
+    function applySidebarStaggerDelays(baseDelayMs, stepMs) {
+        let visIdx = 0;
+        Array.from(sidebarEl.children).forEach((child) => {
+            const isHidden = window.getComputedStyle(child).display === 'none';
+            if (isHidden) {
+                child.style.transitionDelay = '0ms';
+            } else {
+                child.style.transitionDelay = `${baseDelayMs + Math.min(visIdx, 7) * stepMs}ms`;
+                visIdx++;
+            }
+        });
+    }
+
     function applyOverlaySlowDragVisual(progress, revealX) {
         const p = Math.max(0, Math.min(1, progress));
         // 放緩背景變暗曲線（只變暗不模糊）：前半段較緩，拉到底時達完整變暗的 80%（0.544），放開後補齊剩餘 20%
@@ -290,9 +303,9 @@
 
     function beginSidebarMaterialize() {
         clearSidebarAnimTimers();
-        clearSidebarChildDelays();
-        // 先鎖定透明玻璃與 260px 右側暗度起點，強制 reflow 後直接以 0.35s 均勻過渡出現填色、內容與完整背景變暗
+        // 先鎖定透明玻璃與 260px 右側暗度起點，強制 reflow 後平滑展開填色、微交錯滑入內容與完整背景變暗
         sidebarEl.classList.remove('dragging', 'glass-gliding', 'glass-retracting', 'btn-opening');
+        applySidebarStaggerDelays(55, 24);
 
         void sidebarEl.offsetWidth;
         void overlayEl.offsetWidth;
@@ -311,6 +324,7 @@
             sMaterializeCleanupTimer = null;
             sidebarEl.classList.remove('materializing', 'btn-opening');
             overlayEl.classList.remove('btn-opening-ov');
+            clearSidebarChildDelays();
             // 選單已完全成為不透明黑底，靜默將遮罩左緣歸回 0px，方便之後左滑關閉時底下已有完整暗幕
             if (sidebarEl.classList.contains('open')) {
                 const prevTransition = overlayEl.style.transition;
@@ -319,7 +333,7 @@
                 void overlayEl.offsetWidth;
                 overlayEl.style.transition = prevTransition;
             }
-        }, 390);
+        }, 600);
     }
 
     function openSidebarWithButtonAnimation() {
@@ -327,7 +341,7 @@
         clearSidebarChildDelays();
         clearOverlayInlineStyles();
 
-        // 點按左上角三條橫線按鈕：先以透明玻璃展開，展開過程到一半（180ms）時開始 0.35s 均勻填色與內容過渡
+        // 點按左上角三條橫線按鈕：前半段（0 -> 180ms）維持透明玻璃滑出，過程至一半時平滑顯影填色與微交錯滑入內容
         sidebarEl.classList.remove('open', 'dragging', 'materializing', 'glass-gliding', 'glass-retracting', 'glass-ready', 'btn-opening');
         sidebarEl.classList.add('glass-shell');
         sidebarEl.style.transform = '';
@@ -345,10 +359,11 @@
         overlayEl.style.left = `${SIDEBAR_WIDTH}px`;
         overlayEl.style.backgroundColor = `rgba(4, 4, 8, ${GLASS_MAX_DRAG_ALPHA})`;
 
-        // 過程到一半（180ms）開始 0.35s 均勻填色與內容過渡，並補齊完整背景變暗
+        // 過程到一半（180ms）開始平滑填色、微交錯滑入內容與補齊完整背景變暗
         sGlideTimer = setTimeout(() => {
             sGlideTimer = null;
             if (!sidebarEl.classList.contains('open') || !sidebarEl.classList.contains('glass-shell')) return;
+            applySidebarStaggerDelays(35, 22);
             sidebarEl.classList.remove('glass-shell', 'glass-ready');
             sidebarEl.classList.add('materializing');
             overlayEl.style.backgroundColor = '';
@@ -358,6 +373,7 @@
                 sMaterializeCleanupTimer = null;
                 sidebarEl.classList.remove('materializing', 'btn-opening');
                 overlayEl.classList.remove('btn-opening-ov');
+                clearSidebarChildDelays();
                 if (sidebarEl.classList.contains('open')) {
                     const prevTransition = overlayEl.style.transition;
                     overlayEl.style.transition = 'none';
@@ -365,7 +381,7 @@
                     void overlayEl.offsetWidth;
                     overlayEl.style.transition = prevTransition;
                 }
-            }, 390);
+            }, 600);
         }, BTN_OPEN_HALFWAY_MS);
     }
 

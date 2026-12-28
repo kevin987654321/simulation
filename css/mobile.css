@@ -183,7 +183,7 @@
                 animation: pullReloadSpin 0.6s linear infinite;
             }
             
-            /* 🪟 手機版新版右滑選單：拉出過程為無內容、無黑底、無模糊、低調邊線之透明玻璃＋放緩背景變暗（上限 80%，不模糊）；放開後以 0.35s 線性均勻過渡出現填色、內容與完整背景變暗 */
+            /* 🪟 手機版新版右滑選單：拉出過程為無內容、無黑底、無模糊、低調邊線之透明玻璃＋放緩背景變暗（上限 80%，不模糊）；放開後（或按鈕過半）平滑顯影黑底填色、微交錯滑入內容與完整背景變暗 */
             #sidebar-overlay {
                 display: block;
                 position: fixed;
@@ -198,8 +198,8 @@
                 opacity: 0;
                 pointer-events: none;
                 transition:
-                    opacity 0.3s ease,
-                    background-color 0.35s linear,
+                    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.46s cubic-bezier(0.22, 1, 0.36, 1),
                     left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
             }
             #sidebar-overlay.active {
@@ -221,16 +221,16 @@
                 background-color: rgba(4, 4, 8, 0.544);
                 transition:
                     left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.22s linear,
-                    opacity 0.22s linear;
+                    background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.22s ease;
             }
             #sidebar-overlay.btn-opening-ov {
                 opacity: 1;
                 pointer-events: auto;
                 transition:
                     left 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.35s linear,
-                    opacity 0.18s linear;
+                    background-color 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.22s ease;
             }
             #sidebar-overlay.glass-retracting {
                 opacity: 0;
@@ -238,8 +238,8 @@
                 background-color: rgba(4, 4, 8, 0);
                 transition:
                     left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.24s linear,
-                    opacity 0.24s linear;
+                    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.24s ease;
             }
 
             #sidebar {
@@ -257,11 +257,11 @@
                 -webkit-backdrop-filter: none;
                 transition:
                     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.35s linear,
-                    border-right-color 0.35s linear,
-                    box-shadow 0.35s linear;
+                    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-right-color 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1);
             }
-            /* 極薄無色透明玻璃反光層：僅在拉出透明玻璃階段顯示，顯影填色時以 0.35s 均勻淡出 */
+            /* 極薄無色透明玻璃反光層：僅在拉出透明玻璃階段顯示，顯影填色時平滑淡出 */
             #sidebar::before {
                 content: '';
                 position: absolute;
@@ -275,7 +275,7 @@
                     rgba(255, 255, 255, 0.026) 100%
                 );
                 opacity: 0;
-                transition: opacity 0.35s linear;
+                transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
             }
             #sidebar > * {
                 position: relative;
@@ -309,14 +309,15 @@
             }
             #sidebar.glass-shell > * {
                 opacity: 0 !important;
+                transform: translateX(-12px) !important;
                 pointer-events: none !important;
                 transition: none !important;
             }
             #sidebar.glass-gliding {
                 transition:
                     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-                    border-right-color 0.22s linear,
-                    box-shadow 0.22s linear;
+                    border-right-color 0.22s ease,
+                    box-shadow 0.22s ease;
             }
             #sidebar.glass-retracting {
                 transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -324,15 +325,18 @@
             #sidebar.btn-opening {
                 transition:
                     transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.35s linear,
-                    border-right-color 0.35s linear,
-                    box-shadow 0.35s linear;
+                    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-right-color 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1);
             }
 
-            /* 階段二：單純以 0.35 秒均勻線性從透明過渡到不透明（無位移、無交錯或其他附加特效） */
+            /* 階段二：放開後（或點選單鈕展開至一半）平滑浮現黑底填色、微交錯滑入內容與完整背景變暗 */
             #sidebar.materializing > * {
                 opacity: 1;
-                transition: opacity 0.35s linear !important;
+                transform: translateX(0);
+                transition-property: opacity, transform !important;
+                transition-duration: 0.38s, 0.40s !important;
+                transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1) !important;
             }
             
             .view-section::-webkit-scrollbar, .trade-panel::-webkit-scrollbar { display: none !important; width: 0 !important; }
