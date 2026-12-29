@@ -852,32 +852,48 @@
         let isReloading = false;
         let overlayShown = false;
         let overThreshold = false;
+        let startX = 0;
         let startY = 0;
         let currentY = 0;
         let releaseTimer = null;
         let animClearTimer = null;
         let lastTouchTs = 0;
 
-        function startPull(clientY) {
+        function startPull(clientX, clientY) {
             if (isReloading || window.innerWidth > 768) return;
             const sb = document.getElementById('sidebar');
-            if (sb && sb.classList.contains('open')) return;
+            if (sb && (sb.classList.contains('open') || sb.classList.contains('dragging'))) return;
             clearTimeout(releaseTimer);
             clearTimeout(animClearTimer);
             isPulling = true;
             overlayShown = false;
             overThreshold = false;
+            startX = clientX;
             startY = clientY;
             currentY = clientY;
             overlay.classList.remove('is-releasing', 'threshold-reached', 'threshold-anim', 'is-reloading');
         }
 
-        function movePull(clientY, rawEvent) {
+        function movePull(clientX, clientY, rawEvent) {
             if (!isPulling || isReloading) return;
             currentY = clientY;
             const pullDist = Math.max(0, currentY - startY);
+            if (!overlayShown) {
+                const sb = document.getElementById('sidebar');
+                if (sb && sb.classList.contains('dragging')) {
+                    isPulling = false;
+                    return;
+                }
+                const absDx = Math.abs(clientX - startX);
+                const absDy = Math.abs(clientY - startY);
+                if (absDx > 5 && absDx > absDy * 1.15) {
+                    // 使用者是在頂端列水平滑動（例如右滑拉出選單），立即放棄下拉重整
+                    isPulling = false;
+                    return;
+                }
+                if (pullDist <= 6 || pullDist < absDx) return;
+            }
             if (pullDist > 4 && rawEvent && rawEvent.cancelable) rawEvent.preventDefault();
-            if (pullDist <= 6 && !overlayShown) return;
 
             if (!overlayShown) {
                 overlayShown = true;
@@ -960,13 +976,13 @@
         zone.addEventListener('touchstart', function (e) {
             if (e.touches.length !== 1) return;
             lastTouchTs = Date.now();
-            startPull(e.touches[0].clientY);
+            startPull(e.touches[0].clientX, e.touches[0].clientY);
         }, { passive: true });
 
         zone.addEventListener('touchmove', function (e) {
             if (!isPulling || !e.touches.length) return;
             lastTouchTs = Date.now();
-            movePull(e.touches[0].clientY, e);
+            movePull(e.touches[0].clientX, e.touches[0].clientY, e);
         }, { passive: false });
 
         zone.addEventListener('touchend', function () {
@@ -979,11 +995,11 @@
         // 同時支援滑鼠拖曳（便於瀏覽器手機版預覽測試）
         zone.addEventListener('mousedown', function (e) {
             if (e.button !== 0 || Date.now() - lastTouchTs < 600) return;
-            startPull(e.clientY);
+            startPull(e.clientX, e.clientY);
         });
         window.addEventListener('mousemove', function (e) {
             if (!isPulling || Date.now() - lastTouchTs < 600) return;
-            movePull(e.clientY, e);
+            movePull(e.clientX, e.clientY, e);
         });
         window.addEventListener('mouseup', function () {
             if (!isPulling || Date.now() - lastTouchTs < 600) return;

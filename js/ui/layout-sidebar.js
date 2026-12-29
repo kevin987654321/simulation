@@ -534,39 +534,128 @@
         }
     }, { passive: false });
     
-    // 📱 判斷觸控點是否位於可滾動的表格或內部滾動區塊內：在這些區塊上左右／上下滑動時，一律不觸發右滑側邊選單
-    function isTouchInsideScrollableBlock(target) {
+    // 📱 判斷本次觸控是否落在「滑動會觸發其他非捲動動作」的元件或遮罩上
+    // 原則：只要滑動不會觸發其他動作或捲動，就允許右滑拉出側邊選單（不再硬性封鎖一般區域、純縱捲清單或右側 30% 區域）
+    function isTouchBlockedByInteractiveAction(target, clientX, clientY) {
         if (!target || typeof target.closest !== 'function') return false;
-        if (target.closest('#mobile-boot-splash, #bs-tabs, #boar-scene-container, #mobile-pull-reload-zone, #mobile-header-logo-btn, canvas, .tf-btn, .jelly-slider-input, .jelly-slider-container, table, .table-responsive, .ch-list-wrap, input, select, textarea, .ledger-jump-date-wrap, .fx-tabs, #card-tag-filter-bar, #ai-quick-buttons-row')) {
+
+        // 1. 啟動畫面、密碼鎖、已啟動的下拉重整、以及 touchstart 即刻輸入的玻璃數字鍵盤
+        if (target.closest('#mobile-boot-splash, #boot-lock-overlay, #glass-numpad, #mobile-pull-reload-overlay.active')) {
             return true;
         }
+        const pullOv = document.getElementById('mobile-pull-reload-overlay');
+        if (pullOv && pullOv.classList.contains('active')) return true;
+
+        // 2. 具明確水平拖曳／檢視動作的元件：互動圖表畫布與各類水平滑桿
+        if (target.closest('canvas, input[type="range"], .jelly-slider-input, .jelly-slider-container, .pct-slider-row, .pct-slider-track-hit')) {
+            return true;
+        }
+
+        // 3. 正在聚焦編輯中的文字輸入欄位（水平滑動會移動游標、選取或橫捲文字；未聚焦欄位與勾選開關不阻擋）
+        const editable = target.closest('input, textarea, [contenteditable="true"]');
+        if (editable) {
+            const tag = editable.tagName;
+            const inputType = tag === 'INPUT' ? (editable.type || 'text').toLowerCase() : '';
+            const isTextEditable = tag === 'TEXTAREA' || editable.isContentEditable ||
+                (tag === 'INPUT' && !editable.readOnly && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file', 'color', 'date', 'time', 'datetime-local', 'month', 'week'].includes(inputType));
+            if (isTextEditable && document.activeElement === editable) {
+                return true;
+            }
+        }
+
+        // 4. 主頁小山豬互動區：手機版天空已改為僅點按才觸發流星，故天空允許滑動開選單；小山豬／地面／樹／道具仍保有原互動
+        if (target.closest('#boar-scene-container')) {
+            const canSwipeOnSky = !!(window.BoarScene && typeof window.BoarScene.isSkyAtClientPoint === 'function' && window.BoarScene.isSkyAtClientPoint(clientX, clientY));
+            if (!canSwipeOnSky) return true;
+        }
+
+        return false;
+    }
+
+    // 🧭 蒐集觸控目標所有可捲動祖先與初始捲動位置，用於在鎖定選單拖曳前檢查：
+    //   - 本次水平滑動方向是否會真的捲動某個橫向捲動容器（如橫向表格、橫向頁籤列）
+    //   - 在判定為水平拖曳前，瀏覽器是否已經開始原生捲動（避免與捲動搶手勢）
+    function collectScrollableAncestors(target) {
+        const list = [];
         let el = target;
         while (el && el !== document.body && el !== document.documentElement) {
-            if (el.classList && (el.classList.contains('view-section') || el.id === 'content-area' || el.id === 'sidebar' || el.id === 'sidebar-overlay')) {
-                break;
-            }
-            if (el.nodeType === 1) {
+            if (el.id === 'sidebar' || el.id === 'sidebar-overlay') break;
+            if (el.nodeType === 1 && el.tagName !== 'INPUT' && el.tagName !== 'SELECT') {
                 const cs = window.getComputedStyle(el);
-                if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
-                if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) return true;
+                const ox = cs.overflowX;
+                const oy = cs.overflowY;
+                const canScrollX = (ox === 'auto' || ox === 'scroll' || ox === 'overlay') && el.scrollWidth > el.clientWidth + 1;
+                const canScrollY = (oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 1;
+                if (canScrollX || canScrollY) {
+                    list.push({
+                        el,
+                        canScrollX,
+                        canScrollY,
+                        startScrollLeft: Math.max(0, el.scrollLeft),
+                        startScrollTop: Math.max(0, el.scrollTop)
+                    });
+                }
             }
             el = el.parentElement;
+        }
+        return list;
+    }
+
+    function willSwipeTriggerScroll(ancestors, swipeDir) {
+        for (let i = 0; i < ancestors.length; i++) {
+            const info = ancestors[i];
+            const el = info.el;
+            if (!el) continue;
+            // 若在方向鎖定前，原生捲動已實際發生位移，一律交給原生捲動不搶手勢（夾限 >= 0 避開 iOS 邊界回彈誤判）
+            const curTop = Math.max(0, el.scrollTop);
+            const curLeft = Math.max(0, el.scrollLeft);
+            if (Math.abs(curTop - info.startScrollTop) > 1 || Math.abs(curLeft - info.startScrollLeft) > 1) {
+                return true;
+            }
+            if (info.canScrollX && el.scrollWidth > el.clientWidth + 1) {
+                if (swipeDir === 'right') {
+                    // 手指往右滑＝內容往左捲（scrollLeft 減少）：僅在 scrollLeft > 1 時才會觸發捲動
+                    if (curLeft > 1) return true;
+                } else if (swipeDir === 'left') {
+                    // 手指往左滑＝內容往右捲（scrollLeft 增加）：僅在尚未捲到底時才會觸發捲動
+                    const maxScrollLeft = el.scrollWidth - el.clientWidth;
+                    if (curLeft < maxScrollLeft - 1) return true;
+                }
+            }
         }
         return false;
     }
 
     let activeTouches = 0;
+    let sScrollAncestors = [];
     document.addEventListener('touchstart', (e) => {
         activeTouches = e.touches.length;
         if (window.innerWidth > 768) return;
-        if (isCardEditMode || document.body.classList.contains('mobile-splash-active')) { sIsDragging = false; return; }
-        if (e.target && e.target.closest && e.target.closest('.pct-slider-row')) { sIsDragging = false; return; }
+        if (e.touches.length !== 1) {
+            if (sDragMode) snapSidebar();
+            else { sIsDragging = false; sScrollAncestors = []; }
+            return;
+        }
+        if (isCardEditMode || document.body.classList.contains('mobile-splash-active')) {
+            sIsDragging = false;
+            sScrollAncestors = [];
+            return;
+        }
+        const touch = e.touches[0];
         const isOpen = sidebarEl.classList.contains('open') && !sidebarEl.classList.contains('glass-retracting');
-        if (!isOpen && isTouchInsideScrollableBlock(e.target)) { sIsDragging = false; return; }
-        if (isOpen && e.target.closest('input, select, textarea')) { sIsDragging = false; return; }
+        if (!isOpen && isTouchBlockedByInteractiveAction(e.target, touch.clientX, touch.clientY)) {
+            sIsDragging = false;
+            sScrollAncestors = [];
+            return;
+        }
+        if (isOpen && e.target && e.target.closest && e.target.closest('input[type="range"], .jelly-slider-input, .jelly-slider-container')) {
+            sIsDragging = false;
+            sScrollAncestors = [];
+            return;
+        }
 
-        sStartX = e.touches[0].clientX;
-        sStartY = e.touches[0].clientY;
+        sStartX = touch.clientX;
+        sStartY = touch.clientY;
         sCurrentX = sStartX;
         sLastX = sStartX;
         sLastTs = performance.now();
@@ -576,14 +665,19 @@
         sFilteredTargetX = 0;
         sVisualX = 0;
         sVisualVel = 0;
+        sScrollAncestors = collectScrollableAncestors(e.target);
         sIsDragging = true;
         sIsDetermined = false;
         sDragMode = null;
-        if (!isOpen && sStartX > window.innerWidth * 0.70) sIsDragging = false;
     }, {passive: true});
     
     document.addEventListener('touchmove', (e) => {
         if (!sIsDragging || window.innerWidth > 768 || isCardEditMode) return;
+        if (e.touches.length !== 1) {
+            if (sDragMode) snapSidebar();
+            else { sIsDragging = false; sScrollAncestors = []; }
+            return;
+        }
         const nowTs = performance.now();
         sCurrentX = e.touches[0].clientX;
         const dt = Math.max(1, nowTs - sLastTs);
@@ -593,14 +687,32 @@
         sLastTs = nowTs;
 
         const diffX = sCurrentX - sStartX, diffY = e.touches[0].clientY - sStartY;
+        const absX = Math.abs(diffX), absY = Math.abs(diffY);
         if (!sIsDetermined) {
-            if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 4) {
+            if (absX > 5 && absX > absY * 1.15) {
                 sIsDetermined = true;
                 const isOpen = sidebarEl.classList.contains('open') && !sidebarEl.classList.contains('glass-retracting');
+                const pullOv = document.getElementById('mobile-pull-reload-overlay');
+                if (e.defaultPrevented || (e.isTrusted && !e.cancelable) || (pullOv && pullOv.classList.contains('active'))) {
+                    sIsDragging = false;
+                    sScrollAncestors = [];
+                    return;
+                }
                 if (!isOpen && diffX > 0) {
+                    // 若此次右滑會實際捲動任何橫向容器（或原生捲動已開始），則不開啟選單
+                    if (willSwipeTriggerScroll(sScrollAncestors, 'right')) {
+                        sIsDragging = false;
+                        sScrollAncestors = [];
+                        return;
+                    }
                     sDragMode = 'open';
                     clearSidebarAnimTimers();
                     clearSidebarChildDelays();
+                    // 確認進入右滑開選單後，取消互動區天空的點按待觸發流星，並收起數值條按壓顯示
+                    if (window.BoarScene && typeof window.BoarScene.cancelPendingSkyTap === 'function') {
+                        window.BoarScene.cancelPendingSkyTap();
+                    }
+                    document.querySelectorAll('.stat-bar-card.pressing').forEach((c) => c.classList.remove('pressing'));
                     sidebarEl.classList.remove('open', 'materializing', 'glass-gliding', 'glass-retracting', 'btn-opening');
                     sidebarEl.classList.add('dragging', 'glass-shell');
                     overlayEl.classList.remove('active', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
@@ -613,6 +725,11 @@
                     renderSidebarDragFrame(0);
                     startSidebarDragRaf();
                 } else if (isOpen && diffX < 0) {
+                    if (willSwipeTriggerScroll(sScrollAncestors, 'left')) {
+                        sIsDragging = false;
+                        sScrollAncestors = [];
+                        return;
+                    }
                     sDragMode = 'close';
                     clearSidebarAnimTimers();
                     clearSidebarChildDelays();
@@ -622,10 +739,12 @@
                     overlayEl.classList.add('dragging');
                 } else {
                     sIsDragging = false;
+                    sScrollAncestors = [];
                     return;
                 }
-            } else if (Math.abs(diffY) > Math.abs(diffX) && Math.abs(diffY) > 4) {
+            } else if (absY > 5 && absY * 1.15 >= absX) {
                 sIsDragging = false;
+                sScrollAncestors = [];
                 return;
             } else {
                 return;
@@ -657,6 +776,7 @@
     
     function snapSidebar() {
         stopSidebarDragRaf();
+        sScrollAncestors = [];
         if (sidebarEl.style.transform === '' && !sDragMode) {
             sIsDragging = false;
             return;

@@ -1734,18 +1734,83 @@
     }
 
     // -------------------------------------------------------------------------
-    // 9. 互動事件（與新版畫面設計.html 完全對應 + 長按小山豬 550ms 儲存）
+    // 9. 互動事件（與新版畫面設計.html 完全對應 + 長按小山豬 550ms 儲存 + 手機版天空僅點按觸發流星）
     // -------------------------------------------------------------------------
     let lastGroundClickTime = 0;
     let lastGroundClickX = -999;
     let prevPointerSvgX = null;
+    let pendingSkyTap = null;
+    let skySwipeLock = false;
+    const SKY_TAP_MAX_MOVE_PX = 8;
+    const SKY_TAP_MAX_MS = 500;
 
-    function clientToSvg(e) {
+    function clientCoordsToSvg(clientX, clientY) {
         const rect = svg.getBoundingClientRect();
         if (!rect.width || !rect.height) return [HOME_X, 60];
-        const sx = ((e.clientX - rect.left) / rect.width) * PAN_W;
-        const sy = ((e.clientY - rect.top) / rect.height) * PAN_H;
-        return [sx, sy];
+        const scale = Math.min(rect.width / PAN_W, rect.height / PAN_H);
+        const offsetX = rect.left + (rect.width - PAN_W * scale) * 0.5;
+        const offsetY = rect.top + (rect.height - PAN_H * scale) * 0.5;
+        return [(clientX - offsetX) / scale, (clientY - offsetY) / scale];
+    }
+
+    function clientToSvg(e) {
+        return clientCoordsToSvg(e.clientX, e.clientY);
+    }
+
+    function classifyScenePoint(sx, sy) {
+        // 1. 場景內小山豬
+        if (world.phase === 'scene') {
+            const pb = world.boar;
+            if (Math.hypot(sx - pb.x, sy - (pb.y + pb.hopY - 13)) < 26) {
+                return { kind: 'boar' };
+            }
+        }
+        // 2. 天體（弦月／滿月／暖陽）
+        if (Math.hypot(sx - PAN_CELESTIAL_X, sy - PAN_CELESTIAL_Y) < 18) {
+            return { kind: 'celestial' };
+        }
+        // 3. 極簡小樹
+        const treeGround = panGroundY(PAN_TREE_X);
+        if (sx >= PAN_TREE_X - 22 && sx <= PAN_TREE_X + 24 && sy >= treeGround - 58 && sy <= treeGround + 4) {
+            return { kind: 'tree' };
+        }
+        // 4. 溪石與伴石
+        const stonesGround = panGroundY(PAN_STONES_X);
+        if (sx >= PAN_STONES_X - 24 && sx <= PAN_STONES_X + 27 && sy >= stonesGround - 20 && sy <= stonesGround + 6) {
+            return { kind: 'stones' };
+        }
+        // 5. 雙生蘑菇
+        const mushGround = panGroundY(PAN_MUSHROOM_X);
+        if (sx >= PAN_MUSHROOM_X - 15 && sx <= PAN_MUSHROOM_X + 22 && sy >= mushGround - 26 && sy <= mushGround + 6) {
+            return { kind: 'mushroom' };
+        }
+        // 6. 三叢草叢
+        for (const tuft of world.grassTufts) {
+            if (Math.abs(sx - tuft.x) < 14 && sy >= tuft.y - 18 && sy <= tuft.y + 6) {
+                return { kind: 'grass', tuft };
+            }
+        }
+        // 7. 上方夜空
+        if (sy < 54) {
+            return { kind: 'sky' };
+        }
+        // 8. 草地山坡
+        return { kind: 'ground' };
+    }
+
+    function isMobileSkyTapOnly(e) {
+        return window.innerWidth <= 768 || (e && e.pointerType === 'touch');
+    }
+
+    function isSkyAtClientPoint(clientX, clientY) {
+        const [sx, sy] = clientCoordsToSvg(clientX, clientY);
+        return classifyScenePoint(sx, sy).kind === 'sky';
+    }
+
+    function cancelPendingSkyTap() {
+        if (pendingSkyTap) {
+            pendingSkyTap.cancelled = true;
+        }
     }
 
     svg.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1755,63 +1820,73 @@
         const [sx, sy] = clientToSvg(e);
         prevPointerSvgX = sx;
         longPressTriggered = false;
+        pendingSkyTap = null;
+        skySwipeLock = false;
         cancelLongPress();
 
+        const hit = classifyScenePoint(sx, sy);
+
         // 1. 直接點擊／撫摸／長按場景內小山豬
-        if (world.phase === 'scene') {
+        if (hit.kind === 'boar') {
             const pb = world.boar;
-            if (Math.hypot(sx - pb.x, sy - (pb.y + pb.hopY - 13)) < 26) {
-                pb.isPetting = true;
-                pb.lastPetX = sx;
-                longPressStartClient = { x: e.clientX, y: e.clientY };
-                longPressTimer = setTimeout(() => {
-                    longPressTimer = null;
-                    longPressTriggered = true;
-                    pb.isPetting = false;
-                    triggerBoarSceneSave();
-                }, 550);
-                pokeBoar(false);
-                return;
-            }
+            pb.isPetting = true;
+            pb.lastPetX = sx;
+            longPressStartClient = { x: e.clientX, y: e.clientY };
+            longPressTimer = setTimeout(() => {
+                longPressTimer = null;
+                longPressTriggered = true;
+                pb.isPetting = false;
+                triggerBoarSceneSave();
+            }, 550);
+            pokeBoar(false);
+            return;
         }
 
         // 2. 天體（弦月／滿月／暖陽）
-        if (Math.hypot(sx - PAN_CELESTIAL_X, sy - PAN_CELESTIAL_Y) < 18) {
+        if (hit.kind === 'celestial') {
             triggerCelestial();
             return;
         }
 
         // 3. 極簡小樹
-        const treeGround = panGroundY(PAN_TREE_X);
-        if (sx >= PAN_TREE_X - 22 && sx <= PAN_TREE_X + 24 && sy >= treeGround - 58 && sy <= treeGround + 4) {
+        if (hit.kind === 'tree') {
             triggerTree();
             return;
         }
 
         // 4. 溪石與伴石
-        const stonesGround = panGroundY(PAN_STONES_X);
-        if (sx >= PAN_STONES_X - 24 && sx <= PAN_STONES_X + 27 && sy >= stonesGround - 20 && sy <= stonesGround + 6) {
+        if (hit.kind === 'stones') {
             triggerStones();
             return;
         }
 
         // 5. 雙生蘑菇
-        const mushGround = panGroundY(PAN_MUSHROOM_X);
-        if (sx >= PAN_MUSHROOM_X - 15 && sx <= PAN_MUSHROOM_X + 22 && sy >= mushGround - 26 && sy <= mushGround + 6) {
+        if (hit.kind === 'mushroom') {
             triggerMushroom(true);
             return;
         }
 
         // 6. 三叢草叢
-        for (const tuft of world.grassTufts) {
-            if (Math.abs(sx - tuft.x) < 14 && sy >= tuft.y - 18 && sy <= tuft.y + 6) {
-                triggerGrass(tuft);
-                return;
-            }
+        if (hit.kind === 'grass') {
+            triggerGrass(hit.tuft);
+            return;
         }
 
-        // 7. 上方夜空 -> 劃過流星
-        if (sy < 54) {
+        // 7. 上方夜空 -> 手機版改為僅點按才劃過流星（滑動時不觸發流星且不攔截右滑選單）
+        if (hit.kind === 'sky') {
+            if (isMobileSkyTapOnly(e)) {
+                pendingSkyTap = {
+                    pointerId: e.pointerId,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    sx,
+                    sy,
+                    downTs: performance.now(),
+                    cancelled: false
+                };
+                skySwipeLock = true;
+                return;
+            }
             spawnMeteor(sx, sy);
             return;
         }
@@ -1842,6 +1917,15 @@
 
     svg.addEventListener('pointermove', (e) => {
         const [sx, sy] = clientToSvg(e);
+        if (pendingSkyTap && e.pointerId === pendingSkyTap.pointerId) {
+            if (Math.hypot(e.clientX - pendingSkyTap.startClientX, e.clientY - pendingSkyTap.startClientY) > SKY_TAP_MAX_MOVE_PX) {
+                pendingSkyTap.cancelled = true;
+            }
+        }
+        if (skySwipeLock) {
+            prevPointerSvgX = sx;
+            return;
+        }
         if (longPressTimer !== null) {
             if (Math.hypot(e.clientX - longPressStartClient.x, e.clientY - longPressStartClient.y) > 12) {
                 cancelLongPress();
@@ -1884,8 +1968,32 @@
         world.boar.isPetting = false;
         prevPointerSvgX = null;
     };
-    window.addEventListener('pointerup', releasePointer);
-    window.addEventListener('pointercancel', releasePointer);
+    const handlePointerUp = (e) => {
+        if (pendingSkyTap && e && e.pointerId === pendingSkyTap.pointerId) {
+            const tap = pendingSkyTap;
+            pendingSkyTap = null;
+            skySwipeLock = false;
+            const sb = document.getElementById('sidebar');
+            const sidebarBusy = !!(sb && (sb.classList.contains('dragging') || sb.classList.contains('open') || sb.classList.contains('glass-retracting') || sb.classList.contains('glass-gliding')));
+            const moveDist = Math.hypot(e.clientX - tap.startClientX, e.clientY - tap.startClientY);
+            const elapsed = performance.now() - tap.downTs;
+            if (!tap.cancelled && !sidebarBusy && moveDist <= SKY_TAP_MAX_MOVE_PX && elapsed <= SKY_TAP_MAX_MS) {
+                spawnMeteor(tap.sx, tap.sy);
+            }
+        } else {
+            skySwipeLock = false;
+        }
+        releasePointer();
+    };
+    const handlePointerCancel = (e) => {
+        if (!e || !pendingSkyTap || e.pointerId === pendingSkyTap.pointerId) {
+            pendingSkyTap = null;
+            skySwipeLock = false;
+        }
+        releasePointer();
+    };
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
 
     // -------------------------------------------------------------------------
     // 10. 主動畫迴圈（隱藏或不在主頁時自動暫停節能）
@@ -1936,6 +2044,8 @@
         },
         isExiting: () => world.phase === 'exit-turn' || world.phase === 'exit-sprint',
         isAwayInHeader: () => world.phase === 'away-in-header',
+        isSkyAtClientPoint,
+        cancelPendingSkyTap,
         getFrontFootViewport,
         wakeForChartAction,
         dashOutForNotification,
@@ -1955,6 +2065,7 @@
             state: world.boar.state,
             facing: world.boar.facing,
             acornsCount: world.acorns.length,
+            meteorsCount: world.meteors.length,
             celestialMode: world.celestial.mode
         })
     };
