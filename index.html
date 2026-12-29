@@ -951,7 +951,7 @@
             <div class="glow-divide-top setting-item" id="setting-item-base-currency">
                 <div>
                     <div style="font-weight:bold;">主要貨幣</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">更改主要貨幣後各貨幣餘額維持不變 · 初始本金：<span id="settings-initial-capital-label" style="color:#ccc; font-family:monospace;">--</span></div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">更改後各貨幣餘額維持不變<br>初始本金：<span id="settings-initial-capital-label" style="color:#ccc; font-family:monospace;">--</span></div>
                 </div>
                 <button type="button" id="settings-base-currency-btn" onclick="openChangeBaseCurrencyModal()" style="background:rgba(0,212,255,0.15); border:1px solid var(--color-acc); color:var(--color-acc); padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">
                     -- <i class="fa-solid fa-chevron-right" style="font-size:10px; margin-left:4px;"></i>
@@ -961,7 +961,7 @@
             <div class="glow-divide-top setting-item">
                 <div>
                     <div style="font-weight:bold;">自動雲端同步</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">關閉後，將不再自動同步雲端進度<br>仍可到「帳號管理」進行手動同步至雲端</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">仍可手動同步至雲端</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="cfg-auto-sync-enable"><span class="slider"></span></label>
             </div>
@@ -1000,12 +1000,12 @@
             <div class="glow-divide-top setting-item">
                 <div>
                     <div style="font-weight:bold;">停損警示</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">未實現虧損百分比達到設定值時警示提醒</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;"></div>
                 </div>
                 <label class="switch"><input type="checkbox" id="cfg-stoploss-enable"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item" id="stoploss-percent-wrapper" style="display:none;">
-                <div><div style="font-weight:bold;">停損虧損百分比 (%)</div><div style="font-size:11px; color:#777; margin-top:2px;">未實現虧損（依持股成本計算）達此百分比時觸發警示</div></div>
+                <div><div style="font-weight:bold;">提示閾值 (%)</div><div style="font-size:11px; color:#777; margin-top:2px;"></div></div>
                 <input type="text" id="cfg-stoploss-percent" class="mobile-num" data-decimal="true" value="10" style="width:80px; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px; border-radius:6px; text-align:center;">
             </div>
 
@@ -1022,7 +1022,7 @@
             <div class="glow-divide-top setting-item">
                 <div>
                     <div style="font-weight:bold;">股息自動配發</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">每天自動查詢一次持股股息，歷史未配發者會自動補發　<span id="last-dividend-check-label" style="color:#555;">尚未查詢過</span></div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">每天自動查詢一次持股股息，未配發會自動補發　<span id="last-dividend-check-label" style="color:#555;">尚未查詢過</span></div>
                 </div>
                 <button onclick="checkDividends(true)" id="manual-dividend-check-btn" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.25); color:#ccc; padding:8px 14px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">
                     <i class="fa-solid fa-arrows-rotate"></i> 立即查詢
@@ -1039,7 +1039,7 @@
             <div class="settings-category-title">圖表與外觀</div>
 
             <div class="setting-item">
-                <div><div style="font-weight:bold;">小山豬互動場景</div><div style="font-size:11px; color:#777; margin-top:2px;">於主頁四項資訊下方、圖表上方顯示極簡小山豬互動場景</div></div>
+                <div><div style="font-weight:bold;">小山豬互動場景</div><div style="font-size:11px; color:#777; margin-top:2px;"></div></div>
                 <label class="switch"><input type="checkbox" id="cfg-boar-scene-show" checked><span class="slider"></span></label>
             </div>
 
@@ -1054,7 +1054,7 @@
             <div class="glow-divide-top setting-item mobile-only" id="setting-item-mobile-splash-wait-cloud">
                 <div>
                     <div style="font-weight:bold;">啟動動畫等待雲端同步</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">預設僅確認頁面載入完成即顯示主畫面；開啟後會等待成功同步雲端最新進度才結束啟動動畫</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;"></div>
                 </div>
                 <label class="switch"><input type="checkbox" id="cfg-mobile-splash-wait-cloud"><span class="slider"></span></label>
             </div>
@@ -1062,7 +1062,7 @@
             <div class="glow-divide-top setting-item mobile-only" id="setting-item-mobile-boar-notif">
                 <div>
                     <div style="font-weight:bold;">彈出通知客製</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">自訂手機版小山豬彈出通知的 9 款動畫風格、連發銜接策略、停留秒數與色號（僅手機版）</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;"></div>
                 </div>
                 <button type="button" onclick="switchView('view-boar-notif', null)" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入客製</button>
             </div>
@@ -1070,13 +1070,13 @@
             <div class="glow-divide-top setting-item" id="setting-item-chart-ranges">
                 <div>
                     <div style="font-weight:bold;">主頁圖表時間區間</div>
-                    <div id="chart-ranges-summary-line" style="font-size:11px; color:#777; margin-top:2px;">個人：1D · 1W · 1M · 3M · All ｜ 個股：1D · 1W · 1M · 3M · All</div>
+                    <div id="chart-ranges-summary-line" style="font-size:11px; color:#777; margin-top:2px;"></div>
                 </div>
                 <button type="button" onclick="switchView('view-chart-ranges', null)" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:bold; transition:all 0.2s; white-space:nowrap;">進入設定</button>
             </div>
 
             <div class="glow-divide-top setting-item">
-                <div><div style="font-weight:bold;">個股圖表類型切換</div><div style="font-size:11px; color:#777; margin-top:2px;">選擇以 K線圖 (Candlestick) 或折線圖顯示個股走勢</div></div>
+                <div><div style="font-weight:bold;">個股圖表類型切換</div><div style="font-size:11px; color:#777; margin-top:2px;"></div></div>
                 <select id="cfg-chart-type" style="background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px; border-radius:6px; font-weight:bold; outline:none;">
                     <option value="KLINE">K線圖</option>
                     <option value="LINE">一般折線圖</option>
@@ -1099,19 +1099,19 @@
                 <label class="switch"><input type="checkbox" id="cfg-color-invert"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item" id="trade-btn-color-invert-wrapper">
-                <div><div style="font-weight:bold;">買賣按鈕適配紅綠反轉</div><div style="font-size:11px; color:#777; margin-top:2px;">獨立設定：開啟後，當「紅綠反轉」啟用時，下單區的買進／賣出按鈕將同步切換為紅買綠賣並最佳化文字與光暈對比</div></div>
+                <div><div style="font-weight:bold;">買賣按鈕適配紅綠反轉</div><div style="font-size:11px; color:#777; margin-top:2px;">當「紅綠反轉」啟用時才生效</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-trade-btn-color-invert"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item">
-                <div><div style="font-weight:bold;">圖表動態十字輔助線</div><div style="font-size:11px; color:#777; margin-top:2px;">滑動時，顯示垂直輔助線</div></div>
+                <div><div style="font-weight:bold;">圖表動態十字輔助線</div><div style="font-size:11px; color:#777; margin-top:2px;"></div></div>
                 <label class="switch"><input type="checkbox" id="cfg-crosshair-show"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item">
-                <div><div style="font-weight:bold;">圖表轉折節點顯示</div><div style="font-size:11px; color:#777; margin-top:2px;">在折線圖上方顯示數據節點</div></div>
+                <div><div style="font-weight:bold;">圖表轉折節點顯示</div><div style="font-size:11px; color:#777; margin-top:2px;">在折線圖上方顯示圓圈節點</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-node-show"><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item" id="node-settings-wrapper">
-                <div><div style="font-weight:bold;">轉折節點密度篩選</div><div style="font-size:11px; color:#777; margin-top:2px;">隱藏平緩區間圓圈，拉到上限為 All</div></div>
+                <div><div style="font-weight:bold;">轉折節點密度篩選</div><div style="font-size:11px; color:#777; margin-top:2px;">優先隱藏平緩區間圓圈</div></div>
                 <div style="display:flex; align-items:center; gap:12px;">
                     <div class="jelly-slider-container">
                         <div class="jelly-slider-track"></div>
@@ -1122,11 +1122,11 @@
                 </div>
             </div>
             <div class="glow-divide-top setting-item hide-on-mobile">
-                <div><div style="font-weight:bold;">圖表時間軸</div><div style="font-size:11px; color:#777; margin-top:2px;">開關主圖表下方的時間座標軸（僅電腦版）</div></div>
+                <div><div style="font-weight:bold;">圖表時間軸</div><div style="font-size:11px; color:#777; margin-top:2px;">開關主圖表下方的時間座標軸</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-timeaxis-show" checked><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item hide-on-mobile" id="timeaxis-settings-wrapper">
-                <div><div style="font-weight:bold;">時間軸顯示數量上限</div><div style="font-size:11px; color:#777; margin-top:2px;">限制時間軸標籤最多顯示幾筆，拉到上限為 All</div></div>
+                <div><div style="font-weight:bold;">時間軸顯示數量上限</div><div style="font-size:11px; color:#777; margin-top:2px;"></div></div>
                 <div style="display:flex; align-items:center; gap:12px;">
                     <div class="jelly-slider-container">
                         <div class="jelly-slider-track"></div>
@@ -1137,7 +1137,7 @@
                 </div>
             </div>
             <div class="glow-divide-top setting-item">
-                <div><div style="font-weight:bold;">圖表數值軸</div><div style="font-size:11px; color:#777; margin-top:2px;">開關主圖表左側的數值座標軸文字<br>關閉後灰色水平格線依然會顯示</div></div>
+                <div><div style="font-weight:bold;">圖表數值軸</div><div style="font-size:11px; color:#777; margin-top:2px;">關閉後灰色水平格線依然會顯示</div></div>
                 <label class="switch"><input type="checkbox" id="cfg-valueaxis-show" checked><span class="slider"></span></label>
             </div>
             <div class="glow-divide-top setting-item" id="valueaxis-settings-wrapper">
@@ -1170,7 +1170,7 @@
             <div class="glow-divide-top setting-item">
                 <div>
                     <div style="font-weight:bold;"><i class="fa-solid fa-hand-pointer" style="color:#aaa"></i> 手指觸控流光特效</div>
-                    <div style="font-size:11px; color:#777; margin-top:2px;">手機版以手指觸摸卡片時呈現流光邊框，放開手指即消失</div>
+                    <div style="font-size:11px; color:#777; margin-top:2px;">以手指觸摸卡片時呈現流光邊框</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="cfg-glow-touch-enable" checked><span class="slider"></span></label>
             </div>
@@ -1240,7 +1240,7 @@
 
         <div class="glass-panel" style="max-width:650px; margin:0 auto; width:100%; padding:16px; display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
             <div style="flex:1; min-width:160px;">
-                <div style="font-size:11px; color:#888; margin-bottom:4px;">新帳號名稱（可留空）</div>
+                <div style="font-size:11px; color:#888; margin-bottom:4px;">新帳號名稱</div>
                 <input type="text" id="new-account-name" placeholder="請輸入新帳號名稱" onkeydown="if(event.key==='Enter') createAccount()" style="width:100%; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:9px 10px; border-radius:6px; outline:none;">
             </div>
             <button onclick="createAccount()" style="background:var(--color-acc); color:#000; border:none; padding:10px 18px; border-radius:6px; font-weight:bold; cursor:pointer; white-space:nowrap;">
