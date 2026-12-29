@@ -17,7 +17,7 @@
         #sidebar > .glass-title-text,
         #sidebar > .menu-item,
         #sidebar > .sub-toggle { flex-shrink: 0; }
-        .menu-item { padding: 13px 16px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; transition: all 0.2s; color: #777; display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; }
+        .menu-item { padding: 13px 16px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; transition: all 0.2s; color: #777; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; }
         .menu-item.active { background: rgba(255, 255, 255, 0.05); color: #fff; }
         @media (hover: hover) and (pointer: fine) {
             .menu-item:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
