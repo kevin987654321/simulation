@@ -8,6 +8,17 @@
         /* 🚀 控制手機版圖表標題與細節配置 */
         @media (max-width: 768px) {
             :root { --mobile-header-h: clamp(48px, calc(100vw * 52 / 375), 60px); }
+            html, body {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                width: 100%;
+                height: var(--app-h, 100dvh);
+                overflow: hidden;
+                overscroll-behavior: none;
+            }
+            #content-area { height: var(--app-h, 100dvh); }
             .hide-on-mobile { display: none !important; }
             .mobile-only { display: flex !important; }
             #mobile-header {
@@ -217,7 +228,7 @@
             }
             #sidebar-overlay.glass-gliding {
                 opacity: 1;
-                pointer-events: none;
+                pointer-events: auto;
                 background-color: rgba(4, 4, 8, 0.544);
                 transition:
                     left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -247,7 +258,7 @@
                 left: 0;
                 top: 0;
                 bottom: 0;
-                height: 100dvh;
+                height: var(--app-h, 100dvh);
                 transform: translateX(-100%);
                 background: #060608;
                 background-color: #060608;
@@ -310,8 +321,17 @@
             #sidebar.glass-shell > * {
                 opacity: 0 !important;
                 transform: translateX(-12px) !important;
-                pointer-events: none !important;
                 transition: none !important;
+            }
+            /* 僅在手指拖拉中或回彈收起時停用子項點擊；放開續滑與展開過渡期間即開放點擊立刻生效 */
+            #sidebar.dragging.glass-shell > *,
+            #sidebar.glass-retracting.glass-shell > * {
+                pointer-events: none !important;
+            }
+            #sidebar.glass-gliding > *,
+            #sidebar.btn-opening > *,
+            #sidebar.materializing > * {
+                pointer-events: auto;
             }
             #sidebar.glass-gliding {
                 transition:
@@ -346,10 +366,10 @@
             .menu-item .nav-line { opacity: 0; }
             .menu-item.active .nav-line { opacity: 1; }
 
-            .view-section { top: var(--mobile-header-h); height: calc(100dvh - var(--mobile-header-h)); padding: 12px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+            .view-section { top: var(--mobile-header-h); height: calc(var(--app-h, 100dvh) - var(--mobile-header-h)); padding: 12px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
             /* 🎮 手機版是用 top+height 決定範圍（不是 inset:0），所以演練期間要縮的是 height，
                單獨改 bottom 在這裡不會有作用——高度要扣掉的量跟桌機共用同一個 --drill-bar-h 變數 */
-            body.drilling .view-section.active { height: calc(100dvh - var(--mobile-header-h) - var(--drill-bar-h) - env(safe-area-inset-bottom)); }
+            body.drilling .view-section.active { height: calc(var(--app-h, 100dvh) - var(--mobile-header-h) - var(--drill-bar-h) - env(safe-area-inset-bottom)); }
 
             /* 🏦 手機版新版主頁：100% 照搬「新版畫面設計.html」結構與比例 */
             #view-dashboard {

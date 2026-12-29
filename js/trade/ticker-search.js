@@ -100,8 +100,15 @@
         if (dropdown.parentElement !== document.body) document.body.appendChild(dropdown);
         const rect = wrapper.getBoundingClientRect();
         const ddWidth = Math.max(152, Math.round(rect.width));
-        const gap = 6, spaceBelow = window.innerHeight - rect.bottom - gap, spaceAbove = rect.top - gap;
-        const openUpward = spaceBelow < 150 && spaceAbove > spaceBelow;
+        const gap = 6;
+        const vv = window.visualViewport;
+        const layoutH = document.documentElement.clientHeight || window.innerHeight;
+        const visibleTop = vv ? vv.offsetTop : 0;
+        const visibleHeight = vv ? vv.height : layoutH;
+        const visibleBottom = visibleTop + visibleHeight;
+        const spaceBelow = visibleBottom - rect.bottom - gap;
+        const spaceAbove = rect.top - visibleTop - gap;
+        const openUpward = spaceBelow < 110 && spaceAbove > spaceBelow;
         const leftPx = Math.max(8, Math.min(rect.left, window.innerWidth - ddWidth - 8));
         dropdown.style.position = 'fixed';
         dropdown.style.width = ddWidth + 'px';
@@ -109,14 +116,16 @@
         dropdown.style.right = 'auto';
         if (openUpward) {
             dropdown.style.top = 'auto';
-            dropdown.style.bottom = (window.innerHeight - rect.top + gap) + 'px';
-            dropdown.style.maxHeight = Math.min(240, spaceAbove) + 'px';
+            dropdown.style.bottom = (layoutH - rect.top + gap) + 'px';
+            dropdown.style.maxHeight = Math.max(80, Math.min(240, spaceAbove - 6)) + 'px';
         } else {
             dropdown.style.bottom = 'auto';
             dropdown.style.top = (rect.bottom + gap) + 'px';
-            dropdown.style.maxHeight = Math.min(240, spaceBelow) + 'px';
+            dropdown.style.maxHeight = Math.max(80, Math.min(240, spaceBelow - 6)) + 'px';
         }
     }
+    window.repositionAiTickerDropdown = positionAiTickerDropdown;
+
     function renderAiTickerDefaultList() {
         const pinned = state.cardTickers || [];
         document.getElementById("ai-live-search-list").innerHTML =
@@ -137,7 +146,123 @@
     }
     
     const aiTickerInput = document.getElementById("ai-mini-ticker-input");
+    const aiTickerBox = document.querySelector("#ai-ticker-wrapper .select-input-box");
     let aiSearchDebounceTimer = null;
+
+    // 🎯 精準量測點擊座標是否「直接落在迷你代號選擇器的文字本體上」：
+    //    只要沒有直接點到文字（包含文字右側留白、上下邊緣、箭頭與緩衝區），一律判定為展開／收合清單而非叫出鍵盤。
+    let miniTickerMeasureCtx = null;
+    function isPointDirectlyOnMiniTickerText(clientX, clientY) {
+        if (!aiTickerInput) return false;
+        const rect = aiTickerInput.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
+        const rawText = (aiTickerInput.value || '').trim();
+        const text = (rawText || aiTickerInput.placeholder || '').toUpperCase();
+        if (!text) return false;
+
+        const cs = window.getComputedStyle(aiTickerInput);
+        const fontSize = parseFloat(cs.fontSize) || 12;
+        const letterSpacing = parseFloat(cs.letterSpacing) || 0;
+        let textW = 0;
+        try {
+            if (!miniTickerMeasureCtx) {
+                const c = document.createElement('canvas');
+                miniTickerMeasureCtx = c.getContext('2d');
+            }
+            if (miniTickerMeasureCtx) {
+                miniTickerMeasureCtx.font = `${cs.fontWeight || '600'} ${fontSize}px ${cs.fontFamily || 'monospace'}`;
+                textW = miniTickerMeasureCtx.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing;
+            }
+        } catch (err) {}
+        if (!textW) textW = text.length * (fontSize * 0.62 + letterSpacing);
+
+        const padLeft = parseFloat(cs.paddingLeft) || 0;
+        const textLeft = rect.left + padLeft - (aiTickerInput.scrollLeft || 0);
+        const textRight = Math.min(rect.right, textLeft + textW);
+        const centerY = rect.top + rect.height * 0.5;
+        const halfTextH = fontSize * 0.65;
+        return clientX >= textLeft && clientX <= textRight &&
+            clientY >= (centerY - halfTextH) && clientY <= (centerY + halfTextH);
+    }
+    window.isPointDirectlyOnMiniTickerText = isPointDirectlyOnMiniTickerText;
+
+    if (aiTickerBox && aiTickerInput) {
+        let lastMiniTouchTs = 0;
+        let miniTouchState = null;
+
+        function shouldTreatAsTextEdit(e, clientX, clientY) {
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('.select-dropdown-btn')) {
+                return false;
+            }
+            // 若使用者已經聚焦在輸入框內打字，點輸入框內部維持正常的文字編輯／游標定位
+            if (document.activeElement === aiTickerInput && e.target === aiTickerInput) {
+                return true;
+            }
+            return isPointDirectlyOnMiniTickerText(clientX, clientY);
+        }
+
+        aiTickerBox.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) { miniTouchState = null; return; }
+            lastMiniTouchTs = Date.now();
+            const t = e.touches[0];
+            miniTouchState = {
+                startX: t.clientX,
+                startY: t.clientY,
+                isTextEdit: shouldTreatAsTextEdit(e, t.clientX, t.clientY),
+                moved: false
+            };
+        }, { passive: true });
+
+        aiTickerBox.addEventListener('touchmove', (e) => {
+            if (!miniTouchState || !e.touches.length) return;
+            const t = e.touches[0];
+            if (Math.hypot(t.clientX - miniTouchState.startX, t.clientY - miniTouchState.startY) > 8) {
+                miniTouchState.moved = true;
+            }
+        }, { passive: true });
+
+        aiTickerBox.addEventListener('touchend', (e) => {
+            lastMiniTouchTs = Date.now();
+            const st = miniTouchState;
+            miniTouchState = null;
+            if (!st || st.moved || st.isTextEdit) return;
+            const sb = document.getElementById('sidebar');
+            if (sb && sb.classList.contains('dragging')) return;
+            // 非直接點擊文字：攔截預設聚焦（不彈出手機鍵盤），直接展開／收合代號選單
+            if (e.cancelable) e.preventDefault();
+            if (document.activeElement === aiTickerInput) {
+                try { aiTickerInput.blur(); } catch (err) {}
+            }
+            toggleAiTickerDropdown();
+        }, { passive: false });
+
+        aiTickerBox.addEventListener('touchcancel', () => {
+            miniTouchState = null;
+        }, { passive: true });
+
+        aiTickerBox.addEventListener('mousedown', (e) => {
+            if (e.button !== 0 || Date.now() - lastMiniTouchTs < 650) return;
+            if (!shouldTreatAsTextEdit(e, e.clientX, e.clientY)) {
+                e.preventDefault();
+            }
+        });
+
+        aiTickerBox.addEventListener('click', (e) => {
+            if (Date.now() - lastMiniTouchTs < 650) return;
+            const isBtnKeyboardClick = e.detail === 0 && e.target && typeof e.target.closest === 'function' && !!e.target.closest('.select-dropdown-btn');
+            if (isBtnKeyboardClick || !shouldTreatAsTextEdit(e, e.clientX, e.clientY)) {
+                if (document.activeElement === aiTickerInput) {
+                    try { aiTickerInput.blur(); } catch (err) {}
+                }
+                toggleAiTickerDropdown();
+            }
+        });
+
+        aiTickerBox.addEventListener('mousemove', (e) => {
+            aiTickerInput.style.cursor = isPointDirectlyOnMiniTickerText(e.clientX, e.clientY) ? 'text' : 'pointer';
+        });
+    }
+
     aiTickerInput.addEventListener("focus", () => { try { aiTickerInput.select(); } catch (e) {} });
     aiTickerInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {

@@ -400,6 +400,9 @@
         clearSidebarAnimTimers();
         clearSidebarChildDelays();
         clearOverlayInlineStyles();
+        if (document.activeElement && document.activeElement.id === 'ai-mini-ticker-input') {
+            try { document.activeElement.blur(); } catch (err) {}
+        }
 
         // 點按左上角三條橫線按鈕：前半段（0 -> 180ms）維持透明玻璃滑出，過程至一半時平滑顯影填色與微交錯滑入內容
         sidebarEl.classList.remove('open', 'dragging', 'materializing', 'glass-gliding', 'glass-retracting', 'glass-ready', 'btn-opening');
@@ -708,11 +711,14 @@
                     sDragMode = 'open';
                     clearSidebarAnimTimers();
                     clearSidebarChildDelays();
-                    // 確認進入右滑開選單後，取消互動區天空的點按待觸發流星，並收起數值條按壓顯示
+                    // 確認進入右滑開選單後，取消互動區天空的點按待觸發流星、收起數值條按壓顯示並關閉迷你代號鍵盤
                     if (window.BoarScene && typeof window.BoarScene.cancelPendingSkyTap === 'function') {
                         window.BoarScene.cancelPendingSkyTap();
                     }
                     document.querySelectorAll('.stat-bar-card.pressing').forEach((c) => c.classList.remove('pressing'));
+                    if (document.activeElement && document.activeElement.id === 'ai-mini-ticker-input') {
+                        try { document.activeElement.blur(); } catch (err) {}
+                    }
                     sidebarEl.classList.remove('open', 'materializing', 'glass-gliding', 'glass-retracting', 'btn-opening');
                     sidebarEl.classList.add('dragging', 'glass-shell');
                     overlayEl.classList.remove('active', 'glass-gliding', 'glass-retracting', 'btn-opening-ov');
@@ -874,3 +880,252 @@
     setInterval(() => {
         if (activeTouches === 0 && sidebarEl.style.transform !== '') snapSidebar();
     }, 150);
+
+    // ⚡ 讓手機版右滑／按鈕開啟選單在過渡動畫過程中（glass-gliding / btn-opening / materializing）點擊動作立即生效：
+    //    在手機瀏覽器（尤其 iOS Safari）中，點擊正在位移動畫或淡入中的選單項目時，原生 click 可能被延遲或吞掉；
+    //    這裡在確認為乾淨點按（非拖曳）時於 touchend 同步觸發點擊並取消重複的延遲合成 click。
+    (function initSidebarTransitionImmediateTap() {
+        let sTransTap = null;
+
+        function isSidebarInOpeningTransition() {
+            return window.innerWidth <= 768 &&
+                sidebarEl.classList.contains('open') &&
+                !sidebarEl.classList.contains('dragging') &&
+                !sidebarEl.classList.contains('glass-retracting') &&
+                (sidebarEl.classList.contains('glass-gliding') ||
+                 sidebarEl.classList.contains('btn-opening') ||
+                 sidebarEl.classList.contains('materializing'));
+        }
+
+        function resolveSidebarClickableTarget(rawTarget, clientX, clientY) {
+            if (!rawTarget || typeof rawTarget.closest !== 'function') return null;
+            const direct = rawTarget.closest('.menu-item, .sub-toggle, .glass-title-text, #sidebar-overlay');
+            if (direct) return direct;
+            // 若項目正從 translateX(-12px) 滑入，手指落在該列最右側邊緣時以 Y 軸精準命中對應的可見選單列
+            if (sidebarEl.contains(rawTarget) && clientX <= SIDEBAR_WIDTH) {
+                const candidates = sidebarEl.querySelectorAll('.menu-item, .sub-toggle, .glass-title-text');
+                for (let i = 0; i < candidates.length; i++) {
+                    const el = candidates[i];
+                    if (el.offsetParent === null) continue;
+                    const subGroup = el.closest('.sub-group');
+                    if (subGroup && !subGroup.classList.contains('open')) continue;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.height > 0 && clientY >= rect.top && clientY <= rect.bottom) {
+                        return el;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function onTransitionTouchStart(e) {
+            sTransTap = null;
+            if (!isSidebarInOpeningTransition() || e.touches.length !== 1) return;
+            const t = e.touches[0];
+            const hit = resolveSidebarClickableTarget(e.target, t.clientX, t.clientY);
+            if (!hit) return;
+            sTransTap = {
+                target: hit,
+                startX: t.clientX,
+                startY: t.clientY,
+                startTs: performance.now(),
+                moved: false
+            };
+        }
+
+        function onTransitionTouchMove(e) {
+            if (!sTransTap || !e.touches.length) return;
+            const t = e.touches[0];
+            if (sDragMode || Math.hypot(t.clientX - sTransTap.startX, t.clientY - sTransTap.startY) > 12) {
+                sTransTap.moved = true;
+            }
+        }
+
+        function onTransitionTouchEnd(e) {
+            const tap = sTransTap;
+            sTransTap = null;
+            if (!tap || tap.moved || sDragMode) return;
+            if (!sidebarEl.classList.contains('open') || sidebarEl.classList.contains('glass-retracting')) return;
+            if (performance.now() - tap.startTs > 450) return;
+            if (e.cancelable) e.preventDefault();
+            tap.target.click();
+        }
+
+        function onTransitionTouchCancel() {
+            sTransTap = null;
+        }
+
+        [sidebarEl, overlayEl].forEach((el) => {
+            if (!el) return;
+            el.addEventListener('touchstart', onTransitionTouchStart, { passive: true });
+            el.addEventListener('touchmove', onTransitionTouchMove, { passive: true });
+            el.addEventListener('touchend', onTransitionTouchEnd, { passive: false });
+            el.addEventListener('touchcancel', onTransitionTouchCancel, { passive: true });
+        });
+    })();
+
+    // 🔒 手機版鍵盤覆蓋防位移系統（搭配 viewport interactive-widget=overlays-content）：
+    //    1) 以 --app-h 鎖定鍵盤彈出前的滿版高度，軟鍵盤開啟時不壓縮版面高度；
+    //    2) 當主頁迷你代號選擇器（或上半畫面輸入欄位）聚焦使用系統鍵盤時，阻止 iOS Safari／PWA
+    //       將頁面捲動或視覺視口（visualViewport.offsetTop）往上推擠，讓鍵盤直接覆蓋於頁面上方、版面維持原位不動。
+    (function initMobileKeyboardOverlayLock() {
+        const contentArea = document.getElementById('content-area');
+        let lockedFullH = window.innerHeight || 0;
+        let lockedFullW = window.innerWidth || 0;
+        let overlayLockActive = false;
+        let lockedSection = null;
+        let lockedSectionScrollTop = 0;
+        let lockScrollTopUntil = 0;
+        let guardTimers = [];
+        let blurRestoreTimers = [];
+
+        function clearTimers(arr) {
+            while (arr.length) clearTimeout(arr.pop());
+        }
+
+        function isTextKeyboardInput(el) {
+            if (!el || el.nodeType !== 1) return false;
+            if (el.readOnly || el.disabled) return false;
+            if (el.isContentEditable) return true;
+            const tag = el.tagName;
+            if (tag === 'TEXTAREA') return true;
+            if (tag === 'INPUT') {
+                const tp = (el.type || 'text').toLowerCase();
+                return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file', 'color', 'date', 'time', 'datetime-local', 'month', 'week'].includes(tp);
+            }
+            return false;
+        }
+
+        function isMobileKeyboardInputFocused() {
+            return window.innerWidth <= 768 && isTextKeyboardInput(document.activeElement);
+        }
+
+        function syncMobileAppHeight(force) {
+            if (window.innerWidth > 768) {
+                document.documentElement.style.removeProperty('--app-h');
+                if (contentArea) contentArea.style.transform = '';
+                return;
+            }
+            const curW = window.innerWidth || 0;
+            const curH = window.innerHeight || 0;
+            if (!curH) return;
+            const orientationChanged = Math.abs(curW - lockedFullW) > 40;
+            if (!force && !orientationChanged && isMobileKeyboardInputFocused() && curH < lockedFullH) {
+                return;
+            }
+            lockedFullW = curW;
+            lockedFullH = curH;
+            document.documentElement.style.setProperty('--app-h', `${lockedFullH}px`);
+        }
+
+        function shouldLockOverlayFor(el) {
+            if (window.innerWidth > 768 || !isTextKeyboardInput(el)) return false;
+            if (el.id === 'ai-mini-ticker-input') return true;
+            const rect = el.getBoundingClientRect();
+            const baseH = lockedFullH || window.innerHeight || 800;
+            return rect.bottom > 0 && rect.bottom <= baseH * 0.65;
+        }
+
+        function enforceNoUpwardShift() {
+            if (!overlayLockActive || window.innerWidth > 768) return;
+            if (window.scrollY !== 0 || window.scrollX !== 0) {
+                window.scrollTo(0, 0);
+            }
+            if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+            if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+            if (lockedSection && (lockedSection.id === 'view-dashboard' || performance.now() <= lockScrollTopUntil)) {
+                if (lockedSection.scrollTop !== lockedSectionScrollTop) {
+                    lockedSection.scrollTop = lockedSectionScrollTop;
+                }
+            }
+            if (contentArea) {
+                const vv = window.visualViewport;
+                const vvOffset = vv ? Math.max(0, vv.offsetTop) : 0;
+                contentArea.style.transform = vvOffset > 0.5 ? `translate3d(0, ${vvOffset.toFixed(1)}px, 0)` : '';
+            }
+            if (typeof window.repositionAiTickerDropdown === 'function') {
+                const dd = document.getElementById('ai-ticker-dropdown');
+                if (dd && dd.classList.contains('show')) window.repositionAiTickerDropdown();
+            }
+        }
+
+        function activateOverlayLock(targetEl) {
+            clearTimers(blurRestoreTimers);
+            clearTimers(guardTimers);
+            syncMobileAppHeight(false);
+            overlayLockActive = true;
+            lockedSection = targetEl.closest ? targetEl.closest('.view-section') : document.querySelector('.view-section.active');
+            lockedSectionScrollTop = lockedSection ? (lockedSection.id === 'view-dashboard' ? 0 : lockedSection.scrollTop) : 0;
+            lockScrollTopUntil = performance.now() + 480;
+
+            enforceNoUpwardShift();
+            requestAnimationFrame(enforceNoUpwardShift);
+            [50, 120, 220, 360, 500].forEach((ms) => {
+                guardTimers.push(setTimeout(enforceNoUpwardShift, ms));
+            });
+        }
+
+        function releaseOverlayLock() {
+            clearTimers(guardTimers);
+            overlayLockActive = false;
+            lockedSection = null;
+            if (contentArea) contentArea.style.transform = '';
+            const resetRoot = () => {
+                if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+                if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+                if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+                if (typeof window.repositionAiTickerDropdown === 'function') {
+                    const dd = document.getElementById('ai-ticker-dropdown');
+                    if (dd && dd.classList.contains('show')) window.repositionAiTickerDropdown();
+                }
+            };
+            resetRoot();
+            clearTimers(blurRestoreTimers);
+            blurRestoreTimers.push(setTimeout(resetRoot, 80));
+            blurRestoreTimers.push(setTimeout(() => {
+                resetRoot();
+                syncMobileAppHeight(false);
+            }, 320));
+        }
+
+        document.addEventListener('focusin', (e) => {
+            if (shouldLockOverlayFor(e.target)) {
+                activateOverlayLock(e.target);
+            }
+        });
+
+        document.addEventListener('focusout', () => {
+            if (!overlayLockActive) return;
+            setTimeout(() => {
+                if (!shouldLockOverlayFor(document.activeElement)) {
+                    releaseOverlayLock();
+                }
+            }, 20);
+        });
+
+        window.addEventListener('scroll', () => {
+            if (overlayLockActive) enforceNoUpwardShift();
+        }, { passive: true });
+
+        window.addEventListener('resize', () => {
+            syncMobileAppHeight(false);
+            if (overlayLockActive) enforceNoUpwardShift();
+        });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('scroll', () => {
+                if (overlayLockActive) enforceNoUpwardShift();
+            });
+            window.visualViewport.addEventListener('resize', () => {
+                syncMobileAppHeight(false);
+                if (overlayLockActive) enforceNoUpwardShift();
+            });
+        }
+
+        syncMobileAppHeight(true);
+        window.MobileKeyboardOverlay = {
+            syncMobileAppHeight,
+            isLocked: () => overlayLockActive,
+            enforceNoUpwardShift
+        };
+    })();
