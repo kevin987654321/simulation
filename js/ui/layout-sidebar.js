@@ -548,6 +548,7 @@
         }
         const pullOv = document.getElementById('mobile-pull-reload-overlay');
         if (pullOv && pullOv.classList.contains('active')) return true;
+        if (window.BoarNotif && typeof window.BoarNotif.isDraggingCard === 'function' && window.BoarNotif.isDraggingCard()) return true;
 
         // 2. 具明確水平拖曳／檢視動作的元件：互動圖表畫布與各類水平滑桿
         if (target.closest('canvas, input[type="range"], .jelly-slider-input, .jelly-slider-container, .pct-slider-row, .pct-slider-track-hit')) {
@@ -696,7 +697,8 @@
                 sIsDetermined = true;
                 const isOpen = sidebarEl.classList.contains('open') && !sidebarEl.classList.contains('glass-retracting');
                 const pullOv = document.getElementById('mobile-pull-reload-overlay');
-                if (e.defaultPrevented || (e.isTrusted && !e.cancelable) || (pullOv && pullOv.classList.contains('active'))) {
+                const boarNotifDragging = !!(window.BoarNotif && typeof window.BoarNotif.isDraggingCard === 'function' && window.BoarNotif.isDraggingCard());
+                if (e.defaultPrevented || (e.isTrusted && !e.cancelable) || (pullOv && pullOv.classList.contains('active')) || boarNotifDragging) {
                     sIsDragging = false;
                     sScrollAncestors = [];
                     return;

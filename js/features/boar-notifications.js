@@ -2903,11 +2903,24 @@
 
         const scTotal = c.scale * pulseS * lerp(0.90, 1.0, enterU);
         const dyEnter = c.phase === 'enter' ? lerp(-14, 0, easeOutCubic(c.enterAge / c.enterDur)) : 0;
+        const dragDy = c.dragDy || 0;
+        const dragPull = clamp01(-dragDy / 36);
+        const dragRot = dragDy < 0 ? -dragPull * 2.6 : 0;
+        const dragSx = 1 - dragPull * 0.04;
+        const dragSy = 1 + dragPull * 0.025;
+        const launchCueOp = invLerp(12, 26, -dragDy) * 0.62 * c.opacity;
+        const launchCueSVG = launchCueOp > 0.02
+            ? `<g stroke="${ink}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="${fmt(launchCueOp)}">
+                <path d="M ${fmt(cardCx - 7)} ${fmt(y + h + dragDy + 9)} L ${fmt(cardCx)} ${fmt(y + h + dragDy + 4)} L ${fmt(cardCx + 7)} ${fmt(y + h + dragDy + 9)}" />
+                <line x1="${fmt(cardCx - 20)}" y1="${fmt(y + h + dragDy + 10)}" x2="${fmt(cardCx - 16)}" y2="${fmt(y + h + dragDy + 4)}" opacity="0.55" />
+                <line x1="${fmt(cardCx + 20)}" y1="${fmt(y + h + dragDy + 10)}" x2="${fmt(cardCx + 16)}" y2="${fmt(y + h + dragDy + 4)}" opacity="0.55" />
+              </g>`
+            : '';
 
         if (isPill) {
             const pillTxt = escapeXml(truncateDisplayText(c.pill || `${c.title}${c.sub ? ' · ' + c.sub : ''}`, c.comboCount > 1 ? 24 : 30));
-            return `${slotConnector}
-                <g transform="translate(${cardCx}, ${fmt(cy + dyEnter)}) scale(${fmt(scTotal)}) translate(${-cardCx}, ${fmt(-cy)})" opacity="${fmt(c.opacity * enterOp)}">
+            return `${slotConnector}${launchCueSVG}
+                <g transform="translate(${cardCx}, ${fmt(cy + dyEnter + dragDy)}) rotate(${fmt(dragRot)}) scale(${fmt(scTotal * dragSx)}, ${fmt(scTotal * dragSy)}) translate(${-cardCx}, ${fmt(-cy)})" opacity="${fmt(c.opacity * enterOp)}">
                     ${shapeSVG}
                     <g opacity="${fmt(textOp)}">
                         <text x="${fmt(x + 56)}" y="${fmt(cy + 4.5)}" fill="${ink}" font-size="12.8" font-weight="600" letter-spacing="0.15">${pillTxt}</text>
@@ -2923,8 +2936,8 @@
         const textLeft = isDewdrop ? (x + 34) : (isPendulum ? (cardX + 42) : (cardX + 56));
         const iconMarkup = isDewdrop ? '' : notifIconSVG(c.icon, cardX + (isPendulum ? 24 : 30), cy + (isPendulum ? 5 : 0), ink, isPendulum ? 0.90 : 0.96, 0.94);
 
-        return `${slotConnector}
-            <g transform="translate(${cardCx}, ${fmt(cy + dyEnter)}) scale(${fmt(scTotal)}) translate(${-cardCx}, ${fmt(-cy)})" opacity="${fmt(c.opacity * enterOp)}">
+        return `${slotConnector}${launchCueSVG}
+            <g transform="translate(${cardCx}, ${fmt(cy + dyEnter + dragDy)}) rotate(${fmt(dragRot)}) scale(${fmt(scTotal * dragSx)}, ${fmt(scTotal * dragSy)}) translate(${-cardCx}, ${fmt(-cy)})" opacity="${fmt(c.opacity * enterOp)}">
                 ${shapeSVG}
                 <g opacity="${fmt(textOp)}">
                     ${iconMarkup}
@@ -2933,6 +2946,190 @@
                     <text x="${fmt(textLeft)}" y="${fmt(cy + 13 + (isPendulum ? 5 : 0))}" fill="${inkSub}" font-size="${isPendulum ? '10.8' : '11.4'}">${subSafe}</text>
                 </g>
             </g>`;
+    }
+
+    // =========================================================================
+    // 5.5 SWIPE-UP DISMISS: 包裹形變、牛頓拋物線、小山豬接手與頂端二爪夾取
+    // =========================================================================
+    const PARCEL_W = 18;
+    const PARCEL_H = 12;
+    const PARCEL_STACK_STEP = 11.2;
+    const CATCH_BOAR_X = 334;
+    const CATCH_CLAW_BOAR_X = 337;
+    const CATCH_PARCEL_X = 312;
+    const CATCH_PARCEL_BASE_Y = 79.2;
+
+    function getSinglePlayCardRect(variantId) {
+        switch (variantId) {
+            case 'folded-note':    return { x: 111, y: 112, w: 248, h: 68, rx: 14 };
+            case 'meteor-boop':    return { x: 16,  y: 112, w: 343, h: 66, rx: 15 };
+            case 'dewdrop-pounce': return { x: 24,  y: 114, w: 327, h: 72, rx: 6 };
+            case 'pendulum-flick': return { x: 128, y: 114, w: 228, h: 76, rx: 10 };
+            case 'rolling-pebble': return { x: 28,  y: 113, w: 319, h: 54, rx: 27 };
+            case 'cloud-pull':     return { x: 24,  y: 112, w: 327, h: 68, rx: 14 };
+            case 'hold-to-cloud':  return { x: 24,  y: 114, w: 327, h: 68, rx: 12 };
+            case 'buy-order':      return { x: 20,  y: 112, w: 335, h: 72, rx: 12 };
+            case 'sell-order':     return { x: 20,  y: 112, w: 335, h: 72, rx: 10 };
+            default:               return { x: 22,  y: 112, w: 331, h: 68, rx: 13 };
+        }
+    }
+
+    function getBurstCardRect(c) {
+        const isPendulum = c.variantId === 'pendulum-flick';
+        const isPill = c.variantId === 'rolling-pebble';
+        const h = isPill ? 54 : 68;
+        const w = isPendulum ? 228 : 331;
+        const x = isPendulum ? 128 : (187.5 - w / 2);
+        const y = c.y + (c.dragDy || 0);
+        const rx = isPill ? h / 2 : (c.variantId === 'dewdrop-pounce' ? 6 : (c.variantId === 'sell-order' ? 10 : 13));
+        const sc = c.scale || 1;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        return {
+            x: cx - (w * sc) / 2,
+            y: cy - (h * sc) / 2,
+            w: w * sc,
+            h: h * sc,
+            rx
+        };
+    }
+
+    // 繪製極簡線條包裹（從卡片折疊收束而來：十字綁帶＋頂端小蝴蝶結＋連續堆疊計數角標）
+    function drawWrappedParcelSVG(cx, cy, w, h, rx, rot, ribbonOp, bowScale, scaleX, scaleY, theme, bundleCount = 1, foldCreaseOp = 0) {
+        const { ink, cardBg } = theme;
+        const hw = w * 0.5;
+        const hh = h * 0.5;
+        const rOp = clamp01(ribbonOp);
+        const bSc = Math.max(0, bowScale);
+        const fOp = clamp01(foldCreaseOp);
+
+        const foldCreases = fOp > 0.02
+            ? `<g stroke="${ink}" stroke-width="0.95" stroke-linecap="round" opacity="${fmt(fOp * 0.52)}">
+                <line x1="${fmt(-hw + 2)}" y1="${fmt(-hh + 2)}" x2="0" y2="0" />
+                <line x1="${fmt(hw - 2)}" y1="${fmt(-hh + 2)}" x2="0" y2="0" />
+                <line x1="${fmt(-hw + 2)}" y1="${fmt(hh - 2)}" x2="0" y2="0" />
+                <line x1="${fmt(hw - 2)}" y1="${fmt(hh - 2)}" x2="0" y2="0" />
+              </g>`
+            : '';
+
+        const ribbonSVG = rOp > 0.02
+            ? `<g stroke="${ink}" stroke-width="1.15" stroke-linecap="round" opacity="${fmt(rOp * 0.88)}">
+                <line x1="0" y1="${fmt(-hh + 0.6)}" x2="0" y2="${fmt(hh - 0.6)}" />
+                <line x1="${fmt(-hw + 0.6)}" y1="0" x2="${fmt(hw - 0.6)}" y2="0" />
+              </g>`
+            : '';
+
+        const bowSVG = bSc > 0.03
+            ? `<g transform="translate(0, ${fmt(-hh)}) scale(${fmt(bSc)})" fill="none" stroke="${ink}" stroke-width="1.18" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M -0.4 0 C -3.8 -4.8, -7.2 -1.6, -0.8 0" />
+                <path d="M 0.4 0 C 3.8 -4.8, 7.2 -1.6, 0.8 0" />
+                <circle cx="0" cy="-0.2" r="1.15" fill="${ink}" stroke="none" />
+              </g>`
+            : '';
+
+        const badgeSVG = bundleCount > 1
+            ? `<g transform="translate(${fmt(hw + 2)}, ${fmt(-hh - 1)})">
+                <rect x="-7" y="-5.5" width="14" height="10" rx="3.5" fill="${ink}" />
+                <text x="0" y="2.2" fill="${cardBg}" font-size="7.5" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="700" text-anchor="middle">×${bundleCount}</text>
+              </g>`
+            : '';
+
+        return `<g transform="translate(${fmt(cx)}, ${fmt(cy)}) rotate(${fmt(rot)}) scale(${fmt(scaleX)}, ${fmt(scaleY)})">
+            <rect x="${fmt(-hw)}" y="${fmt(-hh)}" width="${fmt(w)}" height="${fmt(h)}" rx="${fmt(rx)}" fill="${cardBg}" stroke="${ink}" stroke-width="1.38" stroke-linejoin="round" />
+            ${foldCreases}
+            ${ribbonSVG}
+            ${bowSVG}
+            ${badgeSVG}
+        </g>`;
+    }
+
+    // 繪製自頁面頂端垂降的極簡機械二爪爪子（openAmt: 0=緊夾包裹兩側 ±9.1px, 1=張開預備夾取）
+    function drawTwoProngClawSVG(cx, wristY, openAmt, jawExtraH, theme, op = 1, cableTopY = -80) {
+        if (op <= 0.01) return '';
+        const { ink, cardBg } = theme;
+        const o = clamp01(openAmt);
+        const extra = Math.max(0, jawExtraH || 0);
+        const shoulderX = 2.6;
+        const shoulderY = 0.8;
+        const elbowX = lerp(12.4, 17.6, o);
+        const elbowY = lerp(7.6, 5.4, o);
+        const tipX = lerp(9.1, 15.4, o);
+        const tipY = lerp(16.2 + extra, 13.8 + extra, o);
+        const padDy = 2.4;
+        const cTop = Math.min(cableTopY, wristY - 12);
+
+        const buildProng = (side) => `
+            <path d="M ${fmt(side * shoulderX)} ${fmt(shoulderY)} L ${fmt(side * elbowX)} ${fmt(elbowY)} Q ${fmt(side * (elbowX + 0.6))} ${fmt(elbowY + 5.2)}, ${fmt(side * tipX)} ${fmt(tipY)}" fill="none" stroke="${ink}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="${fmt(side * tipX)}" y1="${fmt(tipY - padDy * 0.45)}" x2="${fmt(side * tipX)}" y2="${fmt(tipY + padDy * 0.55)}" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" />
+            <circle cx="${fmt(side * elbowX)}" cy="${fmt(elbowY)}" r="1.25" fill="${cardBg}" stroke="${ink}" stroke-width="1.1" />
+        `;
+
+        return `<g opacity="${fmt(op)}">
+            <line x1="${fmt(cx)}" y1="${fmt(cTop)}" x2="${fmt(cx)}" y2="${fmt(wristY - 4.5)}" stroke="${ink}" stroke-width="1.35" stroke-linecap="round" />
+            <g transform="translate(${fmt(cx)}, ${fmt(wristY)})">
+                <rect x="-4.5" y="-5.2" width="9" height="3.8" rx="1.4" fill="${cardBg}" stroke="${ink}" stroke-width="1.25" />
+                ${buildProng(-1)}
+                ${buildProng(1)}
+                <circle cx="0" cy="0" r="2.7" fill="${cardBg}" stroke="${ink}" stroke-width="1.35" />
+                <circle cx="0" cy="0" r="0.85" fill="${ink}" />
+            </g>
+        </g>`;
+    }
+
+    function renderTossParcelSVG(p, theme) {
+        const { ink, inkSub } = theme;
+        const t = clamp(p.age, 0, p.dur);
+        const u = clamp01(t / p.dur);
+
+        // 真實等重力牛頓拋物線：x(t) = x0 + vx0*t, y(t) = y0 + vy0*t + 0.5*g*t^2
+        const x = p.x0 + p.vx0 * t;
+        const y = p.y0 + p.vy0 * t + 0.5 * p.g * t * t;
+        const vy = p.vy0 + p.g * t;
+
+        // 卡片向上拋起並折疊形變成極簡包裹
+        const morphU = easeInOutCubic(invLerp(0.04, 0.46, u));
+        const w = lerp(p.startW, PARCEL_W, morphU);
+        const h = lerp(p.startH, PARCEL_H, morphU);
+        const rx = lerp(p.startRx, 2.6, morphU);
+        const foldCreaseOp = bell(invLerp(0.12, 0.44, u));
+        const ribbonOp = easeOutCubic(invLerp(0.24, 0.52, u));
+        const bowScale = easeOutBack(invLerp(0.36, 0.62, u), 1.65);
+
+        // 旋轉：初期隨拋出方向微傾，折成包裹後流暢翻轉一圈並平穩對齊落至小山豬手上
+        const spinU = easeInOutCubic(invLerp(0.14, 0.96, u));
+        const velTilt = clamp((vy / 380) * 14, -16, 16) * (1 - invLerp(0.82, 1.0, u));
+        const rot = spinU * 360 + velTilt * (1 - morphU * 0.5);
+
+        // 細膩虛線拋物線尾跡（呈現流暢物理軌跡）
+        let trailPts = '';
+        const trailStart = Math.max(0, t - 0.22);
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+            const st = lerp(trailStart, t, i / steps);
+            const tx = p.x0 + p.vx0 * st;
+            const ty = p.y0 + p.vy0 * st + 0.5 * p.g * st * st;
+            trailPts += `${i === 0 ? 'M' : ' L'} ${fmt(tx)} ${fmt(ty)}`;
+        }
+        const trailOp = bell(u) * 0.52;
+        const trailSVG = trailOp > 0.02
+            ? `<path d="${trailPts}" fill="none" stroke="${ink}" stroke-width="1.15" stroke-dasharray="2.8 4.2" stroke-linecap="round" opacity="${fmt(trailOp)}" />`
+            : '';
+
+        // 初始離手瞬間卡片殘影文字淡出
+        const ghostOp = (1 - easeOutQuad(invLerp(0.0, 0.16, u))) * 0.85;
+        const ghostTextSVG = ghostOp > 0.02
+            ? `<g transform="translate(${fmt(x)}, ${fmt(y)}) rotate(${fmt(rot * 0.25)})" opacity="${fmt(ghostOp)}">
+                <text x="${fmt(-w * 0.28)}" y="-3" fill="${ink}" font-size="11.5" font-weight="600">${escapeXml(truncateDisplayText(p.title || '', 18))}</text>
+                <text x="${fmt(-w * 0.28)}" y="11" fill="${inkSub}" font-size="9.5">${escapeXml(truncateDisplayText(p.sub || '', 22))}</text>
+              </g>`
+            : '';
+
+        // 微微的飛行速度擠壓伸縮
+        const speedStretch = clamp(Math.abs(vy) / 520, 0, 0.12) * morphU;
+        const sx = 1 - speedStretch * 0.55;
+        const sy = 1 + speedStretch * 0.65;
+
+        return `${trailSVG}${drawWrappedParcelSVG(x, y, w, h, rx, rot, ribbonOp, bowScale, sx, sy, theme, 1, foldCreaseOp)}${ghostTextSVG}`;
     }
 
     // =========================================================================
@@ -2962,16 +3159,36 @@
     function createEngine(isLive) {
         const eng = {
             isLive: !!isLive,
+            stageTopY: isLive ? 44 : 36,
             clock: 0,
             nextId: 1,
             comboStreak: 0,
             comboDecayTimer: 0,
             pendingSingle: null, // { variantId, title, sub, pill } 供跨區衝刺完畢後進入單發完整美術
-            singlePlay: null,    // { id, variant, variantId, rawCopy, safeCopy, elapsed, holdSec, totalDur }
+            singlePlay: null,    // { id, variant, variantId, rawCopy, safeCopy, elapsed, holdSec, totalDur, dragDy, isDragging }
             queue: [],
             vfxList: [],
             flyers: [],
             cards: [],
+            // 📦 提前上滑消除：拋物線飛行包裹、小山豬手上堆疊包裹、頂端二爪爪子與離場中的爪子群（支援連續快速滑走多則）
+            stackGeneration: 0,
+            tossParcels: [],
+            caughtParcels: [],
+            claw: {
+                phase: 'idle', // 'idle' | 'waiting' | 'descend' | 'yield_up' | 'clamp'
+                x: CATCH_PARCEL_X,
+                wristY: 14,
+                startY: 14,
+                targetY: 14,
+                openAmt: 0.25,
+                jawExtraH: 0,
+                timer: 0,
+                dur: 0.24,
+                waitTimer: 0,
+                clampSparked: false,
+                carried: []
+            },
+            departingClaws: [],
             relayState: isLive ? 'inactive' : 'header', // 'inactive' | 'waiting_scene_exit' | 'entering_header' | 'header' | 'exiting_header'
             relayTimer: 0,
             relayDur: 0.28,
@@ -2990,12 +3207,237 @@
                 stateDur: 0.3,
                 startX: HEADER_HOME_X,
                 targetX: HEADER_HOME_X,
-                activeJob: null
+                activeJob: null,
+                catchBounceAge: 1,
+                catchMoveAge: 1,
+                catchMoveDur: 0.18,
+                catchStartX: HEADER_HOME_X,
+                catchStartFlip: 1
             }
         };
 
+        function setStageTopY(topSvgY) {
+            if (isFinite(topSvgY)) {
+                eng.stageTopY = clamp(topSvgY, -80, eng.isLive ? 44 : 36);
+            }
+        }
+
+        function getClawHiddenY() {
+            return eng.stageTopY - 22;
+        }
+
         function addVfx(type, x, y, dur = 0.28, extra = {}) {
             eng.vfxList.push({ type, x, y, age: 0, dur, extra });
+        }
+
+        function hasSameGenInFlight() {
+            return eng.tossParcels.some((p) => p.generation === eng.stackGeneration);
+        }
+
+        function hasAnyParcelOrClawActivity() {
+            return eng.tossParcels.length > 0 ||
+                eng.caughtParcels.length > 0 ||
+                eng.claw.phase !== 'idle' ||
+                eng.departingClaws.length > 0;
+        }
+
+        function enterBoarParcelCatchMode() {
+            const b = eng.boar;
+            if (b.activeJob && !b.activeJob.hit) {
+                eng.queue.unshift(b.activeJob);
+                b.activeJob = null;
+            } else {
+                b.activeJob = null;
+            }
+            if (b.mode !== 'parcel_catch') {
+                b.catchStartX = b.x;
+                b.catchStartFlip = b.flipX >= 0 ? 1 : -1;
+                const dist = Math.abs(CATCH_BOAR_X - b.x);
+                b.catchMoveDur = clamp(dist / 260, 0.12, 0.26);
+                b.catchMoveAge = dist < 3 ? b.catchMoveDur : 0;
+                b.mode = 'parcel_catch';
+                b.stateAge = 0;
+                addVfx('alert', b.x - 4, 62, 0.24, { count: 2 });
+            }
+        }
+
+        function launchDismissParcel(startRect, meta, flickVelY) {
+            const x0 = startRect.x + startRect.w * 0.5;
+            const y0 = startRect.y + startRect.h * 0.5;
+            const gen = eng.stackGeneration;
+            const sameGenInFlight = eng.tossParcels.filter((p) => p.generation === gen).length;
+            const rawSlot = eng.caughtParcels.length + sameGenInFlight;
+            const visualSlot = Math.min(2, rawSlot);
+            const tx = CATCH_PARCEL_X;
+            const ty = CATCH_PARCEL_BASE_Y - visualSlot * PARCEL_STACK_STEP;
+
+            // 依上滑甩動速度微調拋物線頂點高度與飛行時間（嚴格等重力牛頓拋物線，精準無折角落於小山豬手上）
+            const speedUp = clamp(-(Number(flickVelY) || 0), 60, 680);
+            const flickBoost = clamp01((speedUp - 120) / 460) * 7.5;
+            const minClear = visualSlot >= 2 ? 8.5 : (visualSlot === 1 ? 10.5 : 12.5);
+            const maxApex = Math.min(y0, ty) - minClear;
+            const prefMinApex = visualSlot >= 2 ? 46.5 : (visualSlot === 1 ? 50.0 : 52.5);
+            const safeMinApex = Math.min(prefMinApex, maxApex);
+            const yApex = clamp(Math.min(y0, ty) - 18 - flickBoost, safeMinApex, maxApex);
+
+            const h1 = Math.max(0.01, y0 - yApex);
+            const h2 = Math.max(0.01, ty - yApex);
+            const dur = clamp(0.49 + Math.sqrt(h1) * 0.011 - flickBoost * 0.004, 0.48, 0.64);
+            const rootSum = Math.sqrt(h1) + Math.sqrt(h2);
+            const g = (2 * rootSum * rootSum) / (dur * dur);
+            const vy0 = -(2 * rootSum * Math.sqrt(h1)) / dur;
+            const vx0 = (tx - x0) / dur;
+            const apexT = (dur * Math.sqrt(h1)) / rootSum;
+
+            eng.tossParcels.push({
+                id: eng.nextId++,
+                generation: gen,
+                visualSlot,
+                x0,
+                y0,
+                tx,
+                ty,
+                yApex,
+                vx0,
+                vy0,
+                g,
+                dur,
+                apexT,
+                age: 0,
+                apexSparked: false,
+                startW: startRect.w,
+                startH: startRect.h,
+                startRx: startRect.rx || 13,
+                title: meta.title || '',
+                sub: meta.sub || ''
+            });
+
+            addVfx('whoosh', x0, y0 + startRect.h * 0.25, 0.26, { w: Math.min(120, startRect.w * 0.42) });
+
+            // 若爪子正在下降準備夾同一批堆疊且尚未夾緊，禮貌先微退回頂端，待新包裹落定後一次夾走！
+            if (eng.claw.phase === 'descend') {
+                eng.claw.startY = eng.claw.wristY;
+                eng.claw.targetY = getClawHiddenY();
+                eng.claw.timer = 0;
+                eng.claw.dur = 0.16;
+                eng.claw.phase = 'yield_up';
+            } else if (eng.claw.phase === 'waiting') {
+                eng.claw.waitTimer = 0;
+            }
+
+            eng.idleReturnTimer = 0;
+            enterBoarParcelCatchMode();
+        }
+
+        function promoteRemainingBurstSlots() {
+            const promotable = eng.cards
+                .filter((c) => c.phase !== 'exit' || (c.slot === 1 && c.exitAge < c.exitDur * 0.45))
+                .sort((a, b) => a.slot - b.slot);
+            promotable.forEach((c, idx) => {
+                const prevSlot = c.slot;
+                c.slot = idx;
+                if (c.phase === 'exit') {
+                    c.phase = 'hold';
+                    c.exitAge = 0;
+                    c.holdElapsed = 0;
+                    c.holdLimit = Math.max(2.2, cfg.holdSec * 0.78);
+                } else if (idx === 0 && prevSlot > 0) {
+                    // 次層補位成主卡時給予充足檢視與連續上滑時間
+                    c.holdLimit = Math.max(c.holdLimit, c.holdElapsed + Math.max(2.2, cfg.holdSec * 0.78));
+                }
+            });
+        }
+
+        function getDismissibleCards() {
+            const list = [];
+            if (eng.relayState !== 'header') return list;
+
+            if (eng.singlePlay) {
+                const sp = eng.singlePlay;
+                const { evalT } = computeSinglePlayEvalState(sp);
+                const inExit = sp.elapsed > sp.variant.holdStart + sp.holdSec;
+                const cardVisible = evalT >= sp.variant.holdStart - 0.55;
+                if (cardVisible && !inExit) {
+                    const base = getSinglePlayCardRect(sp.variantId);
+                    const dy = sp.dragDy || 0;
+                    list.push({
+                        kind: 'single',
+                        id: sp.id,
+                        rect: { x: base.x, y: base.y + dy, w: base.w, h: base.h, rx: base.rx }
+                    });
+                }
+                return list;
+            }
+
+            const activeCards = eng.cards
+                .filter((c) => c.phase !== 'exit')
+                .sort((a, b) => a.slot - b.slot);
+            for (const c of activeCards) {
+                list.push({
+                    kind: 'burst',
+                    id: c.id,
+                    rect: getBurstCardRect(c)
+                });
+            }
+            return list;
+        }
+
+        function setCardDragState(kind, id, dySvg, isDragging) {
+            if (kind === 'single' && eng.singlePlay && eng.singlePlay.id === id) {
+                eng.singlePlay.dragDy = dySvg;
+                eng.singlePlay.isDragging = !!isDragging;
+                return true;
+            }
+            // 若拖曳途中單發通知被升階為連發卡片，沿用同一 id 無縫接管拖曳狀態
+            const card = eng.cards.find((c) => c.id === id && c.phase !== 'exit');
+            if (card) {
+                card.dragDy = dySvg;
+                card.isDragging = !!isDragging;
+                return true;
+            }
+            return false;
+        }
+
+        function dismissCardWithToss(kind, id, flickVelY = -260) {
+            if (kind === 'single' && eng.singlePlay && eng.singlePlay.id === id) {
+                const sp = eng.singlePlay;
+                const { evalT, holdRemain } = computeSinglePlayEvalState(sp);
+                const snap = sp.variant.evaluate(evalT, sp.safeCopy, getTheme(), 'toss', holdRemain);
+                const b = eng.boar;
+                b.x = clamp(snap.pose.x ?? HEADER_HOME_X, 180, HEADER_HOME_X);
+                b.y = HEADER_BOAR_Y;
+                b.flipX = (snap.pose.flipX ?? 1) >= 0 ? 1 : -1;
+                b.scaleX = 1;
+                b.scaleY = 1;
+                b.rot = 0;
+                b.mode = 'idle';
+                const base = getSinglePlayCardRect(sp.variantId);
+                const rect = { x: base.x, y: base.y + (sp.dragDy || 0), w: base.w, h: base.h, rx: base.rx };
+                const meta = { title: sp.rawCopy.title, sub: sp.rawCopy.sub };
+                eng.singlePlay = null;
+                launchDismissParcel(rect, meta, flickVelY);
+                return true;
+            }
+            const idx = eng.cards.findIndex((c) => c.id === id && c.phase !== 'exit');
+            if (idx !== -1) {
+                const card = eng.cards[idx];
+                const rect = getBurstCardRect(card);
+                const meta = { title: card.title, sub: card.sub };
+                eng.cards.splice(idx, 1);
+                promoteRemainingBurstSlots();
+                launchDismissParcel(rect, meta, flickVelY);
+                return true;
+            }
+            return false;
+        }
+
+        function releaseCardDrag(kind, id, dySvg, velYSvgPerSec) {
+            const shouldDismiss = (dySvg <= -22) || (dySvg <= -10 && velYSvgPerSec < -110);
+            if (shouldDismiss) {
+                return dismissCardWithToss(kind, id, velYSvgPerSec);
+            }
+            setCardDragState(kind, id, dySvg, false);
+            return false;
         }
 
         function startSinglePlay(payload) {
@@ -3016,7 +3458,9 @@
                 safeCopy: sanitizeCopyForVariant(variant.id, rawCopy),
                 elapsed: 0,
                 holdSec,
-                totalDur: variant.holdStart + holdSec + exitDur
+                totalDur: variant.holdStart + holdSec + exitDur,
+                dragDy: 0,
+                isDragging: false
             };
             eng.comboStreak = 1;
             eng.comboDecayTimer = 2.6;
@@ -3091,7 +3535,9 @@
                 y: 112,
                 scale: 1.0,
                 opacity: 1.0,
-                pulseAge: 1.0
+                pulseAge: 1.0,
+                dragDy: sp.dragDy || 0,
+                isDragging: !!sp.isDragging
             };
             eng.cards.push(baseCard);
             eng.singlePlay = null;
@@ -3099,6 +3545,10 @@
 
         function startNextJob() {
             const b = eng.boar;
+            if (eng.tossParcels.length > 0 || eng.caughtParcels.length > 0 || eng.claw.phase !== 'idle') {
+                enterBoarParcelCatchMode();
+                return;
+            }
             if (eng.queue.length === 0) {
                 b.activeJob = null;
                 if (Math.abs(b.x - HEADER_HOME_X) > 4) {
@@ -3177,7 +3627,7 @@
                 for (const c of activeCards) {
                     c.slot += 1;
                     if (c.slot === 1) {
-                        c.holdLimit = Math.min(c.holdLimit, c.holdElapsed + 1.15);
+                        c.holdLimit = Math.min(c.holdLimit, c.holdElapsed + Math.max(2.4, cfg.holdSec * 0.82));
                     } else if (c.slot >= 2) {
                         c.phase = 'exit';
                         c.exitAge = 0;
@@ -3208,7 +3658,9 @@
                 y: 112,
                 scale: 1.0,
                 opacity: 1.0,
-                pulseAge: 1.0
+                pulseAge: 1.0,
+                dragDy: 0,
+                isDragging: false
             });
         }
 
@@ -3239,7 +3691,12 @@
         }
 
         function hasAnyBurstActivity() {
-            return eng.queue.length > 0 || eng.flyers.length > 0 || eng.cards.length > 0 || eng.vfxList.length > 0 || eng.boar.activeJob !== null;
+            return eng.queue.length > 0 ||
+                eng.flyers.length > 0 ||
+                eng.cards.length > 0 ||
+                eng.vfxList.length > 0 ||
+                eng.boar.activeJob !== null ||
+                hasAnyParcelOrClawActivity();
         }
 
         function trigger(variantId, title, sub, pill) {
@@ -3357,6 +3814,198 @@
             }
         }
 
+        function stepParcelsAndClaws(sDt) {
+            const b = eng.boar;
+
+            // 1. 拋物線飛行包裹推進與落地接手
+            const remainToss = [];
+            for (const p of eng.tossParcels) {
+                p.age += sDt;
+                if (!p.apexSparked && p.age >= p.apexT) {
+                    p.apexSparked = true;
+                    const ax = p.x0 + p.vx0 * p.apexT;
+                    addVfx('sparkle', ax, p.yApex - 7, 0.34, { r: 4.8 });
+                }
+                if (p.age >= p.dur) {
+                    // 落至小山豬手上：最多視覺疊 3 層，第 4 層起併入頂層計數 ×N 避免頂出視口
+                    if (eng.caughtParcels.length >= 3) {
+                        const top = eng.caughtParcels[eng.caughtParcels.length - 1];
+                        top.bundleCount = (top.bundleCount || 1) + 1;
+                        top.bounceAge = 0;
+                        top.swayAmp = (eng.caughtParcels.length % 2 === 0 ? 1 : -1) * 5.2;
+                        top.swayAge = 0;
+                        addVfx('sparkle', CATCH_PARCEL_X, top.y - 8, 0.36, { r: 5.5 });
+                    } else {
+                        const stackIdx = eng.caughtParcels.length;
+                        const py = CATCH_PARCEL_BASE_Y - stackIdx * PARCEL_STACK_STEP;
+                        eng.caughtParcels.push({
+                            id: p.id,
+                            stackIdx,
+                            y: py,
+                            bounceAge: 0,
+                            swayAmp: (stackIdx % 2 === 0 ? 1 : -1) * (2.6 + stackIdx * 1.4),
+                            swayAge: 0,
+                            bundleCount: 1
+                        });
+                        // 下層包裹也微幅連動彈一下，呈現堆疊真實彈性
+                        for (let i = 0; i < eng.caughtParcels.length - 1; i++) {
+                            eng.caughtParcels[i].bounceAge = Math.min(eng.caughtParcels[i].bounceAge, 0.35);
+                            eng.caughtParcels[i].swayAge = 0;
+                            eng.caughtParcels[i].swayAmp = (i % 2 === 0 ? -1 : 1) * 1.8;
+                        }
+                        addVfx('impact', CATCH_PARCEL_X, py + 4, 0.24, { rays: 4 });
+                    }
+                    b.catchBounceAge = 0;
+                    addVfx('dust', CATCH_BOAR_X - 8, 94, 0.22, { dir: -1 });
+                    if (eng.claw.phase === 'idle') {
+                        eng.claw.phase = 'waiting';
+                        eng.claw.waitTimer = 0;
+                    } else if (eng.claw.phase === 'waiting') {
+                        eng.claw.waitTimer = 0;
+                    }
+                } else {
+                    remainToss.push(p);
+                }
+            }
+            eng.tossParcels = remainToss;
+
+            // 2. 小山豬手上包裹彈性與平衡微晃
+            for (const cp of eng.caughtParcels) {
+                cp.bounceAge = Math.min(1, cp.bounceAge + sDt / 0.26);
+                cp.swayAge = Math.min(1, cp.swayAge + sDt / 0.55);
+            }
+
+            // 3. 頂端二爪爪子狀態機（idle -> waiting -> descend -> [yield_up] -> clamp -> departingClaws）
+            const cl = eng.claw;
+            if (cl.phase === 'idle') {
+                if (eng.caughtParcels.length > 0 && !hasSameGenInFlight()) {
+                    cl.phase = 'waiting';
+                    cl.waitTimer = 0;
+                }
+            } else if (cl.phase === 'waiting') {
+                if (eng.caughtParcels.length === 0) {
+                    cl.phase = 'idle';
+                } else if (hasSameGenInFlight()) {
+                    // 還有同批次拋來的包裹在空中，先稍候全部落定再一次夾取
+                    cl.waitTimer = 0;
+                } else {
+                    const anyCardDragging = eng.cards.some((c) => c.isDragging);
+                    const hasMoreCards = eng.cards.some((c) => c.phase !== 'exit');
+                    if (anyCardDragging) {
+                        cl.waitTimer = Math.min(cl.waitTimer, 0.12);
+                    } else {
+                        cl.waitTimer += sDt;
+                    }
+                    const waitDur = eng.queue.length > 0 ? 0.06 : (hasMoreCards ? 0.45 : 0.16);
+                    if (cl.waitTimer >= waitDur) {
+                        const botY = eng.caughtParcels[0].y;
+                        const topY = eng.caughtParcels[eng.caughtParcels.length - 1].y;
+                        const gripCenterY = eng.caughtParcels.length === 1 ? botY : lerp(topY, botY, 0.44);
+                        cl.jawExtraH = eng.caughtParcels.length >= 2 ? Math.min(7.5, (eng.caughtParcels.length - 1) * 3.8) : 0;
+                        cl.x = CATCH_PARCEL_X;
+                        cl.startY = getClawHiddenY();
+                        cl.wristY = cl.startY;
+                        cl.targetY = gripCenterY - (16.2 + cl.jawExtraH);
+                        cl.openAmt = 0.25;
+                        cl.timer = 0;
+                        cl.dur = 0.25;
+                        cl.clampSparked = false;
+                        cl.phase = 'descend';
+                    }
+                }
+            } else if (cl.phase === 'descend') {
+                if (hasSameGenInFlight()) {
+                    // 下降中途又有新通知被連續滑走：平滑退回頂端避讓，等新包裹疊好後整疊一次夾走
+                    cl.startY = cl.wristY;
+                    cl.targetY = getClawHiddenY();
+                    cl.timer = 0;
+                    cl.dur = 0.15;
+                    cl.phase = 'yield_up';
+                } else {
+                    cl.timer += sDt;
+                    const u = clamp01(cl.timer / cl.dur);
+                    cl.wristY = lerp(cl.startY, cl.targetY, easeOutCubic(u));
+                    cl.openAmt = lerp(0.25, 1.0, easeOutBack(clamp01(u * 1.15), 1.05));
+                    if (u >= 1) {
+                        eng.stackGeneration++;
+                        cl.carried = eng.caughtParcels.map((cp) => ({
+                            id: cp.id,
+                            relY: cp.y - cl.wristY,
+                            bundleCount: cp.bundleCount || 1
+                        }));
+                        eng.caughtParcels = [];
+                        cl.timer = 0;
+                        cl.dur = 0.15;
+                        cl.clampSparked = false;
+                        cl.phase = 'clamp';
+                    }
+                }
+            } else if (cl.phase === 'yield_up') {
+                cl.timer += sDt;
+                const u = clamp01(cl.timer / cl.dur);
+                cl.wristY = lerp(cl.startY, cl.targetY, easeInOutCubic(u));
+                cl.openAmt = lerp(cl.openAmt, 0.28, clamp01(u * 1.4));
+                if (u >= 1) {
+                    cl.phase = eng.caughtParcels.length > 0 ? 'waiting' : 'idle';
+                    cl.waitTimer = 0;
+                }
+            } else if (cl.phase === 'clamp') {
+                cl.timer += sDt;
+                const u = clamp01(cl.timer / cl.dur);
+                cl.openAmt = lerp(1.0, 0.0, easeInOutCubic(u));
+                if (!cl.clampSparked && u >= 0.72) {
+                    cl.clampSparked = true;
+                    const gripY = cl.wristY + 16.2 + cl.jawExtraH;
+                    addVfx('sparkle', cl.x - 10.5, gripY, 0.26, { r: 3.6 });
+                    addVfx('sparkle', cl.x + 10.5, gripY, 0.26, { r: 3.6 });
+                }
+                if (u >= 1) {
+                    // 夾緊後獨立移交至 departingClaws 向上拉離頂端，讓後續連續滑走的包裹可立刻無縫接軌
+                    eng.departingClaws.push({
+                        x: cl.x,
+                        startY: cl.wristY,
+                        endY: Math.min(cl.wristY - 84, eng.stageTopY - 52),
+                        wristY: cl.wristY,
+                        jawExtraH: cl.jawExtraH,
+                        carried: cl.carried,
+                        timer: 0,
+                        dur: 0.38
+                    });
+                    cl.carried = [];
+                    cl.phase = 'idle';
+                    cl.wristY = getClawHiddenY();
+                    cl.openAmt = 0.25;
+                    cl.timer = 0;
+                    cl.waitTimer = 0;
+
+                    if (eng.tossParcels.length === 0 && eng.caughtParcels.length === 0 && b.mode === 'parcel_catch') {
+                        b.mode = 'parcel_relax';
+                        b.stateAge = 0;
+                        b.stateDur = eng.queue.length > 0 ? 0.14 : 0.26;
+                        b.startX = b.x;
+                        addVfx('sparkle', b.x - 8, 63, 0.32, { r: 4.2 });
+                    }
+                }
+            }
+
+            // 4. 正在向上拉離畫面頂端的二爪群
+            const remainDeparting = [];
+            for (const dc of eng.departingClaws) {
+                dc.timer += sDt;
+                const u = clamp01(dc.timer / dc.dur);
+                if (u < 0.14) {
+                    // 起吊瞬間微幅受重下沉的真實拉線預備感
+                    const tugU = invLerp(0, 0.14, u);
+                    dc.wristY = dc.startY + 2.2 * Math.sin(Math.PI * tugU);
+                } else {
+                    const liftU = invLerp(0.14, 1.0, u);
+                    dc.wristY = lerp(dc.startY, dc.endY, easeInCubic(liftU));
+                }
+                if (dc.timer < dc.dur) remainDeparting.push(dc);
+            }
+            eng.departingClaws = remainDeparting;
+        }
+
         function step(dtRaw) {
             const sDt = dtRaw * cfg.speed;
             eng.clock += sDt;
@@ -3457,8 +4106,16 @@
 
             // --- A. 單發完整 9 款原創逐幀演繹 ---
             if (eng.singlePlay) {
-                eng.singlePlay.elapsed += sDt;
-                if (eng.singlePlay.elapsed >= eng.singlePlay.totalDur) {
+                const sp = eng.singlePlay;
+                if (!sp.isDragging) {
+                    if (Math.abs(sp.dragDy || 0) > 0.15) {
+                        sp.dragDy = lerp(sp.dragDy, 0, 1 - Math.exp(-18 * dtRaw));
+                    } else {
+                        sp.dragDy = 0;
+                    }
+                    sp.elapsed += sDt;
+                }
+                if (sp.elapsed >= sp.totalDur) {
                     eng.singlePlay = null;
                     b.mode = 'idle';
                     b.x = HEADER_HOME_X;
@@ -3489,7 +4146,7 @@
                 return;
             }
 
-            // --- B. 快速連發狀態機 ---
+            // --- B. 快速連發＋包裹接手＋二爪夾取狀態機 ---
             if (eng.comboDecayTimer > 0) {
                 eng.comboDecayTimer -= sDt;
                 if (eng.comboDecayTimer <= 0) eng.comboStreak = 0;
@@ -3511,15 +4168,23 @@
             }
             eng.flyers = remainFlyers;
 
+            const anyCardDragging = eng.cards.some((card) => card.isDragging);
             const remainCards = [];
             for (const c of eng.cards) {
                 const targetY = c.slot === 0 ? 112 : 196;
                 const targetScale = c.slot === 0 ? 1.0 : 0.94;
                 const targetOp = c.slot === 0 ? 1.0 : 0.50;
-                const k = 1 - Math.exp(-13 * sDt);
+                const k = 1 - Math.exp((c.slot === 0 && c.y > targetY + 1 ? -16 : -13) * sDt);
                 c.y = lerp(c.y, targetY, k);
                 c.scale = lerp(c.scale, targetScale, k);
                 c.opacity = lerp(c.opacity, targetOp, k);
+                if (!c.isDragging) {
+                    if (Math.abs(c.dragDy || 0) > 0.15) {
+                        c.dragDy = lerp(c.dragDy, 0, 1 - Math.exp(-18 * dtRaw));
+                    } else {
+                        c.dragDy = 0;
+                    }
+                }
                 if (c.pulseAge < 1) c.pulseAge = Math.min(1, c.pulseAge + sDt / 0.34);
 
                 if (c.phase === 'enter') {
@@ -3527,7 +4192,7 @@
                     if (c.enterAge >= c.enterDur) c.phase = 'hold';
                     remainCards.push(c);
                 } else if (c.phase === 'hold') {
-                    c.holdElapsed += sDt;
+                    if (!anyCardDragging) c.holdElapsed += sDt;
                     if (c.holdElapsed >= c.holdLimit) {
                         c.phase = 'exit';
                         c.exitAge = 0;
@@ -3540,13 +4205,98 @@
             }
             eng.cards = remainCards;
 
+            // 更新飛行中包裹、接住堆疊包裹與二爪爪子
+            stepParcelsAndClaws(sDt);
+
             b.stateAge += sDt;
             b.y = HEADER_BOAR_Y;
             b.scaleX = 1;
             b.scaleY = 1;
             b.rot = 0;
 
-            if (b.mode === 'idle') {
+            if (b.mode === 'parcel_catch') {
+                b.catchBounceAge = Math.min(1, b.catchBounceAge + sDt / 0.28);
+                b.catchMoveAge = Math.min(b.catchMoveDur, b.catchMoveAge + sDt);
+                const moveU = clamp01(b.catchMoveAge / Math.max(0.01, b.catchMoveDur));
+
+                const clawNear = eng.claw.phase === 'descend' || eng.claw.phase === 'clamp';
+                const desiredX = clawNear ? CATCH_CLAW_BOAR_X : CATCH_BOAR_X;
+                if (moveU < 1) {
+                    b.x = lerp(b.catchStartX, desiredX, easeOutCubic(moveU));
+                    b.flipX = (desiredX - b.catchStartX > 14 && moveU < 0.72) ? -1 : 1;
+                    const tr = computeTrot(moveU, 1.5, 6.2, 7.6);
+                    b.y = HEADER_BOAR_Y + tr.hopY;
+                    b.rot = b.flipX >= 0 ? tr.rot : -tr.rot;
+                    b.rig.frontLegX = tr.frontLegX;
+                    b.rig.frontLegY = tr.frontLegY;
+                    b.rig.backLegX = tr.backLegX;
+                    b.rig.backLegY = tr.backLegY;
+                } else {
+                    b.x = lerp(b.x, desiredX, 1 - Math.exp(-14 * sDt));
+                    b.flipX = 1;
+                    const bounce = b.catchBounceAge < 1 ? bell(b.catchBounceAge) * Math.exp(-2.2 * b.catchBounceAge) : 0;
+                    const holdEase = easeOutCubic(clamp01(b.stateAge / 0.16));
+                    const clawLean = clawNear ? 1 : 0;
+                    const breath = Math.sin(eng.clock * 4.2) * 0.55;
+
+                    b.y = HEADER_BOAR_Y - 1.8 * holdEase + bounce * 2.2;
+                    b.rot = lerp(10.5, 5.5, clawLean) * holdEase - bounce * 4.2;
+                    b.scaleX = 1 + bounce * 0.085;
+                    b.scaleY = 1 - bounce * 0.105;
+                    b.rig.frontLegX = lerp(-22, -16, clawLean) * holdEase;
+                    b.rig.frontLegY = (-17.5 + bounce * 4.5 + breath) * holdEase;
+                    b.rig.headPitch = lerp(17, 13, clawLean) * holdEase - bounce * 4;
+                    b.rig.backArch = 1.4 * holdEase + bounce * 2.0;
+
+                    if (eng.tossParcels.length > 0) {
+                        const lead = eng.tossParcels[0];
+                        const lx = lead.x0 + lead.vx0 * lead.age;
+                        const ly = lead.y0 + lead.vy0 * lead.age + 0.5 * lead.g * lead.age * lead.age;
+                        b.rig.eyeLookX = clamp((lx - b.x) / 48, -3.4, 0.8);
+                        b.rig.eyeLookY = clamp((ly - 78) / 28, -3.2, 1.5);
+                        b.rig.eyeMode = 'normal';
+                    } else if (clawNear) {
+                        b.rig.eyeLookX = -2.2;
+                        b.rig.eyeLookY = -2.8;
+                        b.rig.eyeMode = eng.claw.phase === 'clamp' ? 'happy' : 'normal';
+                    } else {
+                        b.rig.eyeMode = 'happy';
+                    }
+                }
+
+                // 若手上與空中都沒有包裹且爪子已空閒，自動進入放鬆收手
+                if (eng.tossParcels.length === 0 && eng.caughtParcels.length === 0 && eng.claw.phase === 'idle') {
+                    b.mode = 'parcel_relax';
+                    b.stateAge = 0;
+                    b.stateDur = eng.queue.length > 0 ? 0.14 : 0.26;
+                    b.startX = b.x;
+                }
+            } else if (b.mode === 'parcel_relax') {
+                const u = clamp01(b.stateAge / b.stateDur);
+                const settle = 1 - easeOutCubic(u);
+                const hop = Math.sin(Math.PI * clamp01(u * 1.1)) * 4.5;
+                b.x = lerp(b.startX, HEADER_HOME_X, easeOutCubic(u));
+                b.flipX = 1;
+                b.y = HEADER_BOAR_Y - hop;
+                b.rot = 5.5 * settle;
+                b.rig.frontLegX = -14 * settle;
+                b.rig.frontLegY = -14 * settle;
+                b.rig.headPitch = 10 * settle;
+                b.rig.eyeMode = 'happy';
+                if (u >= 1) {
+                    if (eng.tossParcels.length > 0 || eng.caughtParcels.length > 0) {
+                        enterBoarParcelCatchMode();
+                    } else if (eng.queue.length > 0) {
+                        startNextJob();
+                    } else {
+                        b.mode = 'idle';
+                        b.x = HEADER_HOME_X;
+                        b.y = HEADER_BOAR_Y;
+                        b.flipX = 1;
+                        b.rot = 0;
+                    }
+                }
+            } else if (b.mode === 'idle') {
                 b.x = HEADER_HOME_X;
                 b.flipX = 1;
                 b.rig.backArch = Math.sin(eng.clock * 2.1) * 0.45;
@@ -3744,9 +4494,11 @@
 
         function renderSVGInner(theme, idPrefix, includePreviewChrome) {
             const { ink } = theme;
+            const stageTopY = includePreviewChrome ? 36 : eng.stageTopY;
             const defs = `<defs>
                 <clipPath id="${idPrefix}-below-header"><rect x="0" y="96" width="375" height="500" /></clipPath>
                 <clipPath id="${idPrefix}-above-surface"><rect x="0" y="0" width="375" height="181" /></clipPath>
+                <clipPath id="${idPrefix}-stage-top"><rect x="-20" y="${fmt(stageTopY)}" width="415" height="420" /></clipPath>
             </defs>`;
 
             let chrome = '';
@@ -3770,16 +4522,36 @@
                 `;
             }
 
-            // A. 單發完整 9 款原創逐幀渲染
+            // A. 單發完整 9 款原創逐幀渲染（支援向上拖動即時跟手微傾＋啟動拋出提示線）
             if (eng.relayState === 'header' && eng.singlePlay) {
                 const sp = eng.singlePlay;
                 const { evalT, holdRemain } = computeSinglePlayEvalState(sp);
                 const res = sp.variant.evaluate(evalT, sp.safeCopy, theme, idPrefix, holdRemain);
                 const boarMarkup = buildBoarSVG(res.pose, res.rig, ink, 1);
-                return `${defs}${chrome}${res.vfx}${res.objSVG}${res.notifSVG}${boarMarkup}`;
+                let notifMarkup = res.notifSVG;
+                const dy = sp.dragDy || 0;
+                if (Math.abs(dy) > 0.1 && notifMarkup) {
+                    const rect = getSinglePlayCardRect(sp.variantId);
+                    const rcx = rect.x + rect.w * 0.5;
+                    const rcy = rect.y + rect.h * 0.5;
+                    const pull = clamp01(-dy / 36);
+                    const rot = dy < 0 ? -pull * 2.6 : 0;
+                    const sx = 1 - pull * 0.04;
+                    const sy = 1 + pull * 0.025;
+                    const cueOp = invLerp(12, 26, -dy) * 0.62;
+                    const cueSVG = cueOp > 0.02
+                        ? `<g stroke="${ink}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="${fmt(cueOp)}">
+                            <path d="M ${fmt(rcx - 7)} ${fmt(rect.y + rect.h + dy + 9)} L ${fmt(rcx)} ${fmt(rect.y + rect.h + dy + 4)} L ${fmt(rcx + 7)} ${fmt(rect.y + rect.h + dy + 9)}" />
+                            <line x1="${fmt(rcx - 20)}" y1="${fmt(rect.y + rect.h + dy + 10)}" x2="${fmt(rcx - 16)}" y2="${fmt(rect.y + rect.h + dy + 4)}" opacity="0.55" />
+                            <line x1="${fmt(rcx + 20)}" y1="${fmt(rect.y + rect.h + dy + 10)}" x2="${fmt(rcx + 16)}" y2="${fmt(rect.y + rect.h + dy + 4)}" opacity="0.55" />
+                          </g>`
+                        : '';
+                    notifMarkup = `${cueSVG}<g transform="translate(${fmt(rcx)}, ${fmt(rcy + dy)}) rotate(${fmt(rot)}) scale(${fmt(sx)}, ${fmt(sy)}) translate(${fmt(-rcx)}, ${fmt(-rcy)})">${notifMarkup}</g>`;
+                }
+                return `${defs}${chrome}${res.vfx}${res.objSVG}${notifMarkup}${boarMarkup}`;
             }
 
-            // B. 跨區進出或快速連發渲染
+            // B. 跨區進出、快速連發與包裹拋接／二爪夾取渲染
             const b = eng.boar;
             const showBoar = eng.relayState === 'header' || eng.relayState === 'entering_header' || eng.relayState === 'exiting_header';
 
@@ -3804,7 +4576,7 @@
                 </g>`;
             }
 
-            if (showBoar && eng.comboStreak >= 2 && b.mode !== 'idle') {
+            if (showBoar && eng.comboStreak >= 2 && b.mode !== 'idle' && b.mode !== 'parcel_catch' && b.mode !== 'parcel_relax') {
                 const op = clamp01(eng.comboDecayTimer / 0.8) * 0.85;
                 vfx += `<g opacity="${fmt(op)}">
                     <rect x="${fmt(b.x - 15)}" y="46" width="30" height="15" rx="5" fill="${theme.cardBg}" stroke="${ink}" stroke-width="1" />
@@ -3819,7 +4591,18 @@
                 else if (fx.type === 'ledge') vfx += vfxLedgeRipples(fx.x, fx.y, u, ink, 26);
                 else if (fx.type === 'dust') vfx += vfxDustCurl(fx.x, fx.y, u, ink, fx.extra.dir || 1);
                 else if (fx.type === 'alert') vfx += vfxAlertTicks(fx.x, fx.y, u, ink, fx.extra.count || 2, 34);
-                else if (fx.type === 'card_ripple') {
+                else if (fx.type === 'sparkle') vfx += vfxSparkleCross(fx.x, fx.y, u, ink, fx.extra.r || 4.2);
+                else if (fx.type === 'whoosh') {
+                    const wu = easeOutCubic(u);
+                    const wOp = (1 - easeOutQuad(u)) * 0.58;
+                    const halfSpan = (fx.extra.w || 72) * 0.5;
+                    const yShift = lerp(0, -18, wu);
+                    vfx += `<g stroke="${ink}" stroke-width="1.2" stroke-linecap="round" opacity="${fmt(wOp)}">
+                        <line x1="${fmt(fx.x - halfSpan * 0.55)}" y1="${fmt(fx.y + yShift + 8)}" x2="${fmt(fx.x - halfSpan * 0.35)}" y2="${fmt(fx.y + yShift - 5)}" />
+                        <line x1="${fmt(fx.x)}" y1="${fmt(fx.y + yShift + 6)}" x2="${fmt(fx.x + 2)}" y2="${fmt(fx.y + yShift - 9)}" />
+                        <line x1="${fmt(fx.x + halfSpan * 0.55)}" y1="${fmt(fx.y + yShift + 8)}" x2="${fmt(fx.x + halfSpan * 0.42)}" y2="${fmt(fx.y + yShift - 5)}" />
+                    </g>`;
+                } else if (fx.type === 'card_ripple') {
                     const pad = lerp(0, 12, easeOutCubic(u));
                     const rop = (1 - easeOutQuad(u)) * 0.62;
                     vfx += `<rect x="${fmt(22 - pad)}" y="${fmt(112 - pad * 0.55)}" width="${fmt(331 + pad * 2)}" height="${fmt(68 + pad * 1.1)}" rx="${fmt(14 + pad * 0.4)}" fill="none" stroke="${ink}" stroke-width="1.2" opacity="${fmt(rop)}" />`;
@@ -3848,7 +4631,52 @@
             const cardsMarkup = sortedCards.map((c) => renderBurstCardSVG(c, theme, idPrefix)).join('');
             const boarMarkup = showBoar ? buildBoarSVG(b, b.rig, ink, 1) : '';
 
-            return `${defs}${chrome}${vfx}${objs}${cardsMarkup}${boarMarkup}`;
+            // 小山豬手上接住的堆疊包裹
+            let caughtMarkup = '';
+            const boarBreathY = b.mode === 'parcel_catch' ? Math.sin(eng.clock * 4.2) * 0.45 : 0;
+            const catchDipY = b.catchBounceAge < 1 ? bell(b.catchBounceAge) * Math.exp(-2.2 * b.catchBounceAge) * 1.8 : 0;
+            for (const cp of eng.caughtParcels) {
+                const sq = cp.bounceAge < 1 ? bell(cp.bounceAge) * Math.exp(-2.4 * cp.bounceAge) : 0;
+                const sway = cp.swayAge < 1 ? dampedWave(cp.swayAge, 1.8, 3.8) * (cp.swayAmp || 0) : 0;
+                const sx = 1 + sq * 0.16;
+                const sy = 1 - sq * 0.18;
+                const px = CATCH_PARCEL_X + sway * 0.25;
+                const py = cp.y + boarBreathY + catchDipY + sq * 1.1;
+                caughtMarkup += drawWrappedParcelSVG(px, py, PARCEL_W, PARCEL_H, 2.6, sway, 1, 1, sx, sy, theme, cp.bundleCount || 1, 0);
+            }
+
+            // 空中牛頓拋物線飛行的卡片→包裹
+            const tossMarkup = eng.tossParcels.map((p) => renderTossParcelSVG(p, theme)).join('');
+
+            // 頁面頂端垂降與拉離的二爪爪子（含夾在爪內的包裹群）
+            const cableTopY = stageTopY - 16;
+            let clawsInner = '';
+            for (const dc of eng.departingClaws) {
+                const liftU = clamp01(dc.timer / dc.dur);
+                const op = 1 - easeInQuad(invLerp(0.76, 1.0, liftU));
+                let carriedMarkup = '';
+                for (const item of dc.carried) {
+                    const py = dc.wristY + item.relY;
+                    carriedMarkup += drawWrappedParcelSVG(dc.x, py, PARCEL_W, PARCEL_H, 2.6, 0, 1, 1, 0.94, 1.04, theme, item.bundleCount || 1, 0);
+                }
+                clawsInner += `<g opacity="${fmt(op)}">${carriedMarkup}${drawTwoProngClawSVG(dc.x, dc.wristY, 0, dc.jawExtraH, theme, 1, cableTopY)}</g>`;
+            }
+            const cl = eng.claw;
+            if (cl.phase === 'descend' || cl.phase === 'yield_up' || cl.phase === 'clamp') {
+                let carriedMarkup = '';
+                if (cl.phase === 'clamp' && cl.carried.length > 0) {
+                    const cu = clamp01(cl.timer / cl.dur);
+                    const sq = bell(invLerp(0.45, 1.0, cu));
+                    for (const item of cl.carried) {
+                        const py = cl.wristY + item.relY;
+                        carriedMarkup += drawWrappedParcelSVG(cl.x, py, PARCEL_W, PARCEL_H, 2.6, 0, 1, 1, 1 - sq * 0.08, 1 + sq * 0.06, theme, item.bundleCount || 1, 0);
+                    }
+                }
+                clawsInner += `${carriedMarkup}${drawTwoProngClawSVG(cl.x, cl.wristY, cl.openAmt, cl.jawExtraH, theme, 1, cableTopY)}`;
+            }
+            const clawsMarkup = clawsInner ? `<g clip-path="url(#${idPrefix}-stage-top)">${clawsInner}</g>` : '';
+
+            return `${defs}${chrome}${objs}${cardsMarkup}${boarMarkup}${caughtMarkup}${tossMarkup}${clawsMarkup}${vfx}`;
         }
 
         function isIdleAndEmpty() {
@@ -3862,6 +4690,25 @@
             eng.vfxList = [];
             eng.flyers = [];
             eng.cards = [];
+            eng.stackGeneration = 0;
+            eng.tossParcels = [];
+            eng.caughtParcels = [];
+            const hiddenY = getClawHiddenY();
+            eng.claw = {
+                phase: 'idle',
+                x: CATCH_PARCEL_X,
+                wristY: hiddenY,
+                startY: hiddenY,
+                targetY: hiddenY,
+                openAmt: 0.25,
+                jawExtraH: 0,
+                timer: 0,
+                dur: 0.24,
+                waitTimer: 0,
+                clampSparked: false,
+                carried: []
+            };
+            eng.departingClaws = [];
             eng.comboStreak = 0;
             eng.comboDecayTimer = 0;
             eng.boar.mode = 'idle';
@@ -3872,12 +4719,26 @@
             eng.boar.scaleX = 1;
             eng.boar.scaleY = 1;
             eng.boar.activeJob = null;
+            eng.boar.catchBounceAge = 1;
+            eng.boar.catchMoveAge = 1;
             eng.relayState = eng.isLive ? 'inactive' : 'header';
             eng.cameFromScene = false;
             eng.idleReturnTimer = 0;
         }
 
-        return { eng, trigger, step, renderSVGInner, isIdleAndEmpty, reset };
+        return {
+            eng,
+            trigger,
+            step,
+            renderSVGInner,
+            isIdleAndEmpty,
+            reset,
+            setStageTopY,
+            getDismissibleCards,
+            setCardDragState,
+            releaseCardDrag,
+            dismissCardWithToss
+        };
     }
 
     // =========================================================================
@@ -3898,6 +4759,8 @@
         const topPx = rect.bottom - 52 * scale;
         liveOverlay.style.top = `${topPx.toFixed(2)}px`;
         liveOverlay.style.height = `${(240 * scale).toFixed(2)}px`;
+        // 同步計算頁面真實最頂端（clientY=0）對應的 SVG Y，確保二爪爪子永遠從螢幕正上緣垂降並完全收離
+        liveEngine.setStageTopY(44 - topPx / scale);
     }
 
     function stepLive(ts) {
@@ -4242,6 +5105,239 @@
                 triggerPreviewSample(cfg.defaultStyle, true);
             });
         }
+
+        const previewSvgEl = document.getElementById('bn-preview-svg');
+        if (previewSvgEl) {
+            bindSwipeUpDismiss(previewSvgEl, () => previewSvgEl, previewEngine, {
+                isLive: false,
+                viewBox: { x: 0, y: 36, w: 375, h: 236 },
+                ensureLoop: ensurePreviewLoop,
+                isActive: () => previewVisible,
+                shouldYield: (cx, cy) => liveOverlayHasCardAt(cx, cy)
+            });
+        }
+    }
+
+    // =========================================================================
+    // 8.5 SWIPE-UP DISMISS GESTURE CONTROLLER (LIVE OVERLAY + PREVIEW STAGE)
+    // =========================================================================
+    const LIVE_VIEWBOX = { x: 0, y: 44, w: 375, h: 240 };
+    let activeCardDragCount = 0;
+    let suppressClickUntil = 0;
+    let lastNotifTouchEndTs = 0;
+
+    document.addEventListener('click', (e) => {
+        if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
+    function clientToSvg(svgEl, viewBox, clientX, clientY) {
+        if (!svgEl) return null;
+        const rect = svgEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const scale = Math.min(rect.width / viewBox.w, rect.height / viewBox.h);
+        if (!scale) return null;
+        const offsetX = rect.left + (rect.width - viewBox.w * scale) * 0.5;
+        const offsetY = rect.top;
+        return {
+            x: viewBox.x + (clientX - offsetX) / scale,
+            y: viewBox.y + (clientY - offsetY) / scale,
+            scale
+        };
+    }
+
+    function hitTestDismissibleCard(engine, svgX, svgY) {
+        const cards = engine.getDismissibleCards();
+        for (let i = 0; i < cards.length; i++) {
+            const item = cards[i];
+            const r = item.rect;
+            if (svgX >= r.x - 8 && svgX <= r.x + r.w + 8 && svgY >= r.y - 10 && svgY <= r.y + r.h + 10) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    function liveOverlayHasCardAt(clientX, clientY) {
+        if (!liveOverlay || !liveOverlay.classList.contains('active') || window.innerWidth > 768) return false;
+        const pt = clientToSvg(liveOverlay, LIVE_VIEWBOX, clientX, clientY);
+        if (!pt) return false;
+        return !!hitTestDismissibleCard(liveEngine, pt.x, pt.y);
+    }
+
+    function bindSwipeUpDismiss(startTarget, getSvgEl, engine, opts) {
+        if (!startTarget) return;
+        let state = null;
+
+        function finishState(cancelled) {
+            if (!state) return;
+            const s = state;
+            state = null;
+            if (s.locked) {
+                activeCardDragCount = Math.max(0, activeCardDragCount - 1);
+                suppressClickUntil = Date.now() + 260;
+                if (cancelled) {
+                    engine.setCardDragState(s.kind, s.id, 0, false);
+                } else {
+                    engine.releaseCardDrag(s.kind, s.id, s.lastDySvg, s.velYSvg);
+                }
+                opts.ensureLoop();
+            }
+        }
+
+        function tryStart(clientX, clientY, mode, touchId) {
+            if (state) finishState(true);
+            if (!opts.isActive()) return false;
+            if (opts.shouldYield && opts.shouldYield(clientX, clientY)) return false;
+            const svgEl = getSvgEl();
+            if (!svgEl) return false;
+            const pt = clientToSvg(svgEl, opts.viewBox, clientX, clientY);
+            if (!pt) return false;
+            const hit = hitTestDismissibleCard(engine, pt.x, pt.y);
+            if (!hit) return false;
+            state = {
+                kind: hit.kind,
+                id: hit.id,
+                mode,
+                touchId,
+                startX: clientX,
+                startY: clientY,
+                lastY: clientY,
+                lastTs: performance.now(),
+                velYSvg: 0,
+                hasVelSample: false,
+                lastDySvg: 0,
+                scale: pt.scale,
+                locked: false
+            };
+            return true;
+        }
+
+        function handleMove(clientX, clientY, e) {
+            if (!state) return;
+            const dx = clientX - state.startX;
+            const dy = clientY - state.startY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+
+            if (!state.locked) {
+                if (absX > 6 && absX > absY * 1.15) {
+                    // 水平滑動讓渡給側邊選單或原生橫捲
+                    state = null;
+                    return;
+                }
+                if (dy > 8 && dy > absX * 1.15) {
+                    // 向下滑動讓渡給頁面捲動或下拉重整
+                    state = null;
+                    return;
+                }
+                if (dy < -1.5 && absY >= absX && e && e.cancelable) {
+                    e.preventDefault();
+                }
+                if (dy <= -4 && absY >= absX * 1.1) {
+                    state.locked = true;
+                    activeCardDragCount++;
+                    if (e && e.cancelable) e.preventDefault();
+                    opts.ensureLoop();
+                } else {
+                    return;
+                }
+            }
+
+            if (e && e.cancelable) e.preventDefault();
+            const now = performance.now();
+            const dtSec = Math.max(0.008, (now - state.lastTs) / 1000);
+            const instVel = ((clientY - state.lastY) / state.scale) / dtSec;
+            state.velYSvg = state.hasVelSample ? (state.velYSvg * 0.45 + instVel * 0.55) : instVel;
+            state.hasVelSample = true;
+            state.lastY = clientY;
+            state.lastTs = now;
+
+            const rawDySvg = dy / state.scale;
+            const dySvg = rawDySvg >= 0 ? rawDySvg * 0.22 : clamp(rawDySvg, -74, 0);
+            state.lastDySvg = dySvg;
+
+            const ok = engine.setCardDragState(state.kind, state.id, dySvg, true);
+            if (!ok) {
+                finishState(true);
+            }
+        }
+
+        function findTouch(touchList, id) {
+            for (let i = 0; i < touchList.length; i++) {
+                if (touchList[i].identifier === id) return touchList[i];
+            }
+            return null;
+        }
+
+        startTarget.addEventListener('touchstart', (e) => {
+            if (!e.touches || e.touches.length !== 1) {
+                if (state && state.mode === 'touch') finishState(true);
+                return;
+            }
+            const t = e.touches[0];
+            tryStart(t.clientX, t.clientY, 'touch', t.identifier);
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!state || state.mode !== 'touch') return;
+            if (!e.touches || e.touches.length !== 1) {
+                finishState(true);
+                return;
+            }
+            const t = findTouch(e.touches, state.touchId);
+            if (!t) {
+                finishState(true);
+                return;
+            }
+            handleMove(t.clientX, t.clientY, e);
+        }, { passive: false });
+
+        document.addEventListener('touchend', (e) => {
+            lastNotifTouchEndTs = Date.now();
+            if (!state || state.mode !== 'touch') return;
+            const t = findTouch(e.changedTouches || [], state.touchId);
+            if (t || !findTouch(e.touches || [], state.touchId)) {
+                finishState(false);
+            }
+        }, { passive: true });
+
+        document.addEventListener('touchcancel', () => {
+            lastNotifTouchEndTs = Date.now();
+            if (state && state.mode === 'touch') finishState(true);
+        }, { passive: true });
+
+        startTarget.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            if (Date.now() - lastNotifTouchEndTs < 650) return;
+            if (tryStart(e.clientX, e.clientY, 'mouse', null) && !opts.isLive) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!state || state.mode !== 'mouse') return;
+            handleMove(e.clientX, e.clientY, e);
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (state && state.mode === 'mouse') finishState(false);
+        });
+
+        window.addEventListener('blur', () => {
+            if (state) finishState(true);
+        });
+    }
+
+    if (liveOverlay) {
+        bindSwipeUpDismiss(document, () => liveOverlay, liveEngine, {
+            isLive: true,
+            viewBox: LIVE_VIEWBOX,
+            ensureLoop: ensureLiveLoop,
+            isActive: () => !!(liveOverlay && liveOverlay.classList.contains('active') && window.innerWidth <= 768)
+        });
     }
 
     function onEnterView() {
@@ -4263,20 +5359,48 @@
         }
     }
 
+    function dismissTopCard(target = 'live', flickVelY = -280) {
+        const engine = target === 'preview' ? previewEngine : liveEngine;
+        const cards = engine.getDismissibleCards();
+        if (!cards.length) return false;
+        const ok = engine.dismissCardWithToss(cards[0].kind, cards[0].id, flickVelY);
+        if (ok) {
+            if (target === 'preview') ensurePreviewLoop();
+            else ensureLiveLoop();
+        }
+        return ok;
+    }
+
+    function snapshotEngineDebug(engine) {
+        return {
+            mode: engine.eng.singlePlay ? 'single' : 'burst',
+            activeVariant: engine.eng.singlePlay ? engine.eng.singlePlay.variantId : (engine.eng.cards[0] ? engine.eng.cards[0].variantId : null),
+            relayState: engine.eng.relayState,
+            boarMode: engine.eng.boar.mode,
+            cardsCount: engine.eng.cards.length,
+            queueLen: engine.eng.queue.length,
+            tossCount: engine.eng.tossParcels.length,
+            caughtCount: engine.eng.caughtParcels.length,
+            caughtBundleTotal: engine.eng.caughtParcels.reduce((sum, p) => sum + (p.bundleCount || 1), 0),
+            clawPhase: engine.eng.claw.phase,
+            departingClawsCount: engine.eng.departingClaws.length,
+            dismissibleCount: engine.getDismissibleCards().length
+        };
+    }
+
     window.addEventListener('resize', syncLiveOverlayGeometry);
 
     window.BoarNotif = {
         notify,
         isEnabled: () => cfg.enabled,
+        isDraggingCard: () => activeCardDragCount > 0,
+        dismissTopCard,
         getConfig: () => Object.assign({}, cfg),
         onEnterView,
         onLeaveView,
-        getDebugState: () => ({
-            mode: liveEngine.eng.singlePlay ? 'single' : 'burst',
-            activeVariant: liveEngine.eng.singlePlay ? liveEngine.eng.singlePlay.variantId : (liveEngine.eng.cards[0] ? liveEngine.eng.cards[0].variantId : null),
-            relayState: liveEngine.eng.relayState,
-            cardsCount: liveEngine.eng.cards.length,
-            queueLen: liveEngine.eng.queue.length,
+        getDebugState: () => Object.assign(snapshotEngineDebug(liveEngine), {
+            isDraggingCard: activeCardDragCount > 0,
+            preview: snapshotEngineDebug(previewEngine),
             cfg: Object.assign({}, cfg)
         })
     };
