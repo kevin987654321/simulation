@@ -49,7 +49,7 @@
                 justify-content: center;
                 -webkit-tap-highlight-color: transparent;
             }
-            .mobile-menu-btn svg { display: block; width: 22px; height: 22px; }
+            .mobile-menu-btn svg { display: block; width: 30px; height: 30px; }
             .mobile-pull-reload-zone { position: absolute; left: 68px; right: 68px; top: 0; height: 100%; z-index: 1; background: transparent; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
             .mobile-header-perch-btn {
                 position: absolute;
